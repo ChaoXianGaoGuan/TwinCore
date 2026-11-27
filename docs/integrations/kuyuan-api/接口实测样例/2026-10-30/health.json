@@ -1,0 +1,67 @@
+{
+  "data": {
+    "status": "ok",
+    "apiVersion": "2",
+    "time": "2026-10-30T06:04:19.728Z",
+    "operations": true,
+    "dispatchEnabled": true,
+    "devices": {
+      "total": 11,
+      "physicalDeviceCount": 10,
+      "online": 5,
+      "offline": 6,
+      "stale": 0,
+      "autoConnect": 0,
+      "autoConnectDevices": [],
+      "ports": {
+        "configured": 5,
+        "present": 0,
+        "configuredPorts": [
+          "COM5",
+          "COM6",
+          "COM7",
+          "COM8",
+          "COM9"
+        ],
+        "presentPorts": [],
+        "missingPorts": [
+          "COM5",
+          "COM6",
+          "COM7",
+          "COM8",
+          "COM9"
+        ]
+      },
+      "hardwareReady": false,
+      "byState": {
+        "running": 5,
+        "disconnected": 6
+      },
+      "freshness": {
+        "fresh": 5,
+        "no-data": 6
+      },
+      "lastDataAt": "2026-10-30T06:04:19.699Z",
+      "lastDataAgeS": 0.0
+    },
+    "features": {
+      "twin": true,
+      "signals": true,
+      "statePreview": true,
+      "skipCompleted": true,
+      "runObservation": true,
+      "runStream": true,
+      "testMode": true,
+      "debug": false
+    }
+  },
+  "links": {
+    "self": "/api/v2/health",
+    "entry": "/api/v2"
+  },
+  "meta": {
+    "requestId": "cbb78fbdfbe14f9c977d38219ae0547b",
+    "apiVersion": "2",
+    "generatedAt": "2026-10-30T06:04:19.728Z"
+  }
+}

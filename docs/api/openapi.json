@@ -1,0 +1,5981 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TwinCore 酷原模拟器 API",
+    "version": "2.1.0",
+    "description": "以实际模拟器路由与源码为依据。API v2、鉴权策略v2.1，应用版本2.1.0。此离线文档补充了中间件行为，不改变服务原生/openapi.json。阅读API.md了解模式差异、已知限制和WebSocket。"
+  },
+  "paths": {
+    "/api/v2": {
+      "get": {
+        "summary": "读取入口",
+        "operationId": "entry_api_v2_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "内嵌四级目录和能力；跟随 links.twin。入口不提供 signalsBatch。",
+        "tags": [
+          "目录与采样"
+        ],
+        "security": [
+          {},
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "目录none模式匿名可读；bearer模式必须认证",
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/twin": {
+      "get": {
+        "summary": "读取完整目录",
+        "operationId": "twin_api_v2_twin_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "返回 systems/modules/devices/signals；links 提供单点及批量模板。没有 includeLatest 参数，不能依赖额外查询字段生效。",
+        "tags": [
+          "目录与采样"
+        ],
+        "security": [
+          {},
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "目录none模式匿名可读；bearer模式必须认证",
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/signals": {
+      "get": {
+        "summary": "批量读取测点",
+        "operationId": "batch_api_v2_signals_get",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "title": "Ids"
+            }
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "ids 为逗号分隔标识；去重保序后1至50项，字符串1至2000字符；不裁剪空格。HTTP 200也可能含ok=false项。任一测点模块越权会使整批403。",
+        "tags": [
+          "目录与采样"
+        ],
+        "security": [
+          {},
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "目录none模式匿名可读；bearer模式必须认证"
+      }
+    },
+    "/api/v2/signals/{signal_id}/waveform": {
+      "get": {
+        "summary": "读取完整波形",
+        "operationId": "waveform_api_v2_signals__signal_id__waveform_get",
+        "parameters": [
+          {
+            "name": "signal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Signal Id"
+            },
+            "description": "使用目录返回的标识并按URL路径编码；不要以label或pointId元数据替代signalId。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaveformEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "返回samples和analysis；sampleRate为null，frameId为模拟帧编号。有缓存时故障可返回旧帧；no_data不返回缓存。",
+        "tags": [
+          "目录与采样"
+        ],
+        "security": [
+          {},
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "目录none模式匿名可读；bearer模式必须认证"
+      }
+    },
+    "/api/v2/signals/{signal_id}": {
+      "get": {
+        "summary": "读取单个测点",
+        "operationId": "signal_api_v2_signals__signal_id__get",
+        "parameters": [
+          {
+            "name": "signal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Signal Id"
+            },
+            "description": "使用目录返回的标识并按URL路径编码；不要以label或pointId元数据替代signalId。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalSampleEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "signal_id使用目录返回的signalId。未启动、未知、no_data且没有可返回数据时404。波形在此仅返回preview。",
+        "tags": [
+          "目录与采样"
+        ],
+        "security": [
+          {},
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "目录none模式匿名可读；bearer模式必须认证"
+      }
+    },
+    "/api/v2/health": {
+      "get": {
+        "summary": "读取健康状态",
+        "operationId": "health_api_v2_health_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "硬件就绪标志为false；devices.stale当前固定为0，详细新鲜度见devices.freshness。不是硬件连通证明，也未按模块授权过滤聚合统计。",
+        "tags": [
+          "目录与采样"
+        ],
+        "security": [
+          {},
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "目录none模式匿名可读；bearer模式必须认证",
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/operations": {
+      "get": {
+        "summary": "列出可用操作",
+        "operationId": "operations_api_v2_operations_get",
+        "parameters": [
+          {
+            "name": "systemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Systemid"
+            }
+          },
+          {
+            "name": "localExecution",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Localexecution"
+            }
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "仅实现laser.840.start.v1和laser.840.stop.v1。systemId不匹配返回空列表；localExecution参数被接收但未用于筛选。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {},
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "目录none模式匿名可读；bearer模式必须认证"
+      }
+    },
+    "/api/v2/operations/{operation_id}/plan": {
+      "get": {
+        "summary": "读取执行计划",
+        "operationId": "plan_api_v2_operations__operation_id__plan_get",
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Operation Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "systemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Systemid"
+            }
+          },
+          {
+            "name": "parameters",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parameters"
+            }
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "parameters是JSON对象编码后的查询字符串；systemId若提供只能为ultrastable-cavity。before是读取时的状态；planRevision用于后续确认，不含实时before。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {},
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "目录none模式匿名可读；bearer模式必须认证"
+      }
+    },
+    "/api/v2/operations/{operation_id}": {
+      "get": {
+        "summary": "读取操作定义",
+        "operationId": "definition_api_v2_operations__operation_id__get",
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Operation Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "返回支持能力、阻断原因和plan链接；不是执行结果。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {},
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "目录none模式匿名可读；bearer模式必须认证"
+      }
+    },
+    "/api/v2/operations/{operation_id}/runs": {
+      "post": {
+        "summary": "创建模拟任务",
+        "operationId": "create_api_v2_operations__operation_id__runs_post",
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Operation Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "1至128字符；同actor同键只能绑定同一请求。",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "受理成功，需继续查询任务",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态、计划或幂等冲突；具体条件见API.md及接口描述",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "202只表示受理。Idempotency-Key按actorId隔离；同键同请求返回原run，同键不同请求409。参数覆盖另需operations:parameters；actionId另需operations:step。fromActionId或skipCompleted=true仍不受支持。",
+        "tags": [
+          "操作与任务"
+        ],
+        "x-required-scopes": [
+          "operations:execute"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/runs": {
+      "get": {
+        "summary": "分页查询任务",
+        "operationId": "runs_api_v2_runs_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "operationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Operationid"
+            }
+          },
+          {
+            "name": "systemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Systemid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "0",
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "按创建顺序倒序。cursor是序号字符串，默认0；limit为1至100，默认50。nextCursor为null表示无后续页。当前列表未按allowedModules过滤，勿作生产租户隔离实现。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/runs/{run_id}": {
+      "get": {
+        "summary": "读取任务详情",
+        "operationId": "detail_api_v2_runs__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "未知run_id返回404；可用links继续读取观测、事件和报告。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/runs/{run_id}/next": {
+      "get": {
+        "summary": "读取或执行下一动作",
+        "operationId": "next_info_api_v2_runs__run_id__next_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "GET返回stepComplete/nextAction等。POST仅原actor可推进成功的单动作任务，需operations:step及新的Idempotency-Key；返回新的run，继承已确认计划及参数。全流程任务不能当作单步链推进。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "必须Bearer"
+      },
+      "post": {
+        "summary": "读取或执行下一动作",
+        "operationId": "next_action_api_v2_runs__run_id__next_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "1至128字符；同actor同键只能绑定同一请求。",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "受理成功，需继续查询任务",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态、计划或幂等冲突；具体条件见API.md及接口描述",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "GET返回stepComplete/nextAction等。POST仅原actor可推进成功的单动作任务，需operations:step及新的Idempotency-Key；返回新的run，继承已确认计划及参数。全流程任务不能当作单步链推进。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:execute"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/runs/{run_id}/cancel": {
+      "post": {
+        "summary": "请求取消任务",
+        "operationId": "cancel_api_v2_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "仅原actor可取消。协作式取消，返回200不保证已到cancelled，也不是急停。终态任务原样返回；不要求幂等键。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:execute"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/runs/{run_id}/observation": {
+      "get": {
+        "summary": "读取任务观测",
+        "operationId": "observation_api_v2_runs__run_id__observation_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationEnvelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "返回run、steps、focus、lastCompleted、pollAfterMs。关闭观测时503，但执行可能继续。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/runs/{run_id}/steps": {
+      "get": {
+        "summary": "读取阶段和动作回执",
+        "operationId": "steps_api_v2_runs__run_id__steps_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "data.steps[]为阶段列表，内含actions、状态、读数及证据。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/runs/{run_id}/events": {
+      "get": {
+        "summary": "轮询任务事件",
+        "operationId": "events_api_v2_runs__run_id__events_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "0",
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "title": "Limit",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "cursor为非负十进制偏移字符串，默认0；limit为1至500，默认100。按偏移切片，nextCursor为本次读取后的偏移。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/runs/{run_id}/report": {
+      "get": {
+        "summary": "读取任务报告",
+        "operationId": "report_api_v2_runs__run_id__report_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "与result相同实现；任务未结束时也可返回当前报告。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/runs/{run_id}/result": {
+      "get": {
+        "summary": "读取任务报告",
+        "operationId": "report_api_v2_runs__run_id__result_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "与report相同实现；schemaVersion=run-report.v1，包含阶段回执及summary。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/runs/{run_id}/stream": {
+      "get": {
+        "summary": "订阅观测 SSE",
+        "operationId": "stream_api_v2_runs__run_id__stream_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "description": "格式runId:整数；仅延续编号，不重放历史。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "event为observation，约每秒一帧，终态后关闭。Last-Event-ID仅影响帧序号和resumed标志，不重放历史帧；断线后用GET重新核对状态。",
+        "tags": [
+          "操作与任务"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "operations:read"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/console/tasks/config": {
+      "get": {
+        "summary": "读取或修改任务模拟配置",
+        "operationId": "console_config_api_console_tasks_config_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "scenario为success/failed/blocked/manual_recovery_required；actionDurationSec为0.01至60；另可配置failActionId、dispatchEnabled、observationAvailable。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      },
+      "patch": {
+        "summary": "读取或修改任务模拟配置",
+        "operationId": "set_console_config_api_console_tasks_config_patch",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求校验失败；可能为error对象或FastAPI detail对象",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "scenario为success/failed/blocked/manual_recovery_required；actionDurationSec为0.01至60；另可配置failActionId、dispatchEnabled、observationAvailable。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskConfigPatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/console/devices": {
+      "get": {
+        "summary": "列出模拟设备",
+        "operationId": "console_devices_api_console_devices_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "返回items，含deviceId、online、fault、connectionState、outputEnabled。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/demo/840/prepare": {
+      "post": {
+        "summary": "准备840演示场景",
+        "operationId": "prepare_840_demo_api_console_demo_840_prepare_post",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求校验失败；可能为error对象或FastAPI detail对象",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "存在活动设备任务",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "本地复位指定模拟设备并启动必需通道，保留历史及无关通道；有活动任务409，缺少必需测点422。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/devices/{device_id}": {
+      "patch": {
+        "summary": "配置设备与故障",
+        "operationId": "set_console_device_api_console_devices__device_id__patch",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "只允许online、fault、outputEnabled，非空对象；设备未知404。fault支持none/current_stuck/lock_failure/connection_error/stale_data/bad_quality/no_data。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevicePatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/console/tasks": {
+      "get": {
+        "summary": "列出本机最近任务",
+        "operationId": "console_tasks_api_console_tasks_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "返回items，最多最近50项，不要求Bearer。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/auth": {
+      "get": {
+        "summary": "读取或配置认证模拟",
+        "operationId": "credentials_api_console_auth_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "GET返回本机模拟明文令牌，Cache-Control:no-store。PATCH配置目录认证、限流或未配置凭据情形；设置只作用于本次进程。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      },
+      "patch": {
+        "summary": "读取或配置认证模拟",
+        "operationId": "configure_api_console_auth_patch",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求校验失败；可能为error对象或FastAPI detail对象",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "GET返回本机模拟明文令牌，Cache-Control:no-store。PATCH配置目录认证、限流或未配置凭据情形；设置只作用于本次进程。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthPatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/console/auth/tokens": {
+      "post": {
+        "summary": "签发本机模拟令牌",
+        "operationId": "issue_api_console_auth_tokens_post",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求校验失败；可能为error对象或FastAPI detail对象",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "只在响应返回明文token；摘要和授权保留内存，重启失效。name字段可传入但未被保存。allowedModules不可为空或含*。不是酷原管理API。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/console/auth/tokens/{token_id}": {
+      "delete": {
+        "summary": "吊销本机模拟令牌",
+        "operationId": "revoke_api_console_auth_tokens__token_id__delete",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "立即删除匹配令牌；不存在也返回200及revoked。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/v2/test": {
+      "get": {
+        "summary": "列出可调试模拟设备",
+        "operationId": "tests_api_v2_test_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "需要启动时启用测试模式、允许的来源地址和test:read。仅列出授权的precilock-*设备。",
+        "tags": [
+          "受控模拟调试"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "test:read"
+        ],
+        "x-auth-mode": "必须Bearer",
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/test/{device_id}": {
+      "get": {
+        "summary": "读取模拟调试能力",
+        "operationId": "test_detail_api_v2_test__device_id__get",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "仅启用测试模式时可用；目前commands只有set_sweeping_range。",
+        "tags": [
+          "受控模拟调试"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "test:read"
+        ],
+        "x-auth-mode": "必须Bearer"
+      }
+    },
+    "/api/v2/test/{device_id}/commands": {
+      "post": {
+        "summary": "执行模拟调试命令",
+        "operationId": "command_api_v2_test__device_id__commands_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": false,
+            "description": "可选请求编号；最多128字符且只含字母数字或._:-，否则生成新编号。响应同名头可用于关联。",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "本次请求编号",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效凭据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或模块拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "模拟限流；按Retry-After等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "凭据未配置；观测接口也可能观测不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "需要test:execute。仅set_sweeping_range；value为0至6的有限数值，confirm必须等于路径device_id，reason去空白后非空且原长度不超过200。",
+        "tags": [
+          "受控模拟调试"
+        ],
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "test:execute"
+        ],
+        "x-auth-mode": "必须Bearer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCommand"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/console/status": {
+      "get": {
+        "summary": "读取模拟器状态",
+        "operationId": "console_status_api_console_status_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "裸JSON对象，含runtimeId、channelCount、runningCount、counts、catalog和refreshHz。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/channels": {
+      "get": {
+        "summary": "列出通道",
+        "operationId": "console_channels_api_console_channels_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Channel"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "裸JSON数组；包含pointId、设备信息、配置、running、lastValue、lastEmittedAt和emitCount。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/channels/{point_id}": {
+      "patch": {
+        "summary": "修改通道配置",
+        "operationId": "patch_channel_api_console_channels__point_id__patch",
+        "parameters": [
+          {
+            "name": "point_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Point Id"
+            },
+            "description": "使用目录返回的标识并按URL路径编码；不要以label或pointId元数据替代signalId。"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "部分更新，未知字段422；null字段忽略。配置会保存，运行开关不会在重启后自动恢复。模式限制及数值约束见API.md。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/channels/{point_id}/start": {
+      "post": {
+        "summary": "启动单个通道",
+        "operationId": "start_channel_api_console_channels__point_id__start_post",
+        "parameters": [
+          {
+            "name": "point_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Point Id"
+            },
+            "description": "使用目录返回的标识并按URL路径编码；不要以label或pointId元数据替代signalId。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "返回通道对象；重复启动不另建采样段。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/channels/{point_id}/stop": {
+      "post": {
+        "summary": "停止单个通道",
+        "operationId": "stop_channel_api_console_channels__point_id__stop_post",
+        "parameters": [
+          {
+            "name": "point_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Point Id"
+            },
+            "description": "使用目录返回的标识并按URL路径编码；不要以label或pointId元数据替代signalId。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "返回通道对象；v2随后可能读到标记过期的缓存。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/start-all": {
+      "post": {
+        "summary": "启动参与全部运行的通道",
+        "operationId": "start_all_api_console_start_all_post",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "仅启动participatesInAll=true的通道，返回状态对象。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/stop-all": {
+      "post": {
+        "summary": "停止全部运行通道",
+        "operationId": "stop_all_api_console_stop_all_post",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "停止所有运行通道，不受participatesInAll限制，返回状态对象。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/catalog/sync": {
+      "post": {
+        "summary": "从外部同步目录",
+        "operationId": "sync_catalog_api_console_catalog_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSync"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "外部目录请求失败",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "baseUrl只允许无凭据、路径、查询和片段的HTTP(S)基地址；请求其/api/v2/twin。不携带Bearer、不使用环境代理、不跟随重定向。因此不能直接同步需要Bearer的正式来源；失败可能422或502。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/console/catalog/reset": {
+      "post": {
+        "summary": "恢复默认归档目录",
+        "operationId": "reset_catalog_api_console_catalog_reset_post",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "替换当前目录并删除catalog.json缓存；会改变runtimeId。修改前自行保存需要的自定义目录。",
+        "tags": [
+          "本机控制台"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/v1/bootstrap": {
+      "get": {
+        "summary": "读取旧版目录",
+        "operationId": "bootstrap_api_v1_bootstrap_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "兼容层裸JSON；含runtimeId及各测点能力链接，不等同v2四级目录。",
+        "tags": [
+          "旧版兼容"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "summary": "读取旧版健康",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "兼容层裸JSON；固定ok/healthy=true，不代表硬件就绪。",
+        "tags": [
+          "旧版兼容"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/v1/discovery": {
+      "get": {
+        "summary": "读取旧版能力",
+        "operationId": "discovery_api_v1_discovery_get",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "静态声明不能替代每点access；默认v2目录测点history/realtime未开启。",
+        "tags": [
+          "旧版兼容"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/v1/modules/{module_id}/latest": {
+      "get": {
+        "summary": "读取旧版模块数据",
+        "operationId": "module_latest_api_v1_modules__module_id__latest_get",
+        "parameters": [
+          {
+            "name": "module_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Id"
+            },
+            "description": "资源标识；从对应列表或创建响应获取。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "返回timestamp/values/source；未启动的通道不在values中。",
+        "tags": [
+          "旧版兼容"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/v1/points/{point_id}/latest": {
+      "get": {
+        "summary": "读取旧版测点",
+        "operationId": "point_latest_api_v1_points__point_id__latest_get",
+        "parameters": [
+          {
+            "name": "point_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Point Id"
+            },
+            "description": "使用目录返回的标识并按URL路径编码；不要以label或pointId元数据替代signalId。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "时间字段为timestamp，未知或没有当前数据404。",
+        "tags": [
+          "旧版兼容"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/v1/points/{point_id}/history": {
+      "get": {
+        "summary": "读取旧版模拟历史",
+        "operationId": "point_history_api_v1_points__point_id__history_get",
+        "parameters": [
+          {
+            "name": "point_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Point Id"
+            },
+            "description": "使用目录返回的标识并按URL路径编码；不要以label或pointId元数据替代signalId。"
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "End"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 1,
+              "default": 5000,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "start/end需带时区，区间为正且不超过24小时；limit为1至5000。仅access.history=true的非波形测点支持；根据本进程采样段按秒重建，不是历史数据库。",
+        "tags": [
+          "旧版兼容"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/v1/points/{point_id}/waveform": {
+      "get": {
+        "summary": "读取旧版波形",
+        "operationId": "point_waveform_api_v1_points__point_id__waveform_get",
+        "parameters": [
+          {
+            "name": "point_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Point Id"
+            },
+            "description": "使用目录返回的标识并按URL路径编码；不要以label或pointId元数据替代signalId。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不可用",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "description": "返回pointId/samples/frameId/timestamp/source；无帧404，不支持波形422。",
+        "tags": [
+          "旧版兼容"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    },
+    "/api/v1/realtime-tickets": {
+      "post": {
+        "summary": "获取旧版实时票据",
+        "operationId": "realtime_ticket_api_v1_realtime_tickets_post",
+        "responses": {
+          "200": {
+            "description": "成功；动态对象完整字段参见示例及API.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "description": "返回ticket/expiresInS=30；一次性，仅用于WebSocket，不能代替v2 Bearer。",
+        "tags": [
+          "旧版兼容"
+        ],
+        "security": [],
+        "x-auth-mode": "本机控制台/旧兼容接口不受v2认证中间件保护"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CatalogSync": {
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Baseurl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseUrl"
+        ],
+        "title": "CatalogSync"
+      },
+      "ChannelPatch": {
+        "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "center": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Center"
+          },
+          "amplitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amplitude"
+          },
+          "periodSec": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodsec"
+          },
+          "booleanValue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booleanvalue"
+          },
+          "trueProbability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trueprobability"
+          },
+          "periodSamples": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodsamples"
+          },
+          "sampleCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Samplecount"
+          },
+          "participatesInAll": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participatesinall"
+          },
+          "deriveFromWaveform": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derivefromwaveform"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ChannelPatch"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "RunInput": {
+        "properties": {
+          "systemId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Systemid"
+          },
+          "expectedPlanRevision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Expectedplanrevision"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameters"
+          },
+          "actionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actionid"
+          },
+          "fromActionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fromactionid"
+          },
+          "skipCompleted": {
+            "type": "boolean",
+            "title": "Skipcompleted",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedPlanRevision"
+        ],
+        "title": "RunInput"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {}
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": true
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": true
+      },
+      "Envelope": {
+        "type": "object",
+        "properties": {
+          "data": {},
+          "links": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "additionalProperties": true
+      },
+      "SignalSample": {
+        "type": "object",
+        "properties": {
+          "signalId": {
+            "type": "string"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "signal": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "good",
+              "stale",
+              "bad"
+            ]
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "dataType": {
+            "type": "string",
+            "enum": [
+              "scalar",
+              "waveform"
+            ]
+          },
+          "valueType": {
+            "type": "string",
+            "enum": [
+              "number",
+              "boolean",
+              "waveform"
+            ]
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "mean": {
+                "type": "number"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "signalId",
+          "deviceId",
+          "value",
+          "at",
+          "quality",
+          "stale"
+        ],
+        "additionalProperties": true
+      },
+      "Waveform": {
+        "type": "object",
+        "properties": {
+          "signalId": {
+            "type": "string"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sampleRate": {
+            "type": "null"
+          },
+          "frameId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "analysis": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "quality": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "signalId",
+          "samples",
+          "at",
+          "sampleRate",
+          "analysis"
+        ],
+        "additionalProperties": true
+      },
+      "SignalSampleEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SignalSample"
+          },
+          "links": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "additionalProperties": true
+      },
+      "WaveformEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Waveform"
+          },
+          "links": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "additionalProperties": true
+      },
+      "BatchEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "signalId": {
+                      "type": "string"
+                    },
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {},
+                      "required": [],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "signalId",
+                    "ok"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            },
+            "required": [
+              "count",
+              "items"
+            ],
+            "additionalProperties": true
+          },
+          "links": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "additionalProperties": true
+      },
+      "SignalDefinition": {
+        "type": "object",
+        "properties": {
+          "signalId": {
+            "type": "string"
+          },
+          "signal": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "dataType": {
+            "enum": [
+              "scalar",
+              "waveform"
+            ]
+          },
+          "valueType": {
+            "enum": [
+              "number",
+              "boolean",
+              "waveform"
+            ]
+          },
+          "pointId": {},
+          "enum": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          },
+          "enumCode": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "signalId",
+          "signal",
+          "label",
+          "dataType",
+          "valueType"
+        ],
+        "additionalProperties": true
+      },
+      "Device": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "connectionState": {
+            "enum": [
+              "running",
+              "disconnected",
+              "error"
+            ]
+          },
+          "state": {
+            "const": "registered"
+          },
+          "assetId": {},
+          "group": {
+            "type": "string"
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignalDefinition"
+            }
+          }
+        },
+        "required": [
+          "deviceId",
+          "signals",
+          "connectionState"
+        ],
+        "additionalProperties": true
+      },
+      "Module": {
+        "type": "object",
+        "properties": {
+          "moduleId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "configuration": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            }
+          },
+          "signalCount": {
+            "type": "integer"
+          },
+          "deviceCount": {
+            "type": "integer"
+          },
+          "endpointCount": {
+            "type": "integer"
+          },
+          "physicalDeviceCount": {
+            "type": "integer"
+          },
+          "connection": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "moduleId",
+          "devices"
+        ],
+        "additionalProperties": true
+      },
+      "System": {
+        "type": "object",
+        "properties": {
+          "systemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Module"
+            }
+          }
+        },
+        "required": [
+          "systemId",
+          "modules"
+        ],
+        "additionalProperties": true
+      },
+      "Twin": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "const": "twin.v1"
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/System"
+            }
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "systems"
+        ],
+        "additionalProperties": true
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "systemId": {
+            "type": "string"
+          },
+          "canExecute": {
+            "type": "boolean"
+          },
+          "blockedReasons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          },
+          "supports": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "links": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "operationId",
+          "displayName",
+          "canExecute"
+        ],
+        "additionalProperties": true
+      },
+      "Plan": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string"
+          },
+          "planRevision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          },
+          "phases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          },
+          "effectiveParameters": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "operationId",
+          "planRevision",
+          "actions",
+          "phases"
+        ],
+        "additionalProperties": true
+      },
+      "Run": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "systemId": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "cancellation_requested",
+              "succeeded",
+              "failed",
+              "blocked",
+              "cancelled",
+              "manual_recovery_required"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "progress": {
+            "type": "object",
+            "properties": {
+              "completed": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "percent": {
+                "type": "number"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          },
+          "phases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          },
+          "nextAction": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "mode": {
+            "enum": [
+              "single",
+              "full"
+            ]
+          },
+          "simulated": {
+            "const": true
+          }
+        },
+        "required": [
+          "runId",
+          "status",
+          "progress",
+          "phases"
+        ],
+        "additionalProperties": true
+      },
+      "Observation": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/Run"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          },
+          "focus": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "lastCompleted": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "pollAfterMs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run",
+          "steps",
+          "focus",
+          "lastCompleted",
+          "pollAfterMs"
+        ],
+        "additionalProperties": true
+      },
+      "Channel": {
+        "type": "object",
+        "properties": {
+          "pointId": {
+            "type": "string"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "moduleId": {
+            "type": "string"
+          },
+          "dataType": {
+            "enum": [
+              "number",
+              "boolean",
+              "waveform"
+            ]
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "center": {
+            "type": "number"
+          },
+          "amplitude": {
+            "type": "number"
+          },
+          "periodSec": {
+            "type": "number"
+          },
+          "sampleCount": {
+            "type": "integer"
+          },
+          "emitCount": {
+            "type": "integer"
+          },
+          "lastValue": {},
+          "lastEmittedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "pointId",
+          "deviceId",
+          "dataType",
+          "running"
+        ],
+        "additionalProperties": true
+      },
+      "TwinEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Twin"
+          },
+          "links": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "additionalProperties": true
+      },
+      "OperationEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Operation"
+          },
+          "links": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "additionalProperties": true
+      },
+      "PlanEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "links": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "additionalProperties": true
+      },
+      "RunEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Run"
+          },
+          "links": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "additionalProperties": true
+      },
+      "ObservationEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Observation"
+          },
+          "links": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "additionalProperties": true
+      },
+      "AuthPatch": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bearer"
+            ]
+          },
+          "retryAfterSec": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "credentialsConfigured": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "minProperties": 1
+      },
+      "TokenInput": {
+        "type": "object",
+        "properties": {
+          "name": {},
+          "actorId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "scopes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "operations:read",
+                "operations:execute",
+                "operations:parameters",
+                "operations:step",
+                "test:read",
+                "test:execute"
+              ]
+            }
+          },
+          "allowedModules": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "not": {
+                "const": "*"
+              }
+            }
+          },
+          "expiresInDays": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 30,
+            "default": 30
+          }
+        },
+        "required": [
+          "actorId",
+          "scopes",
+          "allowedModules"
+        ],
+        "additionalProperties": false
+      },
+      "DevicePatch": {
+        "type": "object",
+        "properties": {
+          "online": {
+            "type": "boolean"
+          },
+          "outputEnabled": {
+            "type": "boolean"
+          },
+          "fault": {
+            "type": "string",
+            "enum": [
+              "none",
+              "current_stuck",
+              "lock_failure",
+              "connection_error",
+              "stale_data",
+              "bad_quality",
+              "no_data"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "minProperties": 1
+      },
+      "TaskConfigPatch": {
+        "type": "object",
+        "properties": {
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failed",
+              "blocked",
+              "manual_recovery_required"
+            ]
+          },
+          "actionDurationSec": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 60
+          },
+          "failActionId": {
+            "type": "string"
+          },
+          "dispatchEnabled": {
+            "type": "boolean"
+          },
+          "observationAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "TestCommand": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "const": "set_sweeping_range",
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "confirm": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "command",
+          "value",
+          "confirm",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "PartnerBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "本机模拟Bearer；scope由服务内存授权检查，非OAuth2授权服务器。目录模式none允许匿名GET，但携带凭据仍会校验。"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8790",
+      "description": "本机默认模拟器"
+    }
+  ],
+  "tags": [
+    {
+      "name": "目录与采样"
+    },
+    {
+      "name": "操作与任务"
+    },
+    {
+      "name": "受控模拟调试"
+    },
+    {
+      "name": "本机控制台"
+    },
+    {
+      "name": "旧版兼容"
+    }
+  ],
+  "externalDocs": {
+    "description": "OpenAPI 3.1规范",
+    "url": "https://spec.openapis.org/oas/v3.1.0.html"
+  },
+  "x-source-sha256": {
+    "__init__.py": "4e84ee6d90f711da1c8c4ec7b8e7460f23c75c1e1405836a29aa87cd0e470bf1",
+    "__main__.py": "a5920f5c8b3111832a7f5c87908aa3212cfc732139fd6aed8b70e9c42b573a49",
+    "app.py": "486f37618a659b65fb56dfff4ab41feb13376f6100e251bbfb43a54463fe44e4",
+    "auth.py": "3b825e13c426e681d8d25555e595790263f84d9cd95013294c4e137ccfd4da3d",
+    "catalog.py": "27cfd1dac2d0b5f0fa199b26ae9f4b69b2a20889ff2289d930cd68744a56dc4a",
+    "config.py": "dffb5bd8763fcde946ad00b87f80af735e2e3835c735a9c13d69cdd57627c804",
+    "devices.py": "ffc88b40b2eb09f93e2b56dad412b44c7474db7b5456226bb3600f7f0cc72d25",
+    "partner_policy.py": "ec3097cc76f95ac004d92c810fec14cb4a6d9ca540102229e98267fc6320216e",
+    "service.py": "6613df352870baa770f095abd2f5266e347f5be2a61b8c0e1f17c3af6272e832",
+    "tasks.py": "c681334a4d91591b764f9d7ae6eda3b43ba5892df9e0127fb32039b49d6d78ff",
+    "v2.py": "7a2167b6a2662bd980c8bfc82e87971d0cbd4147671e3bb2cf03bf965ad3d3bd"
+  },
+  "x-documentation-date": "2026-11-27",
+  "x-parameter-catalog": [
+    {
+      "key": "roles.1844-seed.targetA",
+      "name": "roles.1844-seed.targetA",
+      "label": "种子源目标电流",
+      "displayName": "种子源目标电流",
+      "type": "number",
+      "default": 6.5,
+      "minimum": 0.1,
+      "maximum": 60,
+      "min": 0.1,
+      "max": 60,
+      "step": 0.1,
+      "unit": "A",
+      "nullable": false
+    },
+    {
+      "key": "roles.1844-amp.targetA",
+      "name": "roles.1844-amp.targetA",
+      "label": "1844放大器目标电流",
+      "displayName": "1844放大器目标电流",
+      "type": "number",
+      "default": 10.5,
+      "minimum": 0.1,
+      "maximum": 60,
+      "min": 0.1,
+      "max": 60,
+      "step": 0.1,
+      "unit": "A",
+      "nullable": false
+    },
+    {
+      "key": "roles.1544-amp.targetA",
+      "name": "roles.1544-amp.targetA",
+      "label": "1544放大器目标电流",
+      "displayName": "1544放大器目标电流",
+      "type": "number",
+      "default": 13,
+      "minimum": 0.1,
+      "maximum": 60,
+      "min": 0.1,
+      "max": 60,
+      "step": 0.1,
+      "unit": "A",
+      "nullable": false
+    },
+    {
+      "key": "doublingLock.mode",
+      "name": "doublingLock.mode",
+      "label": "锁定模式",
+      "displayName": "锁定模式",
+      "type": "enum",
+      "enum": [
+        "relock",
+        "lock",
+        "scan"
+      ],
+      "default": "relock"
+    },
+    {
+      "key": "doublingLock.sweepRangeVpp",
+      "name": "doublingLock.sweepRangeVpp",
+      "label": "扫描范围",
+      "displayName": "扫描范围",
+      "type": "number",
+      "default": 0.5,
+      "minimum": 0,
+      "maximum": 6,
+      "min": 0,
+      "max": 6,
+      "step": 0.001,
+      "unit": "Vpp",
+      "nullable": false
+    },
+    {
+      "key": "doublingLock.lockThresholdPeakFraction.0",
+      "name": "doublingLock.lockThresholdPeakFraction.0",
+      "label": "峰顶比例下限",
+      "displayName": "峰顶比例下限",
+      "type": "number",
+      "default": 0.2,
+      "minimum": 0.01,
+      "maximum": 0.99,
+      "min": 0.01,
+      "max": 0.99,
+      "step": 0.01,
+      "unit": "",
+      "nullable": false
+    },
+    {
+      "key": "doublingLock.lockThresholdPeakFraction.1",
+      "name": "doublingLock.lockThresholdPeakFraction.1",
+      "label": "峰顶比例上限",
+      "displayName": "峰顶比例上限",
+      "type": "number",
+      "default": 0.5,
+      "minimum": 0.01,
+      "maximum": 0.99,
+      "min": 0.01,
+      "max": 0.99,
+      "step": 0.01,
+      "unit": "",
+      "nullable": false
+    },
+    {
+      "key": "autoLock.enabled",
+      "name": "autoLock.enabled",
+      "label": "自动锁定",
+      "displayName": "自动锁定",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "autoLock.sweepTimeoutS",
+      "name": "autoLock.sweepTimeoutS",
+      "label": "扫描超时",
+      "displayName": "扫描超时",
+      "type": "number",
+      "default": 30,
+      "minimum": 1,
+      "maximum": 120,
+      "min": 1,
+      "max": 120,
+      "step": 1,
+      "unit": "s",
+      "nullable": false
+    },
+    {
+      "key": "autoLock.lockTimeoutS",
+      "name": "autoLock.lockTimeoutS",
+      "label": "锁定超时",
+      "displayName": "锁定超时",
+      "type": "number",
+      "default": 30,
+      "minimum": 1,
+      "maximum": 120,
+      "min": 1,
+      "max": 120,
+      "step": 1,
+      "unit": "s",
+      "nullable": false
+    },
+    {
+      "key": "autoLock.confirmSeconds",
+      "name": "autoLock.confirmSeconds",
+      "label": "确认时间",
+      "displayName": "确认时间",
+      "type": "number",
+      "default": 2,
+      "minimum": 0,
+      "maximum": 30,
+      "min": 0,
+      "max": 30,
+      "step": 0.5,
+      "unit": "s",
+      "nullable": false
+    },
+    {
+      "key": "lockCheck.requireIsLock",
+      "name": "lockCheck.requireIsLock",
+      "label": "要求锁定读回",
+      "displayName": "要求锁定读回",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "lockCheck.errorPpMaxV",
+      "name": "lockCheck.errorPpMaxV",
+      "label": "误差峰峰值上限",
+      "displayName": "误差峰峰值上限",
+      "type": "number",
+      "default": null,
+      "minimum": 0,
+      "maximum": 10,
+      "min": 0,
+      "max": 10,
+      "step": 0.01,
+      "unit": "V",
+      "nullable": true
+    },
+    {
+      "key": "doublingLock.lockThresholdMv",
+      "name": "doublingLock.lockThresholdMv",
+      "label": "固定锁定阈值",
+      "displayName": "固定锁定阈值",
+      "type": "number",
+      "default": null,
+      "minimum": 0,
+      "maximum": 10000,
+      "min": 0,
+      "max": 10000,
+      "step": 1,
+      "unit": "mV",
+      "nullable": true
+    },
+    {
+      "key": "precilock.enterSweepMode",
+      "name": "precilock.enterSweepMode",
+      "label": "锁定前进入扫描",
+      "displayName": "锁定前进入扫描",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "precilock.fastGain",
+      "name": "precilock.fastGain",
+      "label": "快反馈增益",
+      "displayName": "快反馈增益",
+      "type": "number",
+      "default": 1000,
+      "minimum": 0,
+      "maximum": 16000,
+      "min": 0,
+      "max": 16000,
+      "step": 1,
+      "unit": "",
+      "nullable": false
+    },
+    {
+      "key": "precilock.slowGain",
+      "name": "precilock.slowGain",
+      "label": "慢反馈增益",
+      "displayName": "慢反馈增益",
+      "type": "number",
+      "default": 1000,
+      "minimum": 0,
+      "maximum": 60000,
+      "min": 0,
+      "max": 60000,
+      "step": 1,
+      "unit": "",
+      "nullable": false
+    },
+    {
+      "key": "precilock.pip",
+      "name": "precilock.pip",
+      "label": "PIP档位",
+      "displayName": "PIP档位",
+      "type": "enum",
+      "enum": [
+        "Shorted",
+        "10kHz-100kHz",
+        "3.3kHz-33kHz",
+        "1kHz-10kHz",
+        "330Hz-3.3kHz",
+        "100Hz-1kHz",
+        "33Hz-330Hz",
+        "10Hz-100Hz",
+        "3.3Hz-33Hz"
+      ],
+      "default": "Shorted"
+    },
+    {
+      "key": "precilock.diff",
+      "name": "precilock.diff",
+      "label": "微分档位",
+      "displayName": "微分档位",
+      "type": "enum",
+      "enum": [
+        "Shorted",
+        "1MHz",
+        "330kHz",
+        "100kHz",
+        "33kHz",
+        "10kHz",
+        "3.3kHz",
+        "1kHz"
+      ],
+      "default": "Shorted"
+    },
+    {
+      "key": "precilock.int",
+      "name": "precilock.int",
+      "label": "积分档位",
+      "displayName": "积分档位",
+      "type": "enum",
+      "enum": [
+        "Shorted",
+        "10kHz",
+        "3.3kHz",
+        "1kHz",
+        "330Hz",
+        "100Hz",
+        "33Hz"
+      ],
+      "default": "Shorted"
+    },
+    {
+      "key": "precilock.intPure",
+      "name": "precilock.intPure",
+      "label": "纯积分",
+      "displayName": "纯积分",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "key": "precilock.arb",
+      "name": "precilock.arb",
+      "label": "超慢PIP",
+      "displayName": "超慢PIP",
+      "type": "enum",
+      "enum": [
+        "Shorted",
+        "0.3-15Hz",
+        "1-50Hz",
+        "3-150Hz"
+      ],
+      "default": "Shorted"
+    },
+    {
+      "key": "precilock.fastReverse",
+      "name": "precilock.fastReverse",
+      "label": "快反馈极性",
+      "displayName": "快反馈极性",
+      "type": "enum",
+      "enum": [
+        "x1",
+        "x-1"
+      ],
+      "default": "x1"
+    },
+    {
+      "key": "precilock.slowReverse",
+      "name": "precilock.slowReverse",
+      "label": "慢反馈极性",
+      "displayName": "慢反馈极性",
+      "type": "enum",
+      "enum": [
+        "x1",
+        "x-1"
+      ],
+      "default": "x1"
+    },
+    {
+      "key": "precilock.modFreq",
+      "name": "precilock.modFreq",
+      "label": "调制频率",
+      "displayName": "调制频率",
+      "type": "number",
+      "default": 100,
+      "minimum": 0,
+      "maximum": 20000,
+      "min": 0,
+      "max": 20000,
+      "step": 1,
+      "unit": "kHz",
+      "nullable": false
+    },
+    {
+      "key": "precilock.modPhase",
+      "name": "precilock.modPhase",
+      "label": "调制相位",
+      "displayName": "调制相位",
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 360,
+      "min": 0,
+      "max": 360,
+      "step": 1,
+      "unit": "°",
+      "nullable": false
+    },
+    {
+      "key": "precilock.modIntensity",
+      "name": "precilock.modIntensity",
+      "label": "调制幅度",
+      "displayName": "调制幅度",
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 1023,
+      "min": 0,
+      "max": 1023,
+      "step": 1,
+      "unit": "",
+      "nullable": false
+    },
+    {
+      "key": "precilock.errorOffset",
+      "name": "precilock.errorOffset",
+      "label": "误差偏置（8000为0V）",
+      "displayName": "误差偏置（8000为0V）",
+      "type": "number",
+      "default": 8000,
+      "minimum": 0,
+      "maximum": 16000,
+      "min": 0,
+      "max": 16000,
+      "step": 1,
+      "unit": "raw",
+      "nullable": false
+    },
+    {
+      "key": "precilock.fastOutput",
+      "name": "precilock.fastOutput",
+      "label": "快反馈输出上限",
+      "displayName": "快反馈输出上限",
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 5,
+      "min": 0,
+      "max": 5,
+      "step": 0.001,
+      "unit": "V",
+      "nullable": false
+    },
+    {
+      "key": "precilock.slowOutput",
+      "name": "precilock.slowOutput",
+      "label": "慢反馈输出上限",
+      "displayName": "慢反馈输出上限",
+      "type": "number",
+      "default": 0,
+      "minimum": -1,
+      "maximum": 5,
+      "min": -1,
+      "max": 5,
+      "step": 0.001,
+      "unit": "V",
+      "nullable": false
+    },
+    {
+      "key": "sequencePolicy.stepIntervalS",
+      "name": "sequencePolicy.stepIntervalS",
+      "label": "动作最小写入间隔",
+      "displayName": "动作最小写入间隔",
+      "type": "number",
+      "default": 1,
+      "minimum": 0.1,
+      "maximum": 10,
+      "min": 0.1,
+      "max": 10,
+      "step": 0.1,
+      "unit": "s",
+      "nullable": false
+    }
+  ]
+}

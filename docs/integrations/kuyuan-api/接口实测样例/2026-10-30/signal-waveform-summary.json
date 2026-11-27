@@ -1,0 +1,31 @@
+{
+  "data": {
+    "dataType": "waveform",
+    "valueType": "waveform",
+    "role": "waveform",
+    "unit": "V",
+    "label": "PDH 透射信号",
+    "signalId": "precilock-com5:transmission",
+    "deviceId": "precilock-com5",
+    "signal": "transmission",
+    "value": null,
+    "at": "2026-10-30T06:04:29.566Z",
+    "quality": "good",
+    "stale": false,
+    "preview": {
+      "count": 1025,
+      "min": 0.189375,
+      "max": 0.19,
+      "mean": 0.18976463414634
+    }
+  },
+  "links": {
+    "self": "/api/v2/signals/precilock-com5:transmission",
+    "twin": "/api/v2/twin"
+  },
+  "meta": {
+    "requestId": "104c4f4749a14693aa1ec32b7e7c1669",
+    "apiVersion": "2",
+    "generatedAt": "2026-10-30T06:04:29.711Z"
+  }
+}

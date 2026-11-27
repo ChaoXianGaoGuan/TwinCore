@@ -1,0 +1,87 @@
+{
+  "data": {
+    "items": [
+      {
+        "dataType": "scalar",
+        "valueType": "number",
+        "role": "monitor",
+        "precision": 2,
+        "unit": "A",
+        "label": "总电流",
+        "signalId": "2-1544.amp:amp_total_current",
+        "ok": true,
+        "deviceId": "2-1544.amp",
+        "signal": "amp_total_current",
+        "value": 15.0,
+        "at": "2026-10-30T06:04:21.138Z",
+        "quality": "stale",
+        "stale": true
+      },
+      {
+        "dataType": "scalar",
+        "valueType": "boolean",
+        "role": "status",
+        "enum": [
+          {
+            "value": true,
+            "label": "已锁定"
+          },
+          {
+            "value": false,
+            "label": "未锁定"
+          }
+        ],
+        "enumCode": [
+          {
+            "value": true,
+            "code": "locked"
+          },
+          {
+            "value": false,
+            "code": "unlocked"
+          }
+        ],
+        "unit": "",
+        "label": "锁定状态",
+        "signalId": "precilock-com5:is_lock",
+        "ok": true,
+        "deviceId": "precilock-com5",
+        "signal": "is_lock",
+        "value": false,
+        "at": "2026-10-30T06:04:24.356Z",
+        "quality": "good",
+        "stale": false
+      },
+      {
+        "dataType": "waveform",
+        "valueType": "waveform",
+        "role": "waveform",
+        "unit": "V",
+        "label": "PDH 透射信号",
+        "signalId": "precilock-com5:transmission",
+        "ok": true,
+        "deviceId": "precilock-com5",
+        "signal": "transmission",
+        "value": null,
+        "at": "2026-10-30T06:04:24.356Z",
+        "quality": "good",
+        "stale": false,
+        "preview": {
+          "count": 1025,
+          "min": 0.189375,
+          "max": 0.19,
+          "mean": 0.1897704268292667
+        }
+      }
+    ],
+    "count": 3
+  },
+  "links": {
+    "self": "/api/v2/signals"
+  },
+  "meta": {
+    "requestId": "a42d58458ae64d9d9a4a047dd421cd5c",
+    "apiVersion": "2",
+    "generatedAt": "2026-10-30T06:04:24.869Z"
+  }
+}

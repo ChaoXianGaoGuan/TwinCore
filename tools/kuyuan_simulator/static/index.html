@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>酷原模拟数据控制台</title>
+    <link rel="stylesheet" href="/static/styles.css?v=20261030" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <p class="eyebrow">KUYUAN SIMULATOR</p>
+          <h1>酷原模拟数据控制台</h1>
+          <p class="subtitle">独立控制模拟输出。Elementary 接入地址填写本机服务地址，使用 v2 四级目录与信号接口。</p>
+        </div>
+        <div class="header-actions">
+          <button id="start-all" class="primary">全部启动</button>
+          <button id="stop-all">全部停止</button>
+        </div>
+      </header>
+      <section class="status-grid" aria-label="模拟器状态">
+        <article><span>服务状态</span><strong id="service-state">读取中</strong></article>
+        <article><span>目录来源</span><strong id="catalog-source">—</strong></article>
+        <article><span>测点</span><strong id="channel-count">—</strong></article>
+        <article><span>运行中</span><strong id="running-count">—</strong></article>
+      </section>
+      <section class="panel auth-console" aria-labelledby="auth-title">
+        <h2 id="auth-title">模拟器认证与令牌</h2>
+        <form id="auth-form" class="inline"><label for="directory-auth-mode">目录认证</label><select id="directory-auth-mode"><option value="none">无认证</option><option value="bearer">Bearer 令牌</option></select><button type="submit">应用认证模式</button></form>
+        <p class="muted">以下为本机模拟令牌，可直接复制。目录令牌用于 Elementary 的目录连接；任务令牌用于设备操作连接设置。</p>
+        <div class="credential-row"><label for="directory-token">目录读取令牌</label><input id="directory-token" type="text" readonly spellcheck="false"><button type="button" data-copy-token="directory-token">复制</button></div>
+        <div class="credential-row"><label for="task-read-token">任务只读令牌</label><input id="task-read-token" type="text" readonly spellcheck="false"><button type="button" data-copy-token="task-read-token">复制</button></div>
+        <div class="credential-row"><label for="task-execute-token">任务执行令牌</label><input id="task-execute-token" type="text" readonly spellcheck="false"><button type="button" data-copy-token="task-execute-token">复制</button></div>
+        <p id="auth-notice" role="status" class="muted">正在读取认证配置…</p>
+      </section>
+      <section class="catalog-tools panel">
+        <div><h2>测点目录</h2><p id="catalog-detail" class="muted">默认使用仓库归档目录。</p></div>
+        <form id="sync-form">
+          <label for="sync-url">复制真实酷原目录（服务器地址或 /api/v2 入口）</label>
+          <div class="inline">
+            <input id="sync-url" type="url" placeholder="http://服务器地址:端口" required />
+            <button type="submit">只读复制目录</button><button id="reset-catalog" type="button">恢复归档</button>
+          </div>
+        </form>
+        <p class="muted">这里只复制目录到本机模拟器，不会启动、停止或控制真实设备。模拟输出与真实采集数据相互独立。接口入口：<a href="/api/v2" target="_blank" rel="noopener">/api/v2</a>。</p>
+      </section>
+      <details class="task-console panel" id="task-console">
+        <summary>任务模拟 · v2.1 计划、执行与回执</summary>
+        <div class="inline">
+          <button id="prepare-840-demo" type="button">840演示预处理</button>
+          <span class="muted">相关设备电流归零、恢复未锁定状态并启动所需测点采集；保留历史记录。</span>
+        </div>
+        <p id="prepare-840-notice" role="status" class="muted"></p>
+        <p class="muted">此处只配置本机模拟任务。到 Elementary 的设备操作页发起任务；以下控制不会调用真实酷原设备。情形与耗时在创建任务时冻结；观测开关可影响正在运行的任务。</p>
+        <form id="task-config-form">
+          <label>新任务情形<select id="task-scenario"><option value="success">正常完成</option><option value="failed">指定动作失败</option><option value="blocked">设备离线，预检阻断</option><option value="manual_recovery_required">指定动作需人工恢复</option></select></label>
+          <label>每动作耗时 / 秒<input id="task-duration" type="number" min="0.01" max="60" step="0.01" required></label>
+          <label>失败动作<select id="task-fail-action"></select></label>
+          <label class="task-switch"><input id="task-dispatch" type="checkbox">允许创建模拟任务</label>
+          <label class="task-switch"><input id="task-observation" type="checkbox">观测接口在线</label>
+          <button type="submit">应用任务情形</button>
+        </form>
+        <p id="task-notice" role="status" class="muted"></p>
+        <p class="muted">关闭观测不会停止后台任务；恢复后返回当前快照，不重放动作。任务记录单独保存，重启时未完成任务标为失败，不自动重试。与下方测点启停相互独立。</p>
+        <div class="task-table"><table><thead><tr><th>操作</th><th>状态</th><th>设备阶段进度</th><th>创建时间</th></tr></thead><tbody id="task-runs"><tr><td colspan="4">尚未读取任务</td></tr></tbody></table></div>
+      </details>
+      <section class="filters panel" aria-label="测点筛选">
+        <label>模块<select id="module-filter"><option value="">全部模块</option></select></label>
+        <label>设备<select id="device-filter"><option value="">全部设备</option></select></label>
+        <label>类型<select id="type-filter"><option value="">全部类型</option><option value="number">数值</option><option value="boolean">布尔</option><option value="waveform">波形</option></select></label>
+        <label class="search">搜索<input id="search" type="search" placeholder="名称或测点 ID" /></label>
+        <span id="visible-count" class="muted"></span>
+      </section>
+      <div id="notice" role="status"></div>
+      <section class="table-panel">
+        <table>
+          <thead><tr><th>输出</th><th>全局</th><th>测点</th><th>模式</th><th>参数一</th><th>参数二</th><th>参数三</th><th>最新输出</th><th>操作</th></tr></thead>
+          <tbody id="channels"></tbody>
+        </table>
+      </section>
+    </main>
+    <script src="/static/app.js?v=20261030" defer></script>
+    <script src="/static/auth.js?v=20261030" defer></script>
+    <script src="/static/tasks.js?v=20261119" defer></script>
+  </body>
+</html>

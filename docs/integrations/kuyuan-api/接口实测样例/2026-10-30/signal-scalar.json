@@ -1,0 +1,26 @@
+{
+  "data": {
+    "dataType": "scalar",
+    "valueType": "number",
+    "role": "monitor",
+    "precision": 2,
+    "unit": "A",
+    "label": "总电流",
+    "signalId": "2-1544.amp:amp_total_current",
+    "deviceId": "2-1544.amp",
+    "signal": "amp_total_current",
+    "value": 15.0,
+    "at": "2026-10-30T06:04:21.138Z",
+    "quality": "stale",
+    "stale": true
+  },
+  "links": {
+    "self": "/api/v2/signals/2-1544.amp:amp_total_current",
+    "twin": "/api/v2/twin"
+  },
+  "meta": {
+    "requestId": "80dd3f3be7814ee39bdb1cc4c775309f",
+    "apiVersion": "2",
+    "generatedAt": "2026-10-30T06:04:26.554Z"
+  }
+}

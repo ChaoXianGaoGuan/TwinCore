@@ -1,0 +1,3056 @@
+{
+  "data": {
+    "schemaVersion": "twin.v1",
+    "systems": [
+      {
+        "systemId": "ultrastable-cavity",
+        "name": "超稳腔系统",
+        "moduleCount": 4,
+        "deviceCount": 8,
+        "endpointCount": 8,
+        "physicalDeviceCount": 7,
+        "connection": {
+          "state": "partial",
+          "connected": 5,
+          "total": 8
+        },
+        "modules": [
+          {
+            "moduleId": "laser-840",
+            "name": "840nm 激光模块",
+            "template": "cavity-lock",
+            "ready": true,
+            "configuration": {
+              "complete": true,
+              "issues": []
+            },
+            "connection": {
+              "state": "connected",
+              "connected": 5,
+              "total": 5
+            },
+            "workflowTargetIds": [
+              "laser-840",
+              "cavity-840"
+            ],
+            "deviceCount": 5,
+            "endpointCount": 5,
+            "physicalDeviceCount": 4,
+            "signalCount": 74,
+            "slots": [
+              {
+                "role": "lock",
+                "label": "锁定控制器",
+                "min": 1,
+                "max": 1,
+                "filled": 1,
+                "satisfied": true
+              },
+              {
+                "role": "temperature",
+                "label": "温控/温度",
+                "min": 0,
+                "max": 1,
+                "filled": 0,
+                "satisfied": true
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "2-1544.amp",
+                "displayName": "2-1544.AMP",
+                "driver": "precilasers_amp",
+                "state": "registered",
+                "connectionState": "running",
+                "group": "cavity",
+                "assetId": "2-1544",
+                "signals": [
+                  {
+                    "signalId": "2-1544.amp:amp_current_power",
+                    "signal": "amp_current_power",
+                    "label": "当前功率",
+                    "unit": "W",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_current_power"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_stab1_open",
+                    "signal": "amp_stab1_open",
+                    "label": "功率稳定1开启",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开启"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_stab1_open"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_stab2_open",
+                    "signal": "amp_stab2_open",
+                    "label": "功率稳定2开启",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开启"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_stab2_open"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_current1",
+                    "signal": "amp_current1",
+                    "label": "电流1",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_current1"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_current2",
+                    "signal": "amp_current2",
+                    "label": "电流2",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_current2"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_current3",
+                    "signal": "amp_current3",
+                    "label": "电流3",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_current3"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_total_current",
+                    "signal": "amp_total_current",
+                    "label": "总电流",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_total_current"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_temp1",
+                    "signal": "amp_temp1",
+                    "label": "温度1",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_temp1"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_temp2",
+                    "signal": "amp_temp2",
+                    "label": "温度2",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_temp2"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_temp3",
+                    "signal": "amp_temp3",
+                    "label": "温度3",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_temp3"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_temp4",
+                    "signal": "amp_temp4",
+                    "label": "温度4",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_temp4"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_rh",
+                    "signal": "amp_rh",
+                    "label": "相对湿度",
+                    "unit": "%",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_rh"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_pd1",
+                    "signal": "amp_pd1",
+                    "label": "PD1",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_pd1"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_pd2",
+                    "signal": "amp_pd2",
+                    "label": "PD2",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_pd2"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_pd3",
+                    "signal": "amp_pd3",
+                    "label": "PD3",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_pd3"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_pd4",
+                    "signal": "amp_pd4",
+                    "label": "PD4",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_pd4"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_pd5",
+                    "signal": "amp_pd5",
+                    "label": "PD5",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_pd5"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_temp_alarm",
+                    "signal": "amp_temp_alarm",
+                    "label": "温度报警",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "报警"
+                      },
+                      {
+                        "value": false,
+                        "label": "正常"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "alarm"
+                      },
+                      {
+                        "value": false,
+                        "code": "normal"
+                      }
+                    ],
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_temp_alarm"
+                  },
+                  {
+                    "signalId": "2-1544.amp:amp_pd_alarm",
+                    "signal": "amp_pd_alarm",
+                    "label": "PD报警",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "报警"
+                      },
+                      {
+                        "value": false,
+                        "label": "正常"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "alarm"
+                      },
+                      {
+                        "value": false,
+                        "code": "normal"
+                      }
+                    ],
+                    "pointId": "device-8c09a9976cfb77f067bb.amp_pd_alarm"
+                  }
+                ]
+              },
+              {
+                "deviceId": "2-1544.dfb",
+                "displayName": "2-1544.DFB",
+                "driver": "precilasers_dfb",
+                "state": "registered",
+                "connectionState": "running",
+                "group": "cavity",
+                "assetId": "2-1544",
+                "signals": [
+                  {
+                    "signalId": "2-1544.dfb:dfb_is_current_on",
+                    "signal": "dfb_is_current_on",
+                    "label": "是否正在出光",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "出光"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "device-a43ebfdd11e75eb2d261.dfb_is_current_on"
+                  },
+                  {
+                    "signalId": "2-1544.dfb:dfb_current_act",
+                    "signal": "dfb_current_act",
+                    "label": "实际电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-a43ebfdd11e75eb2d261.dfb_current_act"
+                  },
+                  {
+                    "signalId": "2-1544.dfb:dfb_wavelength",
+                    "signal": "dfb_wavelength",
+                    "label": "当前波长",
+                    "unit": "nm",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 3,
+                    "pointId": "device-a43ebfdd11e75eb2d261.dfb_wavelength"
+                  },
+                  {
+                    "signalId": "2-1544.dfb:dfb_power_pd",
+                    "signal": "dfb_power_pd",
+                    "label": "PD测量功率",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-a43ebfdd11e75eb2d261.dfb_power_pd"
+                  }
+                ]
+              },
+              {
+                "deviceId": "precilock-com5",
+                "displayName": "PreciLock",
+                "driver": "precilock_vendor_dll",
+                "state": "registered",
+                "connectionState": "running",
+                "group": "cavity",
+                "assetId": "",
+                "signals": [
+                  {
+                    "signalId": "precilock-com5:transmission",
+                    "signal": "transmission",
+                    "label": "PDH 透射信号",
+                    "unit": "V",
+                    "dataType": "waveform",
+                    "valueType": "waveform",
+                    "role": "waveform",
+                    "pointId": "device-e2ed85bc919d8ab28081.transmission"
+                  },
+                  {
+                    "signalId": "precilock-com5:error",
+                    "signal": "error",
+                    "label": "PDH 误差信号",
+                    "unit": "V",
+                    "dataType": "waveform",
+                    "valueType": "waveform",
+                    "role": "waveform",
+                    "pointId": "device-e2ed85bc919d8ab28081.error"
+                  },
+                  {
+                    "signalId": "precilock-com5:is_lock",
+                    "signal": "is_lock",
+                    "label": "锁定状态",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "已锁定"
+                      },
+                      {
+                        "value": false,
+                        "label": "未锁定"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "locked"
+                      },
+                      {
+                        "value": false,
+                        "code": "unlocked"
+                      }
+                    ],
+                    "pointId": "device-e2ed85bc919d8ab28081.is_lock"
+                  },
+                  {
+                    "signalId": "precilock-com5:sweeping_range",
+                    "signal": "sweeping_range",
+                    "label": "扫描范围(原始值)",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "range": [
+                      0,
+                      65535
+                    ],
+                    "precision": 0,
+                    "pointId": "device-e2ed85bc919d8ab28081.sweeping_range"
+                  },
+                  {
+                    "signalId": "precilock-com5:lock_threshold",
+                    "signal": "lock_threshold",
+                    "label": "锁定阈值",
+                    "unit": "V",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "range": [
+                      0.0,
+                      10.0
+                    ],
+                    "precision": 3,
+                    "pointId": "device-e2ed85bc919d8ab28081.lock_threshold"
+                  },
+                  {
+                    "signalId": "precilock-com5:fast_output",
+                    "signal": "fast_output",
+                    "label": "快环输出",
+                    "unit": "V",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "range": [
+                      0.0,
+                      5.0
+                    ],
+                    "precision": 3,
+                    "pointId": "device-e2ed85bc919d8ab28081.fast_output"
+                  },
+                  {
+                    "signalId": "precilock-com5:slow_output",
+                    "signal": "slow_output",
+                    "label": "慢环输出",
+                    "unit": "V",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "range": [
+                      -1.0,
+                      5.0
+                    ],
+                    "precision": 3,
+                    "pointId": "device-e2ed85bc919d8ab28081.slow_output"
+                  },
+                  {
+                    "signalId": "precilock-com5:transmission_mean_v",
+                    "signal": "transmission_mean_v",
+                    "label": "透射均值",
+                    "unit": "V",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 3,
+                    "pointId": "device-e2ed85bc919d8ab28081.transmission_mean_v"
+                  },
+                  {
+                    "signalId": "precilock-com5:transmission_pp_v",
+                    "signal": "transmission_pp_v",
+                    "label": "透射峰峰值",
+                    "unit": "V",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 3,
+                    "pointId": "device-e2ed85bc919d8ab28081.transmission_pp_v"
+                  },
+                  {
+                    "signalId": "precilock-com5:transmission_peak_v",
+                    "signal": "transmission_peak_v",
+                    "label": "透射峰顶",
+                    "unit": "V",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 3,
+                    "pointId": "device-e2ed85bc919d8ab28081.transmission_peak_v"
+                  },
+                  {
+                    "signalId": "precilock-com5:transmission_peak_index",
+                    "signal": "transmission_peak_index",
+                    "label": "透射峰位(横轴)",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "range": [
+                      0,
+                      1024
+                    ],
+                    "precision": 0,
+                    "pointId": "device-e2ed85bc919d8ab28081.transmission_peak_index"
+                  },
+                  {
+                    "signalId": "precilock-com5:error_mean_v",
+                    "signal": "error_mean_v",
+                    "label": "误差均值(offset)",
+                    "unit": "V",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 3,
+                    "pointId": "device-e2ed85bc919d8ab28081.error_mean_v"
+                  },
+                  {
+                    "signalId": "precilock-com5:error_pp_v",
+                    "signal": "error_pp_v",
+                    "label": "误差峰峰值",
+                    "unit": "V",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 3,
+                    "pointId": "device-e2ed85bc919d8ab28081.error_pp_v"
+                  }
+                ]
+              },
+              {
+                "deviceId": "precilasers-amp-com6",
+                "displayName": "1844种子源",
+                "driver": "precilasers_amp",
+                "state": "registered",
+                "connectionState": "running",
+                "group": "cavity",
+                "assetId": "",
+                "signals": [
+                  {
+                    "signalId": "precilasers-amp-com6:amp_current_power",
+                    "signal": "amp_current_power",
+                    "label": "当前功率",
+                    "unit": "W",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e2463029357b2bfdb211.amp_current_power"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_stab1_open",
+                    "signal": "amp_stab1_open",
+                    "label": "功率稳定1开启",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开启"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "device-e2463029357b2bfdb211.amp_stab1_open"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_stab2_open",
+                    "signal": "amp_stab2_open",
+                    "label": "功率稳定2开启",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开启"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "device-e2463029357b2bfdb211.amp_stab2_open"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_current1",
+                    "signal": "amp_current1",
+                    "label": "电流1",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e2463029357b2bfdb211.amp_current1"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_current2",
+                    "signal": "amp_current2",
+                    "label": "电流2",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e2463029357b2bfdb211.amp_current2"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_current3",
+                    "signal": "amp_current3",
+                    "label": "电流3",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e2463029357b2bfdb211.amp_current3"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_total_current",
+                    "signal": "amp_total_current",
+                    "label": "总电流",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e2463029357b2bfdb211.amp_total_current"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_temp1",
+                    "signal": "amp_temp1",
+                    "label": "温度1",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e2463029357b2bfdb211.amp_temp1"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_temp2",
+                    "signal": "amp_temp2",
+                    "label": "温度2",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e2463029357b2bfdb211.amp_temp2"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_temp3",
+                    "signal": "amp_temp3",
+                    "label": "温度3",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e2463029357b2bfdb211.amp_temp3"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_temp4",
+                    "signal": "amp_temp4",
+                    "label": "温度4",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e2463029357b2bfdb211.amp_temp4"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_rh",
+                    "signal": "amp_rh",
+                    "label": "相对湿度",
+                    "unit": "%",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-e2463029357b2bfdb211.amp_rh"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_pd1",
+                    "signal": "amp_pd1",
+                    "label": "PD1",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-e2463029357b2bfdb211.amp_pd1"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_pd2",
+                    "signal": "amp_pd2",
+                    "label": "PD2",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-e2463029357b2bfdb211.amp_pd2"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_pd3",
+                    "signal": "amp_pd3",
+                    "label": "PD3",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-e2463029357b2bfdb211.amp_pd3"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_pd4",
+                    "signal": "amp_pd4",
+                    "label": "PD4",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-e2463029357b2bfdb211.amp_pd4"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_pd5",
+                    "signal": "amp_pd5",
+                    "label": "PD5",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-e2463029357b2bfdb211.amp_pd5"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_temp_alarm",
+                    "signal": "amp_temp_alarm",
+                    "label": "温度报警",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "报警"
+                      },
+                      {
+                        "value": false,
+                        "label": "正常"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "alarm"
+                      },
+                      {
+                        "value": false,
+                        "code": "normal"
+                      }
+                    ],
+                    "pointId": "device-e2463029357b2bfdb211.amp_temp_alarm"
+                  },
+                  {
+                    "signalId": "precilasers-amp-com6:amp_pd_alarm",
+                    "signal": "amp_pd_alarm",
+                    "label": "PD报警",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "报警"
+                      },
+                      {
+                        "value": false,
+                        "label": "正常"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "alarm"
+                      },
+                      {
+                        "value": false,
+                        "code": "normal"
+                      }
+                    ],
+                    "pointId": "device-e2463029357b2bfdb211.amp_pd_alarm"
+                  }
+                ]
+              },
+              {
+                "deviceId": "1-1844",
+                "displayName": "1844放大器",
+                "driver": "precilasers_amp",
+                "state": "registered",
+                "connectionState": "running",
+                "group": "cavity",
+                "assetId": "",
+                "signals": [
+                  {
+                    "signalId": "1-1844:amp_current_power",
+                    "signal": "amp_current_power",
+                    "label": "当前功率",
+                    "unit": "W",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-74427ef7081ac354d184.amp_current_power"
+                  },
+                  {
+                    "signalId": "1-1844:amp_stab1_open",
+                    "signal": "amp_stab1_open",
+                    "label": "功率稳定1开启",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开启"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "device-74427ef7081ac354d184.amp_stab1_open"
+                  },
+                  {
+                    "signalId": "1-1844:amp_stab2_open",
+                    "signal": "amp_stab2_open",
+                    "label": "功率稳定2开启",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开启"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "device-74427ef7081ac354d184.amp_stab2_open"
+                  },
+                  {
+                    "signalId": "1-1844:amp_current1",
+                    "signal": "amp_current1",
+                    "label": "电流1",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-74427ef7081ac354d184.amp_current1"
+                  },
+                  {
+                    "signalId": "1-1844:amp_current2",
+                    "signal": "amp_current2",
+                    "label": "电流2",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-74427ef7081ac354d184.amp_current2"
+                  },
+                  {
+                    "signalId": "1-1844:amp_current3",
+                    "signal": "amp_current3",
+                    "label": "电流3",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-74427ef7081ac354d184.amp_current3"
+                  },
+                  {
+                    "signalId": "1-1844:amp_total_current",
+                    "signal": "amp_total_current",
+                    "label": "总电流",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-74427ef7081ac354d184.amp_total_current"
+                  },
+                  {
+                    "signalId": "1-1844:amp_temp1",
+                    "signal": "amp_temp1",
+                    "label": "温度1",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-74427ef7081ac354d184.amp_temp1"
+                  },
+                  {
+                    "signalId": "1-1844:amp_temp2",
+                    "signal": "amp_temp2",
+                    "label": "温度2",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-74427ef7081ac354d184.amp_temp2"
+                  },
+                  {
+                    "signalId": "1-1844:amp_temp3",
+                    "signal": "amp_temp3",
+                    "label": "温度3",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-74427ef7081ac354d184.amp_temp3"
+                  },
+                  {
+                    "signalId": "1-1844:amp_temp4",
+                    "signal": "amp_temp4",
+                    "label": "温度4",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-74427ef7081ac354d184.amp_temp4"
+                  },
+                  {
+                    "signalId": "1-1844:amp_rh",
+                    "signal": "amp_rh",
+                    "label": "相对湿度",
+                    "unit": "%",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-74427ef7081ac354d184.amp_rh"
+                  },
+                  {
+                    "signalId": "1-1844:amp_pd1",
+                    "signal": "amp_pd1",
+                    "label": "PD1",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-74427ef7081ac354d184.amp_pd1"
+                  },
+                  {
+                    "signalId": "1-1844:amp_pd2",
+                    "signal": "amp_pd2",
+                    "label": "PD2",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-74427ef7081ac354d184.amp_pd2"
+                  },
+                  {
+                    "signalId": "1-1844:amp_pd3",
+                    "signal": "amp_pd3",
+                    "label": "PD3",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-74427ef7081ac354d184.amp_pd3"
+                  },
+                  {
+                    "signalId": "1-1844:amp_pd4",
+                    "signal": "amp_pd4",
+                    "label": "PD4",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-74427ef7081ac354d184.amp_pd4"
+                  },
+                  {
+                    "signalId": "1-1844:amp_pd5",
+                    "signal": "amp_pd5",
+                    "label": "PD5",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-74427ef7081ac354d184.amp_pd5"
+                  },
+                  {
+                    "signalId": "1-1844:amp_temp_alarm",
+                    "signal": "amp_temp_alarm",
+                    "label": "温度报警",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "报警"
+                      },
+                      {
+                        "value": false,
+                        "label": "正常"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "alarm"
+                      },
+                      {
+                        "value": false,
+                        "code": "normal"
+                      }
+                    ],
+                    "pointId": "device-74427ef7081ac354d184.amp_temp_alarm"
+                  },
+                  {
+                    "signalId": "1-1844:amp_pd_alarm",
+                    "signal": "amp_pd_alarm",
+                    "label": "PD报警",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "报警"
+                      },
+                      {
+                        "value": false,
+                        "label": "正常"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "alarm"
+                      },
+                      {
+                        "value": false,
+                        "code": "normal"
+                      }
+                    ],
+                    "pointId": "device-74427ef7081ac354d184.amp_pd_alarm"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "moduleId": "cavity-env",
+            "name": "超稳腔环境",
+            "template": "custom",
+            "ready": true,
+            "configuration": {
+              "complete": true,
+              "issues": []
+            },
+            "connection": {
+              "state": "disconnected",
+              "connected": 0,
+              "total": 1
+            },
+            "workflowTargetIds": [
+              "cavity-env"
+            ],
+            "deviceCount": 1,
+            "endpointCount": 1,
+            "physicalDeviceCount": 1,
+            "signalCount": 6,
+            "slots": [],
+            "devices": [
+              {
+                "deviceId": "rd105-cavity",
+                "displayName": "超稳腔温控 RD105",
+                "driver": "rd105",
+                "state": "registered",
+                "connectionState": "disconnected",
+                "group": "默认",
+                "assetId": "",
+                "signals": [
+                  {
+                    "signalId": "rd105-cavity:inner_temperature_c",
+                    "signal": "inner_temperature_c",
+                    "label": "真空腔内温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e5b28804b43da3d2662f.inner_temperature_c"
+                  },
+                  {
+                    "signalId": "rd105-cavity:outer_temperature_c",
+                    "signal": "outer_temperature_c",
+                    "label": "真空腔外温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e5b28804b43da3d2662f.outer_temperature_c"
+                  },
+                  {
+                    "signalId": "rd105-cavity:inner_sensor_resistance",
+                    "signal": "inner_sensor_resistance",
+                    "label": "腔内传感器电阻",
+                    "unit": "Ω",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e5b28804b43da3d2662f.inner_sensor_resistance"
+                  },
+                  {
+                    "signalId": "rd105-cavity:outer_sensor_resistance",
+                    "signal": "outer_sensor_resistance",
+                    "label": "腔外传感器电阻",
+                    "unit": "Ω",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e5b28804b43da3d2662f.outer_sensor_resistance"
+                  },
+                  {
+                    "signalId": "rd105-cavity:rd105_internal_temperature_c",
+                    "signal": "rd105_internal_temperature_c",
+                    "label": "温控器自身温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-e5b28804b43da3d2662f.rd105_internal_temperature_c"
+                  },
+                  {
+                    "signalId": "rd105-cavity:rd105_error_code",
+                    "signal": "rd105_error_code",
+                    "label": "温控器错误码",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": false,
+                        "label": "否"
+                      },
+                      {
+                        "value": true,
+                        "label": "是"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": false,
+                        "code": "false"
+                      },
+                      {
+                        "value": true,
+                        "code": "true"
+                      }
+                    ],
+                    "precision": 0,
+                    "pointId": "device-e5b28804b43da3d2662f.rd105_error_code"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "moduleId": "1013-ch1",
+            "name": "1013nm(CH1)",
+            "template": "cavity-lock",
+            "ready": true,
+            "configuration": {
+              "complete": true,
+              "issues": []
+            },
+            "connection": {
+              "state": "disconnected",
+              "connected": 0,
+              "total": 1
+            },
+            "workflowTargetIds": [
+              "1013-ch1"
+            ],
+            "deviceCount": 1,
+            "endpointCount": 1,
+            "physicalDeviceCount": 1,
+            "signalCount": 3,
+            "slots": [
+              {
+                "role": "lock",
+                "label": "锁定控制器",
+                "min": 1,
+                "max": 1,
+                "filled": 1,
+                "satisfied": true
+              },
+              {
+                "role": "temperature",
+                "label": "温控/温度",
+                "min": 0,
+                "max": 1,
+                "filled": 0,
+                "satisfied": true
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "precilock-1013-ch1",
+                "displayName": "PreciLock 1013 CH1",
+                "driver": "precilock_vendor_dll",
+                "state": "registered",
+                "connectionState": "disconnected",
+                "group": "默认",
+                "assetId": "",
+                "signals": [
+                  {
+                    "signalId": "precilock-1013-ch1:transmission",
+                    "signal": "transmission",
+                    "label": "PDH 透射信号",
+                    "unit": "V",
+                    "dataType": "waveform",
+                    "valueType": "waveform",
+                    "role": "waveform",
+                    "pointId": "pdh.cavity.lock1013ch1.transmission"
+                  },
+                  {
+                    "signalId": "precilock-1013-ch1:error",
+                    "signal": "error",
+                    "label": "PDH 误差信号",
+                    "unit": "V",
+                    "dataType": "waveform",
+                    "valueType": "waveform",
+                    "role": "waveform",
+                    "pointId": "pdh.cavity.lock1013ch1.error"
+                  },
+                  {
+                    "signalId": "precilock-1013-ch1:is_lock",
+                    "signal": "is_lock",
+                    "label": "锁定状态",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "已锁定"
+                      },
+                      {
+                        "value": false,
+                        "label": "未锁定"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "locked"
+                      },
+                      {
+                        "value": false,
+                        "code": "unlocked"
+                      }
+                    ],
+                    "pointId": "pdh.cavity.lock1013ch1.is-lock"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "moduleId": "1013-ch2",
+            "name": "1013nm(CH2)",
+            "template": "cavity-lock",
+            "ready": true,
+            "configuration": {
+              "complete": true,
+              "issues": []
+            },
+            "connection": {
+              "state": "disconnected",
+              "connected": 0,
+              "total": 1
+            },
+            "workflowTargetIds": [
+              "1013-ch2"
+            ],
+            "deviceCount": 1,
+            "endpointCount": 1,
+            "physicalDeviceCount": 1,
+            "signalCount": 3,
+            "slots": [
+              {
+                "role": "lock",
+                "label": "锁定控制器",
+                "min": 1,
+                "max": 1,
+                "filled": 1,
+                "satisfied": true
+              },
+              {
+                "role": "temperature",
+                "label": "温控/温度",
+                "min": 0,
+                "max": 1,
+                "filled": 0,
+                "satisfied": true
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "precilock-1013-ch2",
+                "displayName": "PreciLock 1013 CH2",
+                "driver": "precilock_vendor_dll",
+                "state": "registered",
+                "connectionState": "disconnected",
+                "group": "默认",
+                "assetId": "",
+                "signals": [
+                  {
+                    "signalId": "precilock-1013-ch2:transmission",
+                    "signal": "transmission",
+                    "label": "PDH 透射信号",
+                    "unit": "V",
+                    "dataType": "waveform",
+                    "valueType": "waveform",
+                    "role": "waveform",
+                    "pointId": "pdh.cavity.lock1013ch2.transmission"
+                  },
+                  {
+                    "signalId": "precilock-1013-ch2:error",
+                    "signal": "error",
+                    "label": "PDH 误差信号",
+                    "unit": "V",
+                    "dataType": "waveform",
+                    "valueType": "waveform",
+                    "role": "waveform",
+                    "pointId": "pdh.cavity.lock1013ch2.error"
+                  },
+                  {
+                    "signalId": "precilock-1013-ch2:is_lock",
+                    "signal": "is_lock",
+                    "label": "锁定状态",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "已锁定"
+                      },
+                      {
+                        "value": false,
+                        "label": "未锁定"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "locked"
+                      },
+                      {
+                        "value": false,
+                        "code": "unlocked"
+                      }
+                    ],
+                    "pointId": "pdh.cavity.lock1013ch2.is-lock"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "systemId": "rydberg",
+        "name": "里德堡光系统",
+        "moduleCount": 2,
+        "deviceCount": 3,
+        "endpointCount": 3,
+        "physicalDeviceCount": 3,
+        "connection": {
+          "state": "disconnected",
+          "connected": 0,
+          "total": 3
+        },
+        "modules": [
+          {
+            "moduleId": "rydberg-freq1013",
+            "name": "频准1013nm",
+            "template": "light-source",
+            "ready": false,
+            "configuration": {
+              "complete": false,
+              "issues": [
+                {
+                  "code": "missing_role",
+                  "role": "seed",
+                  "message": "种子源 缺少 1 个端点"
+                }
+              ]
+            },
+            "connection": {
+              "state": "disconnected",
+              "connected": 0,
+              "total": 1
+            },
+            "workflowTargetIds": [
+              "rydberg-freq1013"
+            ],
+            "deviceCount": 1,
+            "endpointCount": 1,
+            "physicalDeviceCount": 1,
+            "signalCount": 19,
+            "slots": [
+              {
+                "role": "seed",
+                "label": "种子源",
+                "min": 1,
+                "max": 1,
+                "filled": 0,
+                "satisfied": false
+              },
+              {
+                "role": "ta",
+                "label": "TA / 放大",
+                "min": 1,
+                "max": 2,
+                "filled": 1,
+                "satisfied": true
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "freq-amp-1013",
+                "displayName": "频准 1013 TA",
+                "driver": "precilasers_amp",
+                "state": "registered",
+                "connectionState": "disconnected",
+                "group": "默认",
+                "assetId": "",
+                "signals": [
+                  {
+                    "signalId": "freq-amp-1013:amp_current_power",
+                    "signal": "amp_current_power",
+                    "label": "当前功率",
+                    "unit": "W",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "pdh.laser.amp1013.current-power"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_stab1_open",
+                    "signal": "amp_stab1_open",
+                    "label": "功率稳定1开启",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开启"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "pdh.laser.amp1013.stab1"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_stab2_open",
+                    "signal": "amp_stab2_open",
+                    "label": "功率稳定2开启",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开启"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "pdh.laser.amp1013.stab2"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_current1",
+                    "signal": "amp_current1",
+                    "label": "电流1",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "pdh.laser.amp1013.current1"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_current2",
+                    "signal": "amp_current2",
+                    "label": "电流2",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "pdh.laser.amp1013.current2"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_current3",
+                    "signal": "amp_current3",
+                    "label": "电流3",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "pdh.laser.amp1013.current3"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_total_current",
+                    "signal": "amp_total_current",
+                    "label": "总电流",
+                    "unit": "A",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "pdh.laser.amp1013.total-current"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_temp1",
+                    "signal": "amp_temp1",
+                    "label": "温度1",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "pdh.laser.amp1013.temp1"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_temp2",
+                    "signal": "amp_temp2",
+                    "label": "温度2",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "pdh.laser.amp1013.temp2"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_temp3",
+                    "signal": "amp_temp3",
+                    "label": "温度3",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "pdh.laser.amp1013.temp3"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_temp4",
+                    "signal": "amp_temp4",
+                    "label": "温度4",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "pdh.laser.amp1013.temp4"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_rh",
+                    "signal": "amp_rh",
+                    "label": "相对湿度",
+                    "unit": "%",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "pdh.laser.amp1013.rh"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_pd1",
+                    "signal": "amp_pd1",
+                    "label": "PD1",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "pdh.laser.amp1013.pd1"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_pd2",
+                    "signal": "amp_pd2",
+                    "label": "PD2",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "pdh.laser.amp1013.pd2"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_pd3",
+                    "signal": "amp_pd3",
+                    "label": "PD3",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "pdh.laser.amp1013.pd3"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_pd4",
+                    "signal": "amp_pd4",
+                    "label": "PD4",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "pdh.laser.amp1013.pd4"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_pd5",
+                    "signal": "amp_pd5",
+                    "label": "PD5",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "pdh.laser.amp1013.pd5"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_temp_alarm",
+                    "signal": "amp_temp_alarm",
+                    "label": "温度报警",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "报警"
+                      },
+                      {
+                        "value": false,
+                        "label": "正常"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "alarm"
+                      },
+                      {
+                        "value": false,
+                        "code": "normal"
+                      }
+                    ],
+                    "pointId": "pdh.laser.amp1013.temp-alarm"
+                  },
+                  {
+                    "signalId": "freq-amp-1013:amp_pd_alarm",
+                    "signal": "amp_pd_alarm",
+                    "label": "PD报警",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "报警"
+                      },
+                      {
+                        "value": false,
+                        "label": "正常"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "alarm"
+                      },
+                      {
+                        "value": false,
+                        "code": "normal"
+                      }
+                    ],
+                    "pointId": "pdh.laser.amp1013.pd-alarm"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "moduleId": "rydberg-hanyu1013",
+            "name": "瀚宇1013nm",
+            "template": "light-source",
+            "ready": true,
+            "configuration": {
+              "complete": true,
+              "issues": []
+            },
+            "connection": {
+              "state": "disconnected",
+              "connected": 0,
+              "total": 2
+            },
+            "workflowTargetIds": [
+              "rydberg-hanyu1013"
+            ],
+            "deviceCount": 2,
+            "endpointCount": 2,
+            "physicalDeviceCount": 2,
+            "signalCount": 84,
+            "slots": [
+              {
+                "role": "seed",
+                "label": "种子源",
+                "min": 1,
+                "max": 1,
+                "filled": 1,
+                "satisfied": true
+              },
+              {
+                "role": "ta",
+                "label": "TA / 放大",
+                "min": 1,
+                "max": 2,
+                "filled": 1,
+                "satisfied": true
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "hanyu-seed-1013",
+                "displayName": "瀚宇 1013 种子",
+                "driver": "hanyu",
+                "state": "registered",
+                "connectionState": "disconnected",
+                "group": "默认",
+                "assetId": "",
+                "signals": [
+                  {
+                    "signalId": "hanyu-seed-1013:seed_temperature_c",
+                    "signal": "seed_temperature_c",
+                    "label": "种子激光器温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.seed_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:seed_current_ma",
+                    "signal": "seed_current_ma",
+                    "label": "种子激光器电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.seed_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump_temperature_c",
+                    "signal": "pump_temperature_c",
+                    "label": "泵浦温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.pump_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump1_temperature_c",
+                    "signal": "pump1_temperature_c",
+                    "label": "泵浦1温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.pump1_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump2_temperature_c",
+                    "signal": "pump2_temperature_c",
+                    "label": "泵浦2温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.pump2_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:module_temperature_c",
+                    "signal": "module_temperature_c",
+                    "label": "模块温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.module_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:crystal_temperature_c",
+                    "signal": "crystal_temperature_c",
+                    "label": "倍频晶体温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.crystal_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:grating_temperature_c",
+                    "signal": "grating_temperature_c",
+                    "label": "光栅温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.grating_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump_current_ma",
+                    "signal": "pump_current_ma",
+                    "label": "泵浦电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.pump_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump1_current_ma",
+                    "signal": "pump1_current_ma",
+                    "label": "泵浦1电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.pump1_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump2_current_ma",
+                    "signal": "pump2_current_ma",
+                    "label": "泵浦2电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.pump2_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:output_power",
+                    "signal": "output_power",
+                    "label": "输出功率",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 3,
+                    "pointId": "device-65df74430fb48d605a5c.output_power"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:output_power_dbm",
+                    "signal": "output_power_dbm",
+                    "label": "输出功率(dBm)",
+                    "unit": "dBm",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.output_power_dbm"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:output_wavelength_nm",
+                    "signal": "output_wavelength_nm",
+                    "label": "输出波长",
+                    "unit": "nm",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 3,
+                    "pointId": "device-65df74430fb48d605a5c.output_wavelength_nm"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:input_power_dbm",
+                    "signal": "input_power_dbm",
+                    "label": "输入功率",
+                    "unit": "dBm",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.input_power_dbm"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:output_on",
+                    "signal": "output_on",
+                    "label": "开关状态",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开启"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "device-65df74430fb48d605a5c.output_on"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:alarm_code",
+                    "signal": "alarm_code",
+                    "label": "设备报警码",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": false,
+                        "label": "否"
+                      },
+                      {
+                        "value": true,
+                        "label": "是"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": false,
+                        "code": "false"
+                      },
+                      {
+                        "value": true,
+                        "code": "true"
+                      }
+                    ],
+                    "precision": 0,
+                    "pointId": "device-65df74430fb48d605a5c.alarm_code"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:interlock_open",
+                    "signal": "interlock_open",
+                    "label": "联锁开路",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开路"
+                      },
+                      {
+                        "value": false,
+                        "label": "正常"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "open"
+                      },
+                      {
+                        "value": false,
+                        "code": "normal"
+                      }
+                    ],
+                    "pointId": "device-65df74430fb48d605a5c.interlock_open"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump3_temperature_c",
+                    "signal": "pump3_temperature_c",
+                    "label": "泵浦3温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.pump3_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump4_temperature_c",
+                    "signal": "pump4_temperature_c",
+                    "label": "泵浦4温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.pump4_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump5_temperature_c",
+                    "signal": "pump5_temperature_c",
+                    "label": "泵浦5温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.pump5_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump6_temperature_c",
+                    "signal": "pump6_temperature_c",
+                    "label": "泵浦6温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.pump6_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump7_temperature_c",
+                    "signal": "pump7_temperature_c",
+                    "label": "泵浦7温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.pump7_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump8_temperature_c",
+                    "signal": "pump8_temperature_c",
+                    "label": "泵浦8温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.pump8_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump9_temperature_c",
+                    "signal": "pump9_temperature_c",
+                    "label": "泵浦9温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.pump9_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump3_current_ma",
+                    "signal": "pump3_current_ma",
+                    "label": "泵浦3电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.pump3_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump4_current_ma",
+                    "signal": "pump4_current_ma",
+                    "label": "泵浦4电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.pump4_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump5_current_ma",
+                    "signal": "pump5_current_ma",
+                    "label": "泵浦5电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.pump5_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump6_current_ma",
+                    "signal": "pump6_current_ma",
+                    "label": "泵浦6电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.pump6_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump7_current_ma",
+                    "signal": "pump7_current_ma",
+                    "label": "泵浦7电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.pump7_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump8_current_ma",
+                    "signal": "pump8_current_ma",
+                    "label": "泵浦8电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.pump8_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pump9_current_ma",
+                    "signal": "pump9_current_ma",
+                    "label": "泵浦9电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-65df74430fb48d605a5c.pump9_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:input_power_uw",
+                    "signal": "input_power_uw",
+                    "label": "输入功率(uW)",
+                    "unit": "uW",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-65df74430fb48d605a5c.input_power_uw"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pin1_sample",
+                    "signal": "pin1_sample",
+                    "label": "PIN1采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-65df74430fb48d605a5c.pin1_sample"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pin2_sample",
+                    "signal": "pin2_sample",
+                    "label": "PIN2采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-65df74430fb48d605a5c.pin2_sample"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pin3_sample",
+                    "signal": "pin3_sample",
+                    "label": "PIN3采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-65df74430fb48d605a5c.pin3_sample"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pin4_sample",
+                    "signal": "pin4_sample",
+                    "label": "PIN4采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-65df74430fb48d605a5c.pin4_sample"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pin5_sample",
+                    "signal": "pin5_sample",
+                    "label": "PIN5采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-65df74430fb48d605a5c.pin5_sample"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pin6_sample",
+                    "signal": "pin6_sample",
+                    "label": "PIN6采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-65df74430fb48d605a5c.pin6_sample"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pin7_sample",
+                    "signal": "pin7_sample",
+                    "label": "PIN7采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-65df74430fb48d605a5c.pin7_sample"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pin8_sample",
+                    "signal": "pin8_sample",
+                    "label": "PIN8采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-65df74430fb48d605a5c.pin8_sample"
+                  },
+                  {
+                    "signalId": "hanyu-seed-1013:pin9_sample",
+                    "signal": "pin9_sample",
+                    "label": "PIN9采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-65df74430fb48d605a5c.pin9_sample"
+                  }
+                ]
+              },
+              {
+                "deviceId": "hanyu-amp-1013",
+                "displayName": "瀚宇 1013 放大",
+                "driver": "hanyu",
+                "state": "registered",
+                "connectionState": "disconnected",
+                "group": "默认",
+                "assetId": "",
+                "signals": [
+                  {
+                    "signalId": "hanyu-amp-1013:seed_temperature_c",
+                    "signal": "seed_temperature_c",
+                    "label": "种子激光器温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.seed_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:seed_current_ma",
+                    "signal": "seed_current_ma",
+                    "label": "种子激光器电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.seed_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump_temperature_c",
+                    "signal": "pump_temperature_c",
+                    "label": "泵浦温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.pump_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump1_temperature_c",
+                    "signal": "pump1_temperature_c",
+                    "label": "泵浦1温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.pump1_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump2_temperature_c",
+                    "signal": "pump2_temperature_c",
+                    "label": "泵浦2温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.pump2_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:module_temperature_c",
+                    "signal": "module_temperature_c",
+                    "label": "模块温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.module_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:crystal_temperature_c",
+                    "signal": "crystal_temperature_c",
+                    "label": "倍频晶体温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.crystal_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:grating_temperature_c",
+                    "signal": "grating_temperature_c",
+                    "label": "光栅温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.grating_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump_current_ma",
+                    "signal": "pump_current_ma",
+                    "label": "泵浦电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.pump_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump1_current_ma",
+                    "signal": "pump1_current_ma",
+                    "label": "泵浦1电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.pump1_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump2_current_ma",
+                    "signal": "pump2_current_ma",
+                    "label": "泵浦2电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.pump2_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:output_power",
+                    "signal": "output_power",
+                    "label": "输出功率",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 3,
+                    "pointId": "device-810486d5342b23cb2ae2.output_power"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:output_power_dbm",
+                    "signal": "output_power_dbm",
+                    "label": "输出功率(dBm)",
+                    "unit": "dBm",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.output_power_dbm"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:output_wavelength_nm",
+                    "signal": "output_wavelength_nm",
+                    "label": "输出波长",
+                    "unit": "nm",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 3,
+                    "pointId": "device-810486d5342b23cb2ae2.output_wavelength_nm"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:input_power_dbm",
+                    "signal": "input_power_dbm",
+                    "label": "输入功率",
+                    "unit": "dBm",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.input_power_dbm"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:output_on",
+                    "signal": "output_on",
+                    "label": "开关状态",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "status",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开启"
+                      },
+                      {
+                        "value": false,
+                        "label": "关闭"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "on"
+                      },
+                      {
+                        "value": false,
+                        "code": "off"
+                      }
+                    ],
+                    "pointId": "device-810486d5342b23cb2ae2.output_on"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:alarm_code",
+                    "signal": "alarm_code",
+                    "label": "设备报警码",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": false,
+                        "label": "否"
+                      },
+                      {
+                        "value": true,
+                        "label": "是"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": false,
+                        "code": "false"
+                      },
+                      {
+                        "value": true,
+                        "code": "true"
+                      }
+                    ],
+                    "precision": 0,
+                    "pointId": "device-810486d5342b23cb2ae2.alarm_code"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:interlock_open",
+                    "signal": "interlock_open",
+                    "label": "联锁开路",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "boolean",
+                    "role": "alarm",
+                    "enum": [
+                      {
+                        "value": true,
+                        "label": "开路"
+                      },
+                      {
+                        "value": false,
+                        "label": "正常"
+                      }
+                    ],
+                    "enumCode": [
+                      {
+                        "value": true,
+                        "code": "open"
+                      },
+                      {
+                        "value": false,
+                        "code": "normal"
+                      }
+                    ],
+                    "pointId": "device-810486d5342b23cb2ae2.interlock_open"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump3_temperature_c",
+                    "signal": "pump3_temperature_c",
+                    "label": "泵浦3温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.pump3_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump4_temperature_c",
+                    "signal": "pump4_temperature_c",
+                    "label": "泵浦4温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.pump4_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump5_temperature_c",
+                    "signal": "pump5_temperature_c",
+                    "label": "泵浦5温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.pump5_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump6_temperature_c",
+                    "signal": "pump6_temperature_c",
+                    "label": "泵浦6温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.pump6_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump7_temperature_c",
+                    "signal": "pump7_temperature_c",
+                    "label": "泵浦7温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.pump7_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump8_temperature_c",
+                    "signal": "pump8_temperature_c",
+                    "label": "泵浦8温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.pump8_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump9_temperature_c",
+                    "signal": "pump9_temperature_c",
+                    "label": "泵浦9温度",
+                    "unit": "°C",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.pump9_temperature_c"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump3_current_ma",
+                    "signal": "pump3_current_ma",
+                    "label": "泵浦3电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.pump3_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump4_current_ma",
+                    "signal": "pump4_current_ma",
+                    "label": "泵浦4电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.pump4_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump5_current_ma",
+                    "signal": "pump5_current_ma",
+                    "label": "泵浦5电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.pump5_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump6_current_ma",
+                    "signal": "pump6_current_ma",
+                    "label": "泵浦6电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.pump6_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump7_current_ma",
+                    "signal": "pump7_current_ma",
+                    "label": "泵浦7电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.pump7_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump8_current_ma",
+                    "signal": "pump8_current_ma",
+                    "label": "泵浦8电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.pump8_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pump9_current_ma",
+                    "signal": "pump9_current_ma",
+                    "label": "泵浦9电流",
+                    "unit": "mA",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 1,
+                    "pointId": "device-810486d5342b23cb2ae2.pump9_current_ma"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:input_power_uw",
+                    "signal": "input_power_uw",
+                    "label": "输入功率(uW)",
+                    "unit": "uW",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 2,
+                    "pointId": "device-810486d5342b23cb2ae2.input_power_uw"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pin1_sample",
+                    "signal": "pin1_sample",
+                    "label": "PIN1采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-810486d5342b23cb2ae2.pin1_sample"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pin2_sample",
+                    "signal": "pin2_sample",
+                    "label": "PIN2采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-810486d5342b23cb2ae2.pin2_sample"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pin3_sample",
+                    "signal": "pin3_sample",
+                    "label": "PIN3采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-810486d5342b23cb2ae2.pin3_sample"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pin4_sample",
+                    "signal": "pin4_sample",
+                    "label": "PIN4采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-810486d5342b23cb2ae2.pin4_sample"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pin5_sample",
+                    "signal": "pin5_sample",
+                    "label": "PIN5采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-810486d5342b23cb2ae2.pin5_sample"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pin6_sample",
+                    "signal": "pin6_sample",
+                    "label": "PIN6采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-810486d5342b23cb2ae2.pin6_sample"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pin7_sample",
+                    "signal": "pin7_sample",
+                    "label": "PIN7采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-810486d5342b23cb2ae2.pin7_sample"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pin8_sample",
+                    "signal": "pin8_sample",
+                    "label": "PIN8采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-810486d5342b23cb2ae2.pin8_sample"
+                  },
+                  {
+                    "signalId": "hanyu-amp-1013:pin9_sample",
+                    "signal": "pin9_sample",
+                    "label": "PIN9采样值",
+                    "unit": "",
+                    "dataType": "scalar",
+                    "valueType": "number",
+                    "role": "monitor",
+                    "precision": 0,
+                    "pointId": "device-810486d5342b23cb2ae2.pin9_sample"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "name": "数字孪生对外 API",
+    "apiVersion": "2",
+    "capabilities": {
+      "twin": true,
+      "signals": true,
+      "design": true,
+      "operations": true,
+      "statePreview": true,
+      "skipCompleted": true,
+      "testMode": true,
+      "debug": false
+    },
+    "dispatchableOperations": [
+      "cavity.840.lock.v1",
+      "laser.840.start.v1",
+      "laser.840.stop.v1"
+    ],
+    "supportedSystemIds": [
+      "ultrastable-cavity"
+    ],
+    "conventions": {
+      "envelope": "{data, links, meta}",
+      "time": "ISO-8601 UTC",
+      "error": "{error:{code,message,details,retryable}, meta}",
+      "plannedDevicesVisible": false
+    }
+  },
+  "links": {
+    "self": "/api/v2",
+    "twin": "/api/v2/twin",
+    "signals": "/api/v2/signals/{signalId}",
+    "openapi": "/openapi.json",
+    "health": "/api/v2/health",
+    "overview": "/overview/",
+    "operations": "/api/v2/operations",
+    "requirements": "/api/v2/requirements",
+    "locks": "/api/v2/locks",
+    "ormdCompare": "/api/v2/ormd/compare",
+    "ormdCompareBatch": "/api/v2/ormd/compare-batch",
+    "plan": "/api/v2/operations/{operationId}/plan",
+    "statePreview": "/api/v2/operations/{operationId}/state-preview",
+    "design": "/api/v2/design"
+  },
+  "meta": {
+    "requestId": "6c0b36070bfc4cafa1cff77a6f71c4ea",
+    "apiVersion": "2",
+    "generatedAt": "2026-10-30T06:04:18.071Z"
+  }
+}

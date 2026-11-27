@@ -1,0 +1,45 @@
+{
+  "data": {
+    "dataType": "scalar",
+    "valueType": "boolean",
+    "role": "status",
+    "enum": [
+      {
+        "value": true,
+        "label": "已锁定"
+      },
+      {
+        "value": false,
+        "label": "未锁定"
+      }
+    ],
+    "enumCode": [
+      {
+        "value": true,
+        "code": "locked"
+      },
+      {
+        "value": false,
+        "code": "unlocked"
+      }
+    ],
+    "unit": "",
+    "label": "锁定状态",
+    "signalId": "precilock-com5:is_lock",
+    "deviceId": "precilock-com5",
+    "signal": "is_lock",
+    "value": false,
+    "at": "2026-10-30T06:04:24.356Z",
+    "quality": "stale",
+    "stale": true
+  },
+  "links": {
+    "self": "/api/v2/signals/precilock-com5:is_lock",
+    "twin": "/api/v2/twin"
+  },
+  "meta": {
+    "requestId": "566942ff313547a9ab0d3ad7ef3b781b",
+    "apiVersion": "2",
+    "generatedAt": "2026-10-30T06:04:27.482Z"
+  }
+}
