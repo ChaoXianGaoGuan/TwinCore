@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中性原子量子计算机 · 轻量化数字孪生监控</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- ==================== 顶部总览状态栏 ==================== -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" id="conn-dot"></span>
+      <div>
+        <h1>中性原子量子计算机 · 数字孪生监控</h1>
+        <p class="subtitle" id="upstream-info">正在连接后端...</p>
+      </div>
+    </div>
+    <div class="status-pills">
+      <div class="pill">WS 推送：<strong id="ws-status">连接中</strong></div>
+      <div class="pill">跟踪测点：<strong id="signal-count">0</strong></div>
+      <div class="pill pill-alert" id="alert-pill">未确认告警：<strong id="unacked-count">0</strong></div>
+      <div class="pill">上次刷新：<strong id="last-poll">--</strong></div>
+    </div>
+  </header>
+
+  <!-- ==================== 主工作区：左设备树 + 右监控面板 ==================== -->
+  <main class="layout">
+    <!-- 左侧：四级动态设备目录树（系统 -> 模块 -> 设备） -->
+    <aside class="sidebar">
+      <div class="panel-header">
+        <h2>设备目录树</h2>
+        <button class="btn-small" id="btn-refresh-tree" title="重新从后端拉取目录">刷新</button>
+      </div>
+      <div class="tree-container" id="device-tree">
+        <div class="empty-tip">正在加载四级设备目录...</div>
+      </div>
+    </aside>
+
+    <!-- 右侧：告警区 + 当前设备测点卡片 + 历史曲线图 -->
+    <section class="content">
+      <!-- 1. 告警面板 -->
+      <section class="panel alerts-panel">
+        <div class="panel-header">
+          <h2>实时告警中心</h2>
+          <label class="checkbox-label">
+            <input type="checkbox" id="chk-only-unacked" checked />
+            仅显示未确认
+          </label>
+        </div>
+        <div class="alerts-list" id="alerts-list">
+          <div class="empty-tip">暂无告警，系统运行正常</div>
+        </div>
+      </section>
+
+      <!-- 2. 当前选中设备的实时测点卡片 -->
+      <section class="panel signals-panel">
+        <div class="panel-header">
+          <div>
+            <h2 id="selected-device-title">请选择左侧一台设备</h2>
+            <p class="panel-hint" id="selected-device-meta">点击任意测点卡片，可在下方查看它的实时历史曲线</p>
+          </div>
+        </div>
+        <div class="signals-grid" id="signals-grid">
+          <div class="empty-tip">尚未选择设备</div>
+        </div>
+      </section>
+
+      <!-- 3. 测点历史折线图面板（纯原生 Canvas 绘制，无需联网加载外部库） -->
+      <section class="panel chart-panel">
+        <div class="panel-header">
+          <div>
+            <h2 id="chart-title">历史曲线</h2>
+            <p class="panel-hint" id="chart-stats">点击上方任意标量测点即可画图</p>
+          </div>
+          <div class="range-buttons" id="range-buttons">
+            <button class="btn-small active" data-seconds="300">近 5 分钟</button>
+            <button class="btn-small" data-seconds="1800">近 30 分钟</button>
+            <button class="btn-small" data-seconds="3600">近 1 小时</button>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="history-canvas"></canvas>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
