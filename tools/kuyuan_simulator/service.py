@@ -258,7 +258,7 @@ def v3_default_config(point: dict[str, Any]) -> ChannelConfig:
     """Adapt known v2 identities; unknown points retain the previous fallback.
 
     These are simulation scenarios, not measured/calibrated device parameters.
-    See docs/simulator-guide.md.
+    See docs/simulator-internals.md.
     """
     pid = str(point.get('pointId', ''))
     device, separator, signal = pid.partition(':')

@@ -1,84 +1,78 @@
 # TwinCore
 
-TwinCore 是用于重构数字孪生后端的新项目。目前仓库已迁入**酷原（Kuyuan）API 本地模拟器**、回归测试集及上游接口参考资料；新的数字孪生后端尚未开始实现，现阶段可基于本模拟器完成接口联调与端到端测试。
+TwinCore 是独立运行的**酷原（Kuyuan）v2.1 兼容本地模拟器**，包含 Web 控制台、API 文档、必要脚本与自动化回归测试，用于在无真实硬件条件下完成协议对接、权限联调、异步任务与故障演练。
+
+Elementary 重构项目已独立到 `C:/项目/elementary-refactor`。本目录只维护模拟器及其文档和测试。
 
 ---
 
 ## 快速开始
 
-环境要求：**Windows PowerShell**、**Python 3.12**。
-
-### 1. 安装依赖并启动模拟器
-
-在项目根目录执行：
+环境要求：**Python 3.12**（以下以 Windows PowerShell 为例）。
 
 ```powershell
+# 1. 创建虚拟环境并安装依赖
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# 2. 启动本机模拟器（默认监听 http://127.0.0.1:8790）
 .\scripts\start-simulator.ps1
 ```
 
-启动后，浏览器访问 <http://127.0.0.1:8790> 即可打开本地 Web 控制台。也可以使用 Python 模块直接启动：
+启动后浏览器打开 <http://127.0.0.1:8790> 即可访问本地 Web 控制台，业务 API 根路径为 `http://127.0.0.1:8790/api/v2`。也可以直接通过模块入口自定义参数：
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools.kuyuan_simulator --host 127.0.0.1 --port 8790
+.\.venv\Scripts\python.exe -m tools.kuyuan_simulator `
+    --host 127.0.0.1 --port 8790 --data-dir runtime_data/kuyuan-simulator
 ```
 
-> **提示**
-> - 模拟器默认仅监听回环地址 `127.0.0.1`。如遇端口冲突，可通过 `-Port 8791`（或 `--port 8791`）更换端口。
-> - 运行时状态保存在 `runtime_data/kuyuan-simulator/`，不依赖任何外部数据库或真实硬件。
+> **安全边界**：`SimulatorSettings.validate()` 强制限制 `--host` 只能是回环地址（`127.0.0.1`、`localhost` 或 `::1`）。运行期数据保存在 `runtime_data/kuyuan-simulator/`，不连接真实硬件或外部数据库。
 
-### 2. 开启正式鉴权联调（可选）
+### 常用环境变量
 
-模拟器默认处于**目录免认证模式**（`KUYUAN_SIMULATOR_DIRECTORY_AUTH=none`），方便快速查看目录和测点。若要模拟生产环境（鉴权策略 v2.1）的强制 Bearer 认证，请在启动前设置环境变量：
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `KUYUAN_SIMULATOR_DIRECTORY_AUTH` | `none` | `/api/v2` 只读目录与测点鉴权模式：`none`（匿名可读）或 `bearer`（全量强制 Bearer，贴近正式 v2.1 策略） |
+| `KUYUAN_SIMULATOR_DIRECTORY_TOKEN` | `simulator-directory-token` | 内置只读目录令牌（授予 `operations:read`） |
+| `KUYUAN_SIMULATOR_READ_TOKEN` | `simulator-read-token` | 内置任务只读令牌（授予 `operations:read`） |
+| `KUYUAN_SIMULATOR_EXECUTE_TOKEN` | `simulator-execute-token` | 内置全权限模拟令牌（授予全部 6 个 Scope） |
+| `KUYUAN_SIMULATOR_TEST_MODE` | `0` | 设为 `1` 开启受控模拟调试路由（`/api/v2/test*`） |
+| `KUYUAN_SIMULATOR_TEST_ALLOWED_CIDRS` | `127.0.0.1/32` | 允许访问 `/api/v2/test*` 的来源网段（逗号分隔 CIDR） |
+
+> 三个内置静态令牌的值必须互不相同，且**仅限本机联调**，严禁填入生产凭据。如需贴近生产鉴权，启动前设置 `$env:KUYUAN_SIMULATOR_DIRECTORY_AUTH = 'bearer'`。
+
+### 运行测试与重新生成离线文档
 
 ```powershell
-$env:KUYUAN_SIMULATOR_DIRECTORY_AUTH = 'bearer'
-.\scripts\start-simulator.ps1
-```
-
-> 内置模拟令牌（如 `simulator-read-token`、`simulator-execute-token`）仅供本机联调，切勿用作真实环境凭据。详细权限说明见 [模拟器 API 开发手册](docs/api/API.md#3-认证与权限)。
-
-### 3. 运行回归测试
-
-```powershell
+# 运行全部回归测试
 .\.venv\Scripts\python.exe -m pytest tests -q
+
+# 代码路由或参数变更后，重新生成 OpenAPI 3.1、逐接口参考与实测响应示例
+.\.venv\Scripts\python.exe scripts/build-api-docs.py
+.\.venv\Scripts\python.exe scripts/capture-api-examples.py
 ```
 
 ---
 
 ## 文档导航
 
-| 文档 | 适用对象与内容 |
-| --- | --- |
-| [模拟器 API 开发手册](docs/api/API.md) | **后端/客户端接入必读**：快速调用示例、对象树与采样模型、v2.1 认证权限、异步任务流程、错误处理，以及模拟器与真实接口的差异 |
-| [模拟器 API 逐接口参考](docs/api/REFERENCE.md) | 全部 51 个 HTTP 路由的参数、请求体与响应速查（由脚本从源码自动生成） |
-| [OpenAPI 3.1 规范](docs/api/openapi.json) / [响应示例](docs/api/examples.json) | 可直接导入 Apifox / Postman 的接口定义，以及隔离实测捕获的完整响应与 SSE 帧 |
-| [模拟器原理、控制台与默认工况](docs/simulator-guide.md) | **联调与测试指南**：共享设备状态机、Web 控制台与故障注入、840 演示预处理、受控调试模式、默认信号基线与波形派生规则 |
-| [上游酷原 API 接入资料](docs/integrations/kuyuan-api/README.md) | 真实酷原服务（`8871` 端口）的接入要点、上游原始规范文档及历史实测 JSON 快照索引 |
-| [任务计划夹具说明](tools/kuyuan_simulator/fixtures/README.md) | `laser.840.start.v1` / `stop.v1` 本地操作计划 JSON 夹具的用途与更新方式 |
+本项目采用**“手写概念指南 + 源码自动提取参考 + 实跑捕获示例”**的分层结构，避免多处重复维护：
+
+| 文档 | 类型 | 内容与适用场景 |
+| --- | --- | --- |
+| [API 开发指南](docs/api/README.md) | 手写指南 | **接入首选**：系统边界、快速闭环、鉴权中间件流水线、遥测与波形语义、异步任务状态机、WebSocket 与错误契约 |
+| [逐接口参考](docs/api/REFERENCE.md) | 自动生成 | 全部 HTTP 接口清单、参数/请求体表格，以及自动提取的 31 项 `laser.840.start.v1` 参数字典 |
+| [OpenAPI 3.1 规范](docs/api/openapi.json) | 自动生成 | 离线 OpenAPI 3.1 定义（含中间件安全方案与状态码），可导入 Apifox / Postman / Swagger |
+| [实测响应示例](docs/api/examples.json) | 实跑捕获 | 由隔离 `TestClient` 实际捕获的成功、错误、异步任务与 SSE 响应帧 |
+| [模拟器内部原理与兼容范围](docs/simulator-internals.md) | 手写参考 | 共享设备状态模型、信号与波形生成算法、默认稳态基线、持久化边界，以及与真实酷原服务的差异对照 |
+| [上游酷原规范与归档](docs/integrations/kuyuan-api/README.md) | 上游归档 | 真实酷原服务的原始约束文档（v2.1）、PDF 规范及历史接口快照 |
 
 ---
 
-## 目录结构
+## 仓库目录结构
 
-```text
-TwinCore/
-├── tools/kuyuan_simulator/      # 酷原兼容模拟器源码、Web 控制台静态资源与任务计划夹具
-├── elementary/services/         # 模拟器依赖的目录解析模块（kuyuan_catalog.py，保留原包路径）
-├── scripts/                     # 本机启动脚本、OpenAPI/文档生成与示例捕获脚本
-├── tests/                       # 模拟器 Python 回归测试（pytest）
-└── docs/
-    ├── api/                     # 模拟器 API 手册、逐接口参考、OpenAPI 3.1 与实测响应示例
-    ├── simulator-guide.md       # 模拟器内部机制、故障注入与默认信号基线
-    └── integrations/kuyuan-api/ # 上游酷原原始规范、实测 JSON 快照与真实服务接入要点
-```
-
----
-
-## 契约版本与项目范围说明
-
-- **版本标识区分**：业务接口路径统一为 `/api/v2`（无 `/api/v2.1` 路径）；`v2.1` 指上游约束文档中的**鉴权策略版本**；FastAPI 应用版本为 `2.1.0`。
-- **默认模拟目录**：新实例自动加载 2026-10-30 的上游归档目录（2 个系统、6 个模块、11 个设备端点、189 个测点）。
-- **模拟器定位**：支持目录发现、单点/批量测点读取、完整波形、故障注入及 840 激光器启停任务模拟，但**不连接真实硬件**，也未完整复刻真实服务的全部高级执行模式与管理接口。完整差异请参见 [模拟器与真实酷原 API 的差异](docs/api/API.md#7-模拟器与真实酷原-api-的差异)。
-- **项目来源**：本仓库于 2026-11-27 从原 `Elementary` 项目迁入模拟器代码、测试及上游参考资料，不包含原项目的业务数据库、虚拟环境或生产凭据。
+- `tools/kuyuan_simulator/`：模拟器核心源码（FastAPI 路由、v2 门面、v2.1 鉴权中间件、共享设备模型、异步任务执行器、Web 控制台静态资源与[计划夹具](tools/kuyuan_simulator/fixtures/README.md)）。
+- `elementary/services/kuyuan_catalog.py`：独立的四级目录解析与归一化模块（保留原包路径以保持兼容）。
+- `scripts/`：本机启动脚本（`start-simulator.ps1`）、离线文档生成器（`build-api-docs.py`）与响应捕获脚本（`capture-api-examples.py`）。
+- `tests/`：模拟器回归测试套件（覆盖目录、遥测、波形、v2.1 鉴权、模块隔离、异步任务与控制台）。
+- `docs/`：API 手册、自动生成参考文档、模拟器内部原理及上游酷原归档。

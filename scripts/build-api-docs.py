@@ -50,7 +50,7 @@ NOTES = {
     '/api/v2/test/{device_id}/commands': ('执行模拟调试命令', '需要test:execute。仅set_sweeping_range；value为0至6的有限数值，confirm必须等于路径device_id，reason去空白后非空且原长度不超过200。'),
     '/api/console/status': ('读取模拟器状态', '裸JSON对象，含runtimeId、channelCount、runningCount、counts、catalog和refreshHz。'),
     '/api/console/channels': ('列出通道', '裸JSON数组；包含pointId、设备信息、配置、running、lastValue、lastEmittedAt和emitCount。'),
-    '/api/console/channels/{point_id}': ('修改通道配置', '部分更新，未知字段422；null字段忽略。配置会保存，运行开关不会在重启后自动恢复。模式限制及数值约束见API.md。'),
+    '/api/console/channels/{point_id}': ('修改通道配置', '部分更新，未知字段422；null字段忽略。配置会保存，运行开关不会在重启后自动恢复。模式限制及数值约束见 docs/api/README.md。'),
     '/api/console/channels/{point_id}/start': ('启动单个通道', '返回通道对象；重复启动不另建采样段。'),
     '/api/console/channels/{point_id}/stop': ('停止单个通道', '返回通道对象；v2随后可能读到标记过期的缓存。'),
     '/api/console/start-all': ('启动参与全部运行的通道', '仅启动participatesInAll=true的通道，返回状态对象。'),
@@ -98,7 +98,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='twincore-openapi-') as temp:
         app = create_app(SimulatorSettings(data_dir=Path(temp)))
         spec = copy.deepcopy(app.openapi())
-    spec['info'].update(title='TwinCore 酷原模拟器 API', description='以实际模拟器路由与源码为依据。API v2、鉴权策略v2.1，应用版本2.1.0。此离线文档补充了中间件行为，不改变服务原生/openapi.json。阅读API.md了解模式差异、已知限制和WebSocket。')
+    spec['info'].update(title='TwinCore 酷原模拟器 API', description='直接由 FastAPI 路由与源码契约生成。业务路径 /api/v2，鉴权策略 v2.1，应用版本 2.1.0。详细概念、状态机、认证流水线与 WebSocket 协议见 docs/api/README.md。')
     spec['servers'] = [{'url': 'http://127.0.0.1:8790', 'description': '本机默认模拟器'}]
     spec['tags'] = [{'name': n} for n in ('目录与采样', '操作与任务', '受控模拟调试', '本机控制台', '旧版兼容')]
     spec['externalDocs'] = {'description': 'OpenAPI 3.1规范', 'url': 'https://spec.openapis.org/oas/v3.1.0.html'}
@@ -160,7 +160,7 @@ def main():
                 for code, description in [('401', '缺少或无效凭据'), ('403', '权限或模块拒绝'), ('429', '模拟限流；按Retry-After等待'), ('503', '凭据未配置；观测接口也可能观测不可用')]:
                     op['responses'][code] = {'description': description, 'content': {'application/json': {'schema': ref('ApiError')}}}
                 if method == 'post' and (path.endswith('/runs') or path.endswith('/next')):
-                    op['responses']['409'] = {'description': '状态、计划或幂等冲突；具体条件见API.md及接口描述', 'content': {'application/json': {'schema': ref('ApiError')}}}
+                    op['responses']['409'] = {'description': '状态、计划或幂等冲突（详见 docs/api/README.md）', 'content': {'application/json': {'schema': ref('ApiError')}}}
             else:
                 op['security'] = []
                 op['x-auth-mode'] = '本机控制台/旧兼容接口不受v2认证中间件保护'
@@ -182,7 +182,7 @@ def main():
             if path == '/api/v2/runs/{run_id}/observation': schema = ref('ObservationEnvelope')
             if path == '/api/console/channels': schema = {'type': 'array', 'items': ref('Channel')}
             if path.startswith('/api/console/channels/'): schema = ref('Channel')
-            op['responses'][success] = {'description': '受理成功，需继续查询任务' if success == '202' else '成功；动态对象完整字段参见示例及API.md', 'content': {'application/json': {'schema': schema}}}
+            op['responses'][success] = {'description': '受理成功，需继续轮询或订阅任务状态' if success == '202' else '成功（完整字段见 openapi.json / examples.json）', 'content': {'application/json': {'schema': schema}}}
             if path.startswith('/api/v2'):
                 op['responses'][success]['headers'] = {'X-Request-ID': {'description': '本次请求编号', 'schema': {'type': 'string'}}}
             if (path.endswith('/runs') and method == 'post') or (path.endswith('/next') and method == 'post'):
@@ -249,10 +249,10 @@ def main():
     lines = [
         '# 模拟器 API 逐接口参考',
         '',
-        '> 本文件由 `scripts/build-api-docs.py` 从当前路由与行为注释自动生成，覆盖全部 '
-        f'{len(seen)} 个 HTTP 接口。首次接入请先阅读 [开发者手册](API.md)；WebSocket 协议亦见手册。',
+        '> 本文件由 `scripts/build-api-docs.py` 直接从 FastAPI 路由与源码契约自动生成，覆盖全部 '
+        f'{len(seen)} 个 HTTP 接口与 31 项 840 启动参数。概念指南、认证流水线、状态机与 WebSocket 协议请先阅读 [API 开发指南](README.md)。',
         '>',
-        '> 完整 JSON Schema 见 [openapi.json](openapi.json)，实测响应与 SSE 帧见 [examples.json](examples.json)。',
+        '> 完整 JSON Schema 见 [openapi.json](openapi.json)，实测捕获响应与 SSE 帧见 [examples.json](examples.json)。',
         '',
         '## 通用约定',
         '',
@@ -321,7 +321,32 @@ def main():
                             lines.append(f"| `{fname}` | {'是' if fname in req_fields else '否'} | {fmt_schema(fschema)} |")
                         lines.append('')
                     else:
-                        lines += ['**JSON 请求体**（动态 JSON 对象，详见 [API.md](API.md)）', '']
+                        lines += ['**JSON 请求体**（动态 JSON 对象，详见 [API 开发指南](README.md)）', '']
+
+    lines += [
+        '---',
+        '',
+        '## 附录：`laser.840.start.v1` 可覆盖参数表（自动提取）',
+        '',
+        '> 以下 31 项参数直接从 `tools/kuyuan_simulator/tasks.py:parameter_schema()` 提取。`laser.840.stop.v1` 不接受任何非空参数覆盖。',
+        '> 额外跨字段约束：`doublingLock.lockThresholdPeakFraction.0 < doublingLock.lockThresholdPeakFraction.1`。',
+        '',
+        '| 参数键 (`key`) | 名称 | 类型 | 默认值 | 约束 / 可选值 | 单位 |',
+        '| --- | --- | --- | --- | --- | --- |',
+    ]
+    for param in parameter_schema():
+        default_val = '`null`' if param['default'] is None else f"`{param['default']}`"
+        if param['type'] == 'enum':
+            constraint = ' / '.join(f'`{c}`' for c in param['enum'])
+        elif param['type'] == 'number':
+            constraint = f"`{param['minimum']}`～`{param['maximum']}`（步长 `{param['step']}`）"
+            if param.get('nullable'):
+                constraint += '；可为 `null`'
+        else:
+            constraint = '`true` / `false`'
+        unit = param.get('unit') or '—'
+        lines.append(f"| `{param['key']}` | {param['label']} | `{param['type']}` | {default_val} | {constraint} | {unit} |")
+    lines.append('')
     (output / 'REFERENCE.md').write_text('\n'.join(lines), encoding='utf-8')
     print(f'Generated {len(seen)} HTTP operations; refs and operationIds verified.')
 
