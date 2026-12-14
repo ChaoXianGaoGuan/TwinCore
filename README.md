@@ -1,19 +1,39 @@
 # TwinCore
 
-TwinCore 是独立运行的**酷原（Kuyuan）v2.1 兼容本地模拟器**，包含 Web 控制台、API 文档、必要脚本与自动化回归测试，用于在无真实硬件条件下完成协议对接、权限联调、异步任务与故障演练。
+TwinCore 包含一个可离线运行的数字孪生工作台和一个独立的酷原 v2.1 本地模拟器。工作台使用一套有序层级模板，用户可以逐层建立实例，独立测点支持手工采样、曲线和告警。
 
-Elementary 重构项目已独立到 `C:/项目/elementary-refactor`。本目录只维护模拟器及其文档和测试。
+## 启动孪生工作台
+
+在 Windows PowerShell 中使用 Python 3.12。已有项目虚拟环境时可直接运行最后一行。
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt
+.\scripts\start-twin.ps1
+```
+
+打开 [工作台](http://127.0.0.1:8000/) 或 [应用 API](http://127.0.0.1:8000/docs)。默认关闭外部采集。先在「结构模板」调整层级，再进入「实例管理」逐层添加。选中有时序能力的手工节点后可录入数据，在「运行监控」查看曲线。
+
+- 本地库默认为 `runtime_data/twin_app/phase1.sqlite3`。本版重建了应用接口和数据库，不会自动导入原有 history.db。可用 `-Database` 或 TWIN_DB_PATH 选择独立文件。
+- 要测试酷原，在一个终端按下文启动模拟器，另一个终端运行 `.\scripts\start-twin.ps1 -Kuyuan -Database runtime_data/twin_app/demo.sqlite3`。保持默认四级模板。TWIN_ENABLE_KUYUAN、TWIN_UPSTREAM_URL、TWIN_UPSTREAM_TOKEN 可覆盖采集配置。默认读取本机 8790 的模拟数据。
+- 只适用于可信本机的单进程运行。历史记录持续追加，注意磁盘空间。
+
+[架构](docs/twin/architecture.md) · [模型](docs/twin/data-model.md) · [开发](docs/twin/development.md) · [测试](docs/twin/testing.md)
+
+## 酷原模拟器
+
+以下启动命令、接口文档和环境变量对应模拟器。
 
 ---
 
-## 快速开始
+### 模拟器快速开始
 
 环境要求：**Python 3.12**（以下以 Windows PowerShell 为例）。
 
 ```powershell
 # 1. 创建虚拟环境并安装依赖
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt
 
 # 2. 启动本机模拟器（默认监听 http://127.0.0.1:8790）
 .\scripts\start-simulator.ps1
@@ -54,7 +74,7 @@ py -3.12 -m venv .venv
 
 ---
 
-## 文档导航
+## 模拟器文档导航
 
 本项目采用**“手写概念指南 + 源码自动提取参考 + 实跑捕获示例”**的分层结构，避免多处重复维护：
 
@@ -74,5 +94,6 @@ py -3.12 -m venv .venv
 - `tools/kuyuan_simulator/`：模拟器核心源码（FastAPI 路由、v2 门面、v2.1 鉴权中间件、共享设备模型、异步任务执行器、Web 控制台静态资源与[计划夹具](tools/kuyuan_simulator/fixtures/README.md)）。
 - `elementary/services/kuyuan_catalog.py`：独立的四级目录解析与归一化模块（保留原包路径以保持兼容）。
 - `scripts/`：本机启动脚本（`start-simulator.ps1`）、离线文档生成器（`build-api-docs.py`）与响应捕获脚本（`capture-api-examples.py`）。
-- `tests/`：模拟器回归测试套件（覆盖目录、遥测、波形、v2.1 鉴权、模块隔离、异步任务与控制台）。
+- `twin_app/` 和 `tests/twin_app/` 目录分别保存孪生应用和对应测试。
+- `tests/` 根目录包含模拟器回归测试套件（覆盖目录、遥测、波形、v2.1 鉴权、模块隔离、异步任务与控制台）。
 - `docs/`：API 手册、自动生成参考文档、模拟器内部原理及上游酷原归档。

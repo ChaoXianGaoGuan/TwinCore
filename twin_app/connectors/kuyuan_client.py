@@ -1,5 +1,5 @@
 """
-酷原 (Kuyuan) v2.1 设备 API 客户端。
+酷原 (Kuyuan) v2.1 设备 API 客户端，负责认证、分批和解包。
 
 职责非常单一：
 - 输入：你想查什么（健康状态、设备目录树、一组测点 ID）
@@ -20,14 +20,16 @@ class KuyuanApiError(RuntimeError):
         self.code = code
         self.message = message
         self.request_id = request_id
-        super().__init__(f"HTTP {status_code} [{code}]: {message} (requestId={request_id})")
+        super().__init__(
+            f"HTTP {status_code} [{code}]: {message} (requestId={request_id})"
+        )
 
 
 class KuyuanClient:
     """面向酷原 v2.1 API（本地模拟器或真机 8871）的轻量同步客户端。"""
 
-    MAX_BATCH_SIZE = 50      # 协议规定：单次批量查询最多 50 个 signalId
-    MAX_IDS_LENGTH = 2000    # 协议规定：逗号拼接后的 ids 总长度不超过 2000 字符
+    MAX_BATCH_SIZE = 50  # 协议规定：单次批量查询最多 50 个 signalId
+    MAX_IDS_LENGTH = 2000  # 协议规定：逗号拼接后的 ids 总长度不超过 2000 字符
 
     def __init__(
         self,
@@ -39,7 +41,9 @@ class KuyuanClient:
         headers = {"Accept": "application/json"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        self._http = httpx.Client(base_url=self.base_url, headers=headers, timeout=timeout)
+        self._http = httpx.Client(
+            base_url=self.base_url, headers=headers, timeout=timeout
+        )
 
     def close(self) -> None:
         self._http.close()
@@ -50,7 +54,9 @@ class KuyuanClient:
     def __exit__(self, *args: Any) -> None:
         self.close()
 
-    def _get_data(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _get_data(
+        self, path: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """发送 GET 请求，检查错误并解包 v2 统一信封里的 data 字段。"""
         resp = self._http.get(path, params=params)
         request_id = resp.headers.get("X-Request-ID", "")
@@ -83,7 +89,9 @@ class KuyuanClient:
 
         for sig_id in unique_ids:
             if len(sig_id) > self.MAX_IDS_LENGTH:
-                raise ValueError(f"单个 signalId 长度超过协议上限 {self.MAX_IDS_LENGTH}: {sig_id}")
+                raise ValueError(
+                    f"单个 signalId 长度超过协议上限 {self.MAX_IDS_LENGTH}: {sig_id}"
+                )
             added_len = len(sig_id) if not current else len(sig_id) + 1  # +1 是逗号
             if current and (
                 len(current) >= self.MAX_BATCH_SIZE
@@ -111,45 +119,3 @@ class KuyuanClient:
             data = self._get_data("/api/v2/signals", params={"ids": ",".join(batch)})
             results.extend(data.get("items", []))
         return results
-
-
-def _demo() -> None:
-    """直接运行本文件时的“量纲检查”：连上本机模拟器，打印设备树与部分实时读数。"""
-    with KuyuanClient() as client:
-        health = client.get_health()
-        dev = health.get("devices", {})
-        print(f"[健康检查] status={health.get('status')} | 在线设备={dev.get('online')}/{dev.get('total')}")
-
-        tree = client.get_twin_tree()
-        sample_signal_ids: list[str] = []
-
-        print("\n[四级设备目录]")
-        for system in tree.get("systems", []):
-            print(f"- 系统: {system['name']} ({system['systemId']})")
-            for module in system.get("modules", []):
-                print(f"  ├─ 模块: {module['name']} ({module['moduleId']})")
-                for device in module.get("devices", []):
-                    sigs = device.get("signals", [])
-                    print(
-                        f"  │  └─ 设备: {device['displayName']} "
-                        f"[{device['connectionState']}] ({len(sigs)} 个测点)"
-                    )
-                    # 动态挑几个标量测点（优先挑锁定状态/温度/功率）用于下面演示读取
-                    for s in sigs:
-                        if s.get("dataType") == "scalar" and len(sample_signal_ids) < 10:
-                            sample_signal_ids.append(s["signalId"])
-
-        print(f"\n[实时批量读取前 {len(sample_signal_ids)} 个标量测点]")
-        for item in client.get_signals(sample_signal_ids):
-            if item.get("ok"):
-                unit = item.get("unit") or ""
-                print(
-                    f"  {item['signalId']:32s} = {str(item.get('value')):10s} {unit:4s} "
-                    f"| quality={item.get('quality')} | stale={item.get('stale')}"
-                )
-            else:
-                print(f"  {item['signalId']:32s} = <不可用: {item.get('error', {}).get('code')}>")
-
-
-if __name__ == "__main__":
-    _demo()

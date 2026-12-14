@@ -1,0 +1,264 @@
+import { $, el, button, panel, request } from "./api.js";
+
+let selected;
+const folded = new Set();
+const types = {
+  number: "数值",
+  boolean: "布尔",
+  string: "文本",
+  waveform: "波形",
+};
+const url = (n) => "nodes/" + encodeURIComponent(n.node_id);
+
+// 原生对话框在写入失败时保留表单，用户可修正后再次提交。
+function dialog(title, fields, submit, action = "保存") {
+  $("dialog-title").textContent = title;
+  $("problem").textContent = "";
+  $("fields").replaceChildren();
+  for (const [name, label, options, initial] of fields) {
+    const box = el("label", label);
+    const input = el(options ? "select" : "input");
+    input.name = name;
+    input.required = !["unit", "node_id"].includes(name);
+    if (options)
+      for (const [value, text] of Object.entries(options))
+        input.add(new Option(text, value));
+    if (initial !== undefined) input.value = initial;
+    box.append(input);
+    $("fields").append(box);
+  }
+  $("confirm").textContent = action;
+  $("cancel").onclick = () => $("modal").close();
+  $("editor").onsubmit = async (event) => {
+    event.preventDefault();
+    $("confirm").disabled = true;
+    try {
+      await submit(Object.fromEntries(new FormData($("editor"))));
+      $("modal").close();
+    } catch (error) {
+      $("problem").textContent = error.message;
+    } finally {
+      $("confirm").disabled = false;
+    }
+  };
+  $("modal").showModal();
+}
+
+export function renderTree(data, refresh) {
+  const levels = data.template.levels;
+  const nodes = new Map(data.nodes.map((n) => [n.node_id, n]));
+  const children = new Map();
+  for (const n of data.nodes) {
+    if (!children.has(n.parent_id)) children.set(n.parent_id, []);
+    children.get(n.parent_id).push(n);
+  }
+  function add(parent, level) {
+    const fields = [
+      ["name", "名称"],
+      ["node_id", "标识（可选，留空自动生成）"],
+    ];
+    if (level.capabilities.includes("timeseries_signal"))
+      fields.push(
+        [
+          "value_type",
+          "数据类型",
+          { number: "数值", boolean: "布尔", string: "文本" },
+        ],
+        ["unit", "单位（可选）"],
+      );
+    dialog("添加" + level.name, fields, async (values) => {
+      const node = await request("nodes", "POST", {
+        ...values,
+        node_id: values.node_id || null,
+        type_id: level.type_id,
+        parent_id: parent,
+      });
+      selected = node.node_id;
+      folded.delete(parent);
+      await refresh();
+    });
+  }
+  $("actions").append(
+    button("＋ 添加" + levels[0].name, () => add(null, levels[0]), "primary"),
+  );
+  const tree = el("div", undefined, "tree");
+  panel("实例树 · " + data.nodes.length).append(tree);
+  const detail = el("div", undefined, "body");
+  panel("节点详情").append(detail);
+  if (!nodes.has(selected)) selected = data.nodes[0]?.node_id;
+  function draw() {
+    tree.replaceChildren();
+    detail.replaceChildren();
+    if (!selected) {
+      tree.append(el("p", "暂无实例", "empty"));
+      const empty = el("div", undefined, "empty");
+      empty.append(
+        el("strong", "从第一个" + levels[0].name + "开始"),
+        el("p", "先检查结构模板，再按层级添加子节点。"),
+        button(
+          "＋ 添加" + levels[0].name,
+          () => add(null, levels[0]),
+          "primary",
+        ),
+      );
+      detail.append(empty);
+      return;
+    }
+    const stack = [...(children.get(null) || [])].reverse().map((n) => [n, 0]);
+    while (stack.length) {
+      const [n, depth] = stack.pop();
+      const id = n.node_id,
+        sub = children.get(id) || [];
+      const row = el(
+        "div",
+        undefined,
+        "branch" + (id === selected ? " chosen" : ""),
+      );
+      row.style.paddingLeft = depth * 16 + "px";
+      const toggle = button(
+        sub.length ? (folded.has(id) ? "▸" : "▾") : "·",
+        () => {
+          if (folded.has(id)) folded.delete(id);
+          else folded.add(id);
+          draw();
+        },
+        "toggle",
+      );
+      toggle.disabled = !sub.length;
+      toggle.setAttribute("aria-label", "展开或折叠 " + n.name);
+      row.append(
+        toggle,
+        button(
+          n.name,
+          () => {
+            selected = id;
+            draw();
+          },
+          "select",
+        ),
+        el("small", levels[depth].name),
+      );
+      tree.append(row);
+      if (!folded.has(id))
+        for (let j = sub.length - 1; j >= 0; j--)
+          stack.push([sub[j], depth + 1]);
+    }
+    const n = nodes.get(selected);
+    const index = levels.findIndex((l) => l.type_id === n.type_id);
+    const next = levels[index + 1],
+      manual = n.source === "manual";
+    const meta = el("dl");
+    function line(k, v) {
+      meta.append(el("dt", k), el("dd", v));
+    }
+    line("层级", levels[index].name);
+    line("标识", n.node_id);
+    line("父节点", nodes.get(n.parent_id)?.name || "根节点");
+    line("来源", manual ? "手工创建" : "酷原同步");
+    if (n.missing || n.online !== null)
+      line("连接状态", n.missing ? "目录缺失" : n.online ? "在线" : "离线");
+    const actions = el("div", undefined, "row");
+    if (next)
+      actions.append(
+        button("＋ 添加" + next.name, () => add(selected, next), "primary"),
+      );
+    if (levels[index].capabilities.includes("timeseries_signal")) {
+      const p = data.latest[selected];
+      line("数据类型", types[n.value_type]);
+      if (!manual && (data.error || !data.enabled))
+        line("数据状态", "上游不可用，显示上次记录");
+      line(
+        "最近观测",
+        p ? (p.value ?? "—") + " " + n.unit + " · " + p.quality : "尚未采集",
+      );
+      if (manual)
+        actions.append(
+          button(
+            "录入数据",
+            () => {
+              dialog(
+                "录入" + n.name,
+                [
+                  [
+                    "value",
+                    "观测值",
+                    n.value_type === "boolean"
+                      ? { true: "真", false: "假" }
+                      : null,
+                  ],
+                  [
+                    "quality",
+                    "质量",
+                    { good: "正常", bad: "异常", stale: "过期" },
+                  ],
+                ],
+                async (fields) => {
+                  let value = fields.value;
+                  if (n.value_type === "number") {
+                    if (!value.trim() || !Number.isFinite(Number(value)))
+                      throw Error("请输入有效数值");
+                    value = Number(value);
+                  }
+                  if (n.value_type === "boolean") value = value === "true";
+                  await request(url(n) + "/property", "POST", {
+                    value,
+                    quality: fields.quality,
+                  });
+                  await refresh();
+                },
+              );
+            },
+            "primary",
+          ),
+        );
+    }
+    if (manual)
+      actions.append(
+        button("重命名", () =>
+          dialog("重命名", [["name", "名称", null, n.name]], async (fields) => {
+            await request(url(n), "PATCH", fields);
+            await refresh();
+          }),
+        ),
+        button(
+          "删除",
+          async () => {
+            const preview = await request(url(n) + "/delete-preview");
+            dialog(
+              "删除 " + n.name + " 及其子树",
+              [],
+              async () => {
+                await request(
+                  url(n) + "?revision=" + preview.structure_revision,
+                  "DELETE",
+                );
+                selected = n.parent_id;
+                await refresh();
+              },
+              "确认删除",
+            );
+            $("fields").append(
+              el(
+                "p",
+                "将删除 " + preview.ids.length + " 个节点，保留历史数据。",
+                "danger",
+              ),
+              el(
+                "p",
+                preview.ids
+                  .slice(0, 10)
+                  .map((id) => nodes.get(id)?.name || id)
+                  .join("、") + (preview.ids.length > 10 ? "…" : ""),
+              ),
+            );
+          },
+          "danger",
+        ),
+      );
+    detail.append(el("h2", n.name), meta, actions);
+  }
+  draw();
+  const current = tree.querySelector(".chosen");
+  if (current && current.offsetTop - tree.offsetTop > tree.clientHeight)
+    tree.scrollTop = current.offsetTop - tree.offsetTop - 50;
+}

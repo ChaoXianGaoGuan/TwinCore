@@ -1,0 +1,35 @@
+import { el, panel, button, request } from "./api.js";
+
+export async function alerts(refresh) {
+  const box = panel("最近 100 条告警", true);
+  const rows = await request("alerts");
+  if (!rows.length) {
+    box.append(el("p", "暂无告警", "empty"));
+    return;
+  }
+  const table = el("table");
+  for (const item of rows) {
+    const row = el("tr"),
+      op = el("td");
+    if (!item.acknowledged)
+      op.append(
+        button("确认", async () => {
+          await request("alerts/" + item.id + "/ack", "POST");
+          await refresh();
+        }),
+      );
+    else op.textContent = "已确认";
+    row.append(
+      el("td", new Date(item.created * 1000).toLocaleString()),
+      el("td", item.message),
+      el(
+        "td",
+        item.active ? "活动" : "已恢复",
+        item.active ? "danger" : "muted",
+      ),
+      op,
+    );
+    table.append(row);
+  }
+  box.append(table);
+}
