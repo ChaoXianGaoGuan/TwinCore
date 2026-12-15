@@ -7,7 +7,10 @@
 import threading
 from uuid import uuid4
 
-from .core import Conflict, LatestValue, Missing, TwinCore, TwinNode
+from .alerts import AlarmRule
+from .core import Conflict, Missing, TwinCore, TwinNode
+from .signals import LatestValue, SignalConfig
+from .state import ConnectionState, Discovery, State
 from .events import Change
 from .ontology import TwinSchema
 from .store import TwinStore
@@ -17,9 +20,9 @@ class TwinService:
     def __init__(self, store: TwinStore, default: TwinSchema):
         self.store = store
         self._lock = threading.RLock()
-        self._core = store.restore(default)
+        self._state = store.restore(default)
         self._latest = {}
-        for key in self._core.nodes:
+        for key in self._state.signals:
             if rows := store.history(key, 1):
                 self._latest[key] = rows[0]
         self.change = Change(0, "startup")
@@ -35,8 +38,13 @@ class TwinService:
     def snapshot(self):
         with self._lock:
             return dict(
-                template=self._core.schema,
-                nodes=list(self._core.nodes.values()),
+                template=self._state.core.schema,
+                nodes=list(self._state.core.nodes.values()),
+                signals=self._state.signals.copy(),
+                connections=self._state.connections.copy(),
+                bindings=self._state.bindings.copy(),
+                missing=sorted(self._state.missing),
+                rules=self._state.rules.copy(),
                 latest=self._latest.copy(),
                 revision=self.change.revision,
                 structure_revision=self._structure_revision,
@@ -45,29 +53,32 @@ class TwinService:
 
     def template(self) -> TwinSchema:
         with self._lock:
-            return self._core.schema
+            return self._state.core.schema
 
     def conflicts(self, schema: TwinSchema):
         with self._lock:
-            return self._core.conflicts(schema)
+            return self._state.core.conflicts(schema)
 
     def update_schema(self, schema: TwinSchema):
         with self._lock:
             issues = self.conflicts(schema)
             if issues:
                 raise Conflict("；".join(issues))
-            candidate = TwinCore(schema, self._core.nodes)
-            self.store.save_schema(schema)
-            self._core = candidate
-            self._publish("schema")
+            original = self._state.core
+            candidate = self._state.candidate(TwinCore(schema, original.nodes))
+            changed = []
+            for key, node in candidate.core.nodes.items():
+                old_caps = original.schema.level(node.type_id).capabilities
+                if schema.level(node.type_id).capabilities != old_caps:
+                    candidate.provision(key)
+                    changed.append(key)
+            self._commit(candidate, changed, "schema")
 
-    def _write(self, batch: list[TwinNode]):
-        if not batch:
-            return
-        candidate = self._core.changed(batch)
-        self.store.save_nodes(batch)
-        self._core = candidate
-        self._publish("nodes")
+    def _commit(self, candidate: State, keys, kind="nodes"):
+        candidate.validate()
+        self.store.commit(self._state, candidate, keys, schema=kind == "schema")
+        self._state = candidate
+        self._publish(kind)
 
     def create_node(
         self,
@@ -77,26 +88,28 @@ class TwinService:
         parent_id: str | None = None,
         node_id: str | None = None,
         unit: str = "",
-        value_type: str = "number",
+        value_type: str | None = None,
     ) -> TwinNode:
         with self._lock:
             node = TwinNode(
                 node_id=node_id or uuid4().hex,
-                source="manual",
                 type_id=type_id,
                 name=name,
                 parent_id=parent_id,
-                unit=unit,
-                value_type=value_type,
             )
-            if node.node_id in self._core.nodes or self.store.retired(node.node_id):
+            if node.node_id in self._state.core.nodes or self.store.retired(node.node_id):
                 raise Conflict("该标识已使用或已封存")
-            self._write([node])
+            candidate = self._state.candidate(self._state.core.changed([node]))
+            config = None
+            if unit or value_type is not None:
+                config = SignalConfig(unit=unit, value_type=value_type or "number")
+            candidate.provision(node.node_id, config)
+            self._commit(candidate, [node.node_id])
             return node
 
     def _manual(self, key: str) -> TwinNode:
-        node = self._core.get(key)
-        if node.source != "manual":
+        node = self._state.core.get(key)
+        if key in self._state.bindings:
             raise Conflict("外部同步节点由连接器维护")
         return node
 
@@ -105,12 +118,13 @@ class TwinService:
             node = TwinNode.model_validate(
                 {**self._manual(key).model_dump(), "name": name}
             )
-            self._write([node])
+            candidate = self._state.candidate(self._state.core.changed([node]))
+            self._commit(candidate, [key])
             return node
 
     def preview(self, key: str):
         with self._lock:
-            ids = self._core.subtree(key)
+            ids = self._state.core.subtree(key)
             return dict(ids=ids, structure_revision=self._structure_revision)
 
     def delete(self, key: str, revision: int):
@@ -118,61 +132,100 @@ class TwinService:
         with self._lock:
             if revision != self._structure_revision:
                 raise Conflict("结构已变化，请重新预览")
-            ids = self._core.subtree(key)
-            nodes = self._core.nodes.copy()
+            ids = self._state.core.subtree(key)
+            nodes = self._state.core.nodes.copy()
             for item in ids:
                 self._manual(item)
                 del nodes[item]
-            candidate = TwinCore(self._core.schema, nodes)
-            self.store.remove(ids)
-            self._core = candidate
+            candidate = self._state.candidate(TwinCore(self._state.core.schema, nodes))
+            for item in ids:
+                candidate.remove(item)
+            self._commit(candidate, ids)
             for item in ids:
                 self._latest.pop(item, None)
-            self._publish("nodes")
             return ids
 
-    def sync(self, source: str, schema: TwinSchema, nodes: list[TwinNode]):
-        """只接收一次完整发现。缺失节点标记失联，永不自动删除子树。"""
+    def sync(self, source: str, schema: TwinSchema, entries: list[Discovery]):
+        """仅首次发现时创建默认规则，后续同步尊重用户编辑、停用和删除。"""
         with self._lock:
-            if schema != self._core.schema:
+            old = self._state
+            if schema != old.core.schema:
                 raise Conflict("采集期间模板发生变化，请重试")
-            if source == "manual" or any(n.source != source for n in nodes):
+            if source == "manual" or any(e.binding.source != source for e in entries):
                 raise Conflict("批次来源错误")
+            nodes = [e.node for e in entries]
             seen = {n.node_id for n in nodes}
-            if len(seen) != len(nodes):
-                raise Conflict("外部目录中存在重复标识")
             if any(n.parent_id is not None and n.parent_id not in seen for n in nodes):
                 raise Conflict("外部目录缺少父节点")
-            changes = [n for n in nodes if self._core.nodes.get(n.node_id) != n]
-            changes.extend(
-                n.model_copy(update={"missing": True, "online": False})
-                for n in self._core.nodes.values()
-                if n.source == source and n.node_id not in seen and not n.missing
-            )
-            if any(
-                self.store.retired(n.node_id)
-                for n in changes
-                if n.node_id not in self._core.nodes
-            ):
-                raise Conflict("上游标识与已封存节点冲突")
-            self._write(changes)
+            candidate = old.candidate(old.core.changed(nodes))
+            changed = []
+            for entry in entries:
+                node = entry.node
+                key = node.node_id
+                if key in old.core.nodes:
+                    if old.bindings.get(key) != entry.binding:
+                        raise Conflict("不能覆盖已有节点的来源或外部标识")
+                elif self.store.retired(key):
+                    raise Conflict("上游标识与已封存节点冲突")
+                candidate.bindings[key] = entry.binding
+                candidate.missing.discard(key)
+                candidate.provision(key, entry.signal, entry.connection)
+                if key not in old.core.nodes:
+                    for rule in entry.initial_rules:
+                        if rule.node_id != key or rule.rule_id in candidate.rules:
+                            raise Conflict("默认规则标识冲突")
+                        candidate.put_rule(rule)
+                if (node != old.core.nodes.get(key) or key in old.missing
+                        or candidate.signals.get(key) != old.signals.get(key)
+                        or candidate.connections.get(key) != old.connections.get(key)):
+                    changed.append(key)
+            for key, binding in old.bindings.items():
+                if binding.source == source and key not in seen and key not in old.missing:
+                    candidate.missing.add(key)
+                    if key in candidate.connections:
+                        candidate.connections[key] = ConnectionState(online=False)
+                    changed.append(key)
+            if changed:
+                self._commit(candidate, changed)
+
+    def rules(self):
+        with self._lock:
+            return self._state.rules.copy()
+
+    def put_rule(self, rule: AlarmRule):
+        with self._lock:
+            candidate = self._state.candidate(self._state.core)
+            candidate.put_rule(rule)
+            self._commit(candidate, (), "rules")
+            return rule
+
+    def delete_rule(self, rule_id: str):
+        with self._lock:
+            if rule_id not in self._state.rules:
+                raise Missing("告警规则不存在")
+            candidate = self._state.candidate(self._state.core)
+            candidate.drop_rule(rule_id)
+            self._commit(candidate, (), "rules")
 
     def ingest(self, source: str, batch: dict[str, LatestValue]) -> int:
         """只更新本来源拥有的测点。完整验证后批量写入历史，返回跳过数量。"""
         with self._lock:
             accepted = {}
             for key, sample in batch.items():
-                if source != "manual" and key not in self._core.nodes:
+                if source != "manual" and key not in self._state.core.nodes:
                     continue
-                node = self._core.get(key)
-                if node.source != source:
+                self._state.core.get(key)
+                binding = self._state.bindings.get(key)
+                if (binding.source if binding else "manual") != source:
                     raise Conflict("禁止跨来源写入")
-                if node.missing:
+                if key in self._state.missing:
                     continue
-                self._core.check_value(key, sample)
+                if key not in self._state.signals:
+                    raise ValueError("该层级没有时序数据能力")
+                self._state.signals[key].check_sample(sample)
                 accepted[key] = sample
             if accepted:
-                self.store.save_samples(self._core, accepted)
+                self.store.save_samples(self._state, accepted)
                 self._latest.update(accepted)
                 self._publish("samples")
             return len(batch) - len(accepted)

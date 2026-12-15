@@ -20,3 +20,30 @@
 ## 存储与查询
 
 template 保存模板，instances 保存结构，retired 封存已删除的 ID，samples 保存历史，incidents 保存告警。GET /api/tree 返回 template、nodes、latest、revision、structure_revision 和 error。历史按插入顺序返回最近 1 至 1000 条。GET /api/alerts 返回最近 100 条。详细请求契约见运行中的 /docs。
+
+## 节点和能力索引
+
+GET /api/tree 的 nodes 数组和创建、改名响应只包含 node_id、type_id、name、parent_id。以前直接读取节点扩展字段的客户端需要改为按 node_id 查询同一快照的索引。
+
+| 快照字段 | 内容 |
+|---|---|
+| signals | 测点的 value_type 和 unit |
+| connections | 连接状态 online，null 表示未知 |
+| bindings | source 和 external_id，没有绑定的节点由人工管理 |
+| missing | 上游目录中缺失的节点标识数组，与离线分开处理 |
+| latest | 最新观测值，未采集时没有条目 |
+| rules | 按 rule_id 查询的规则，node_id 关联测点 |
+
+层级能力对所有实例生效。创建节点或给已有层级增加能力时，系统在同一事务补齐对应配置。时序默认 number 和空单位，连接状态默认未知。POST /api/nodes 仍接受 unit、value_type，仅时序层级可指定测点配置。非时序层级请省略这两个字段。run_operation 仍为能力声明。
+
+## 告警规则
+
+GET /api/rules 返回规则字典。PUT /api/rules/r1 创建或替换下列规则，路径和正文的 rule_id 必须一致，已有规则不能换节点。DELETE /api/rules/r1 删除规则。
+
+```json
+{"rule_id":"r1","node_id":"temp_001","name":"温度过高","operator":"gt","threshold":80,"enabled":true}
+```
+
+- 同一测点可配多条规则。数值支持 gt、gte、lt、lte、eq、ne，布尔与文本支持 eq、ne。阈值类型须与测点一致。波形不接受规则。
+- 从下一次质量为 good 的采样开始判断。每条规则独立触发和恢复，主题为 rule/规则标识。质量异常单独告警，不能证明已有越限已经恢复。修改、停用或删除规则会关闭该规则的活动事件。历史事件的 rule 字段保留原始触发条件，非规则事件或无快照的旧记录为 null。
+- 酷原失锁信号首次发现时生成一条等于 false 的规则。重复同步及目录恢复不会重建用户已删除的规则，也不覆盖手工修改。

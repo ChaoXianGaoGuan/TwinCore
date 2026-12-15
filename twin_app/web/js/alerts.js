@@ -1,3 +1,4 @@
+import { operators } from "./rules.js";
 import { el, panel, button, request } from "./api.js";
 
 export async function alerts(refresh) {
@@ -21,7 +22,9 @@ export async function alerts(refresh) {
     else op.textContent = "已确认";
     row.append(
       el("td", new Date(item.created * 1000).toLocaleString()),
-      el("td", item.message),
+      el("td", item.rule
+        ? item.message + " · " + operators[item.rule.operator] + " " + item.rule.threshold
+        : item.message),
       el(
         "td",
         item.active ? "活动" : "已恢复",

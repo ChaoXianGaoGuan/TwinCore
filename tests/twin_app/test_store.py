@@ -2,7 +2,7 @@
 
 import sqlite3
 import pytest
-from twin_app.core import LatestValue
+from twin_app.signals import LatestValue
 
 
 def test_failed_schema_and_history(service):

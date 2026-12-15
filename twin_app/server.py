@@ -14,7 +14,9 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .connectors.kuyuan import DEFAULT
-from .core import Conflict, LatestValue, Missing
+from .core import Conflict, Missing
+from .alerts import AlarmRule
+from .signals import LatestValue
 from .ontology import Key, Name, Record, TwinSchema
 from .runtime import Runtime
 from .service import TwinService
@@ -30,7 +32,7 @@ class Create(Rename):
     type_id: Key
     parent_id: Name | None = None
     unit: str = ""
-    value_type: Literal["number", "boolean", "string"] = "number"
+    value_type: Literal["number", "boolean", "string"] | None = None
 
 
 class Observation(Record):
@@ -127,6 +129,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/signals/{key}/history")
     def history(key: str, limit: int = Query(100, ge=1, le=1000)):
         return service().history(key, limit)
+
+    @app.get("/api/rules")
+    def rules():
+        return service().rules()
+
+    @app.put("/api/rules/{rule_id}")
+    def put_rule(rule_id: Key, rule: AlarmRule):
+        if rule.rule_id != rule_id:
+            raise ValueError("规则标识不一致")
+        return service().put_rule(rule)
+
+    @app.delete("/api/rules/{rule_id}")
+    def delete_rule(rule_id: Key):
+        service().delete_rule(rule_id)
+        return {"ok": True}
 
     @app.get("/api/alerts")
     def incidents():

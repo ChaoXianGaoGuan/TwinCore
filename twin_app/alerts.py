@@ -1,19 +1,28 @@
-"""无状态告警判断。数据库在写入同一事务内对持续异常去重，恢复后允许再次触发。"""
+"""独立规则只判断有效观测值，质量、连接与采集故障单独记录。"""
 
-from .core import LatestValue, TwinNode
+import operator
+from typing import Literal
 
-
-def connection(node: TwinNode) -> str | None:
-    if node.missing:
-        return f"{node.name} 已从上游目录消失"
-    if node.online is False:
-        return f"{node.name} 离线"
-    return None
+from .ontology import Key, Name, Record
+from .signals import SignalConfig
 
 
-def observation(node: TwinNode, sample: LatestValue) -> str | None:
-    if sample.quality != "good":
-        return f"{node.name} 数据异常 · {sample.quality}"
-    if node.alarm_when_false and sample.value is False:
-        return f"{node.name} 失锁"
-    return None
+class AlarmRule(Record):
+    rule_id: Key
+    node_id: Name
+    name: Name
+    operator: Literal["gt", "gte", "lt", "lte", "eq", "ne"]
+    threshold: float | int | bool | str
+    enabled: bool = True
+
+    def check(self, config: SignalConfig):
+        config.check(self.threshold)
+        if config.value_type != "number" and self.operator not in ("eq", "ne"):
+            raise ValueError("布尔和文本测点仅支持等于、不等于")
+
+    def matches(self, value):
+        compare = {
+            "gt": operator.gt, "gte": operator.ge, "lt": operator.lt,
+            "lte": operator.le, "eq": operator.eq, "ne": operator.ne,
+        }
+        return self.enabled and compare[self.operator](value, self.threshold)

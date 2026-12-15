@@ -4,7 +4,6 @@
 """
 
 from dataclasses import dataclass, field
-from typing import Literal
 
 from .ontology import EntityType, Name, Record, TwinSchema
 
@@ -17,25 +16,11 @@ class Missing(LookupError):
     pass
 
 
-class LatestValue(Record):
-    value: float | int | bool | str | None
-    quality: Literal["good", "bad", "stale", "unavailable"] = "good"
-    source_at: str | None = None
-    collected_at: float
-
-
 class TwinNode(Record):
     node_id: Name
     type_id: str
     name: Name
     parent_id: str | None = None
-    source: str = "manual"
-    unit: str = ""
-    value_type: Literal["number", "boolean", "string", "waveform"] = "number"
-    online: bool | None = None
-    missing: bool = False
-    external_id: str | None = None
-    alarm_when_false: bool = False
 
 
 @dataclass(frozen=True)
@@ -65,12 +50,8 @@ class TwinCore:
             raise Conflict("批次内节点标识重复")
         for key, node in updates.items():
             old = self.nodes.get(key)
-            if old and (old.source, old.type_id, old.value_type) != (
-                node.source,
-                node.type_id,
-                node.value_type,
-            ):
-                raise Conflict(f"不能覆盖已有节点的来源、层级或数据类型：{key}")
+            if old and old.type_id != node.type_id:
+                raise Conflict(f"不能覆盖已有节点的层级：{key}")
         candidate = TwinCore(self.schema, self.nodes | updates)
         for node in batch:
             candidate.check(node)
@@ -100,13 +81,3 @@ class TwinCore:
         for current in ids:
             ids.extend(children.get(current, ()))
         return ids
-
-    def check_value(self, key: str, sample: LatestValue) -> None:
-        node = self.get(key)
-        if "timeseries_signal" not in self.schema.level(node.type_id).capabilities:
-            raise ValueError("该层级没有时序数据能力")
-        if sample.value is None and sample.quality != "good":
-            return
-        types = {"number": (float, int), "boolean": (bool,), "string": (str,)}
-        if type(sample.value) not in types.get(node.value_type, ()):
-            raise ValueError(f"{node.name} 需要 {node.value_type} 类型的数据")

@@ -1,3 +1,4 @@
+import { renderRules } from "./rules.js";
 import { $, el, button, panel, request } from "./api.js";
 
 let selected;
@@ -146,7 +147,9 @@ export function renderTree(data, refresh) {
     const n = nodes.get(selected);
     const index = levels.findIndex((l) => l.type_id === n.type_id);
     const next = levels[index + 1],
-      manual = n.source === "manual";
+      manual = !Object.hasOwn(data.bindings, selected),
+      missing = data.missing.includes(selected),
+      signal = data.signals[selected];
     const meta = el("dl");
     function line(k, v) {
       meta.append(el("dt", k), el("dd", v));
@@ -155,8 +158,11 @@ export function renderTree(data, refresh) {
     line("标识", n.node_id);
     line("父节点", nodes.get(n.parent_id)?.name || "根节点");
     line("来源", manual ? "手工创建" : "酷原同步");
-    if (n.missing || n.online !== null)
-      line("连接状态", n.missing ? "目录缺失" : n.online ? "在线" : "离线");
+    if (missing) line("目录状态", "目录缺失");
+    if (Object.hasOwn(data.connections, selected)) {
+      const { online } = data.connections[selected];
+      line("连接状态", online === null ? "未知" : online ? "在线" : "离线");
+    }
     const actions = el("div", undefined, "row");
     if (next)
       actions.append(
@@ -164,12 +170,12 @@ export function renderTree(data, refresh) {
       );
     if (levels[index].capabilities.includes("timeseries_signal")) {
       const p = data.latest[selected];
-      line("数据类型", types[n.value_type]);
-      if (!manual && (data.error || !data.enabled))
+      line("数据类型", types[signal.value_type]);
+      if (missing || (!manual && (data.error || !data.enabled)))
         line("数据状态", "上游不可用，显示上次记录");
       line(
         "最近观测",
-        p ? (p.value ?? "—") + " " + n.unit + " · " + p.quality : "尚未采集",
+        p ? (p.value ?? "—") + " " + signal.unit + " · " + p.quality : "尚未采集",
       );
       if (manual)
         actions.append(
@@ -182,7 +188,7 @@ export function renderTree(data, refresh) {
                   [
                     "value",
                     "观测值",
-                    n.value_type === "boolean"
+                    signal.value_type === "boolean"
                       ? { true: "真", false: "假" }
                       : null,
                   ],
@@ -194,12 +200,12 @@ export function renderTree(data, refresh) {
                 ],
                 async (fields) => {
                   let value = fields.value;
-                  if (n.value_type === "number") {
+                  if (signal.value_type === "number") {
                     if (!value.trim() || !Number.isFinite(Number(value)))
                       throw Error("请输入有效数值");
                     value = Number(value);
                   }
-                  if (n.value_type === "boolean") value = value === "true";
+                  if (signal.value_type === "boolean") value = value === "true";
                   await request(url(n) + "/property", "POST", {
                     value,
                     quality: fields.quality,
@@ -256,6 +262,8 @@ export function renderTree(data, refresh) {
         ),
       );
     detail.append(el("h2", n.name), meta, actions);
+    if (Object.hasOwn(data.signals, selected) && signal.value_type !== "waveform")
+      renderRules(detail, n, signal, Object.values(data.rules), refresh, dialog);
   }
   draw();
   const current = tree.querySelector(".chosen");

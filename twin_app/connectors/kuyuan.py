@@ -1,8 +1,12 @@
 """酷原四级目录适配。仅按位置映射层级；外部标识带来源和层级前缀。"""
 
 import time
+from uuid import NAMESPACE_URL, uuid5
 
-from ..core import LatestValue, TwinNode
+from ..alerts import AlarmRule
+from ..core import TwinNode
+from ..signals import LatestValue, SignalConfig
+from ..state import ConnectionState, Discovery, ExternalBinding
 from ..ontology import EntityType, TwinSchema
 from .kuyuan_client import KuyuanClient
 
@@ -30,7 +34,7 @@ def check_schema(schema: TwinSchema):
         )
 
 
-def translate(tree: dict, schema: TwinSchema) -> list[TwinNode]:
+def translate(tree: dict, schema: TwinSchema) -> list[Discovery]:
     """缺少必需的目录字段视为请求失败，不把不完整响应解释为节点消失。"""
     check_schema(schema)
     result = []
@@ -50,16 +54,28 @@ def translate(tree: dict, schema: TwinSchema) -> list[TwinNode]:
             node = TwinNode(
                 node_id=key,
                 parent_id=parent_id,
-                source=SOURCE,
                 type_id=schema.levels[depth].type_id,
-                external_id=external,
                 name=raw.get(label) or external,
-                unit=raw.get("unit") or "",
-                value_type=raw.get("valueType") or "number",
-                online=raw["connectionState"] == "running" if depth == 2 else None,
-                alarm_when_false=depth == 3 and raw.get("signal") == "is_lock",
             )
-            result.append(node)
+            signal = None
+            if depth == 3:
+                signal = SignalConfig(unit=raw.get("unit") or "",
+                                      value_type=raw.get("valueType") or "number")
+            rules = ()
+            if depth == 3 and raw.get("signal") == "is_lock":
+                rule = AlarmRule(
+                    rule_id="r" + uuid5(NAMESPACE_URL, key + "/lock").hex,
+                    node_id=key, name="失锁", operator="eq", threshold=False,
+                )
+                rules = (rule,)
+            result.append(Discovery(
+                node=node,
+                binding=ExternalBinding(source=SOURCE, external_id=external),
+                signal=signal,
+                connection=ConnectionState(online=raw["connectionState"] == "running")
+                if depth == 2 else None,
+                initial_rules=rules,
+            ))
             if depth < 3:
                 visit(raw, key, depth + 1)
 
@@ -67,12 +83,12 @@ def translate(tree: dict, schema: TwinSchema) -> list[TwinNode]:
     return result
 
 
-def collect(client: KuyuanClient, nodes: list[TwinNode]) -> dict[str, LatestValue]:
+def collect(client: KuyuanClient, nodes: list[Discovery]) -> dict[str, LatestValue]:
     """波形仅发现。缺少的标量也要显式报告不可用，防止一直展示旧值。"""
     ids = {
-        n.external_id: n.node_id
+        n.binding.external_id: n.node.node_id
         for n in nodes
-        if n.node_id.startswith("kuyuan:signal:") and n.value_type != "waveform"
+        if n.signal and n.signal.value_type != "waveform"
     }
     items = {p["signalId"]: p for p in client.get_signals(list(ids))}
     now = time.time()

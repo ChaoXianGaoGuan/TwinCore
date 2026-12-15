@@ -15,6 +15,7 @@ py -3.12 -m venv .venv
 打开 [工作台](http://127.0.0.1:8000/) 或 [应用 API](http://127.0.0.1:8000/docs)。默认关闭外部采集。先在「结构模板」调整层级，再进入「实例管理」逐层添加。选中有时序能力的手工节点后可录入数据，在「运行监控」查看曲线。
 
 - 本地库默认为 `runtime_data/twin_app/phase1.sqlite3`。本版重建了应用接口和数据库，不会自动导入原有 history.db。可用 `-Database` 或 TWIN_DB_PATH 选择独立文件。
+- 升级前请停机备份已有的 phase1.sqlite3。首次打开会自动拆分上一版节点的能力数据，旧版客户端请按[数据接口说明](docs/twin/data-model.md)读取独立索引。在「实例管理」中选择测点即可管理告警规则，在「告警记录」查看事件及触发条件。
 - 要测试酷原，在一个终端按下文启动模拟器，另一个终端运行 `.\scripts\start-twin.ps1 -Kuyuan -Database runtime_data/twin_app/demo.sqlite3`。保持默认四级模板。TWIN_ENABLE_KUYUAN、TWIN_UPSTREAM_URL、TWIN_UPSTREAM_TOKEN 可覆盖采集配置。默认读取本机 8790 的模拟数据。
 - 只适用于可信本机的单进程运行。历史记录持续追加，注意磁盘空间。
 

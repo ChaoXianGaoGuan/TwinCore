@@ -49,11 +49,12 @@ export function monitor(data) {
     body.replaceChildren(
       el("h2", n.name),
       el("small", n.node_id),
-      el("div", (p?.value ?? "—") + " " + n.unit, "value"),
+      el("div", (p?.value ?? "—") + " " + data.signals[key].unit, "value"),
     );
-    if (n.missing || (n.source !== "manual" && (data.error || !data.enabled)))
+    if (data.missing.includes(key) ||
+        (Object.hasOwn(data.bindings, key) && (data.error || !data.enabled)))
       body.append(el("p", "上游不可用，以上为最后一次记录", "danger"));
-    if (n.value_type === "waveform") {
+    if (data.signals[key].value_type === "waveform") {
       body.append(el("p", "当前仅同步波形目录"));
       return;
     }

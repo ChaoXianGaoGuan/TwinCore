@@ -3,10 +3,18 @@ import sqlite3
 
 import pytest
 from twin_app.core import TwinNode, Conflict
+from twin_app.state import Discovery, ExternalBinding
+
+
+def external(key):
+    return Discovery(
+        TwinNode(node_id=key, type_id="system", name=key),
+        ExternalBinding(source="test", external_id=key),
+    )
 
 
 def test_disappearing_external_parent(service):
-    root = TwinNode(node_id="external", type_id="system", name="上游", source="test")
+    root = external("external")
 
     def sync(nodes):
         service.sync("test", service.template(), nodes)
@@ -14,10 +22,10 @@ def test_disappearing_external_parent(service):
     sync([root])
     child = service.create_node(type_id="module", name="人工", parent_id="external")
     sync([])
-    assert service.snapshot()["nodes"][0].missing
+    assert "external" in service.snapshot()["missing"]
     assert child in service.snapshot()["nodes"]
     sync([root])
-    assert not service.snapshot()["nodes"][0].missing
+    assert "external" not in service.snapshot()["missing"]
     with pytest.raises(Conflict):
         service.delete("external", service.preview("external")["structure_revision"])
 
@@ -28,7 +36,7 @@ def test_atomic_batch_db_error(service):
         """CREATE TRIGGER fail BEFORE INSERT ON instances WHEN new.id='b'
                   BEGIN SELECT RAISE(ABORT,'failed'); END"""
     )
-    nodes = [TwinNode(node_id=k, type_id="system", name=k, source="test") for k in "ab"]
+    nodes = [external(k) for k in "ab"]
     with pytest.raises(sqlite3.Error):
         service.sync("test", service.template(), nodes)
     assert not service.snapshot()["nodes"]
