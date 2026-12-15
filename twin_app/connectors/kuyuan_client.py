@@ -2,7 +2,7 @@
 酷原 (Kuyuan) v2.1 设备 API 客户端，负责认证、分批和解包。
 
 职责非常单一：
-- 输入：你想查什么（健康状态、设备目录树、一组测点 ID）
+- 输入：你想查什么（设备目录树、一组测点 ID）
 - 输出：已经解包好的 Python 字典 / 列表（自动带上 Bearer 令牌、自动分批、清晰报错）
 """
 
@@ -73,12 +73,8 @@ class KuyuanClient:
         payload = resp.json()
         return payload.get("data", payload)
 
-    def get_health(self) -> dict[str, Any]:
-        """1. 查询底层服务与设备总体健康状态。"""
-        return self._get_data("/api/v2/health")
-
     def get_twin_tree(self) -> dict[str, Any]:
-        """2. 动态拉取四级目录树：systems -> modules -> devices -> signals。"""
+        """动态拉取四级目录树：systems -> modules -> devices -> signals。"""
         return self._get_data("/api/v2/twin")
 
     def _chunk_signal_ids(self, unique_ids: list[str]) -> list[list[str]]:
@@ -109,7 +105,7 @@ class KuyuanClient:
         return batches
 
     def get_signals(self, signal_ids: list[str]) -> list[dict[str, Any]]:
-        """3. 批量读取测点当前值（自动去重，并同时按个数与字符长度上限分批）。"""
+        """批量读取测点当前值（自动去重，并同时按个数与字符长度上限分批）。"""
         unique_ids = list(dict.fromkeys(s for s in signal_ids if s))
         if not unique_ids:
             return []

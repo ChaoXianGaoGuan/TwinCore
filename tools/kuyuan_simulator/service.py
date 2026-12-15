@@ -16,7 +16,8 @@ from typing import Any, Callable
 from urllib.parse import quote, urlsplit
 
 import httpx
-from .catalog import normalize_catalog
+
+from elementary.services.kuyuan_catalog import normalize_legacy_catalog as normalize_catalog
 
 from .config import SimulatorSettings
 

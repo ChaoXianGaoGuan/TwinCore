@@ -109,20 +109,6 @@ def normalize_legacy_catalog(raw: dict) -> dict:
             raise ValueError("模块测点数量不一致")
     return result
 
-def api_entry_url(value):
-    from urllib.parse import urlsplit, urlunsplit
-    p = urlsplit(value.strip())
-    if p.scheme not in {'http', 'https'} or not p.hostname or p.username or p.password or p.fragment:
-        raise ValueError('请输入不含凭据的 HTTP/HTTPS API 地址')
-    path = p.path.rstrip('/')
-    if not path:
-        path = '/api/v2'
-    return urlunsplit((p.scheme, p.netloc, path, p.query, ''))
-
-
-def is_v2_catalog(catalog):
-    return catalog.get('protocolVersion') == 2
-
 
 def unwrap_v2(raw):
     if not isinstance(raw, dict) or 'error' in raw or not isinstance(raw.get('data'), dict):

@@ -94,8 +94,7 @@ nav button:hover {
   font-size: 13px;
   color: #bcd8d8;
 }
-#status::before,
-.dot {
+#status::before {
   content: "";
   display: inline-block;
   width: 8px;
