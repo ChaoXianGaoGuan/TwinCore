@@ -2,6 +2,7 @@ import { el, panel, request, button, notify } from "./api.js";
 let key,
   historyScroll = 0;
 
+// 按时序能力筛选测点，显示列表并恢复上次选中的测点。
 export function monitor(data) {
   const ids = data.template.levels
     .filter((l) => l.capabilities.includes("timeseries_signal"))
@@ -19,11 +20,13 @@ export function monitor(data) {
   }
   if (!signals.some((n) => n.node_id === key)) key = signals[0].node_id;
   const byId = new Map(data.nodes.map((n) => [n.node_id, n]));
+  const valuesById = new Map();
   let generation = 0;
-  async function draw() {
+  // 加载选中测点的最新值和历史，忽略切换测点前发出的旧请求结果。
+  async function draw(refreshList = true) {
     const current = ++generation;
-    list.replaceChildren();
-    for (const n of signals) {
+    if (refreshList) list.replaceChildren();
+    for (const n of refreshList ? signals : []) {
       const row = el(
         "div",
         undefined,
@@ -42,6 +45,7 @@ export function monitor(data) {
         ),
         el("small", data.latest[n.node_id]?.value ?? "—"),
       );
+      valuesById.set(n.node_id, row.lastElementChild);
       list.append(row);
     }
     const n = byId.get(key),
@@ -92,7 +96,7 @@ export function monitor(data) {
       ctx.stroke();
       body.append(
         canvas,
-        el("small", "最低 " + min + " · 最高 " + max + " · 按采集顺序"),
+        el("small", "最低 " + min + " · 最高 " + max + " · 按写入顺序"),
       );
     }
     const scroll = el("div", undefined, "scroll"),
@@ -102,7 +106,7 @@ export function monitor(data) {
       tr.append(
         el("td", new Date(row.collected_at * 1000).toLocaleString()),
         el("td", row.value ?? "—"),
-        el("td", row.quality),
+        el("td", row.quality + (row.late ? " · 迟到" : "")),
       );
       table.append(tr);
     }
@@ -114,4 +118,13 @@ export function monitor(data) {
     };
   }
   draw().catch((e) => notify(e.message));
+  // 只刷新变化的列表数字和当前测点的历史，迟到样本也可能新增历史行。
+  return (event) => {
+    for (const [id, sample] of Object.entries(event.samples)) {
+      const cell = valuesById.get(id);
+      if (cell) cell.textContent = sample.value ?? "—";
+    }
+    if (Object.hasOwn(event.samples, key) || event.late.includes(key))
+      draw(false).catch((error) => notify(error.message));
+  };
 }

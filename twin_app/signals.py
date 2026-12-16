@@ -1,5 +1,6 @@
 """测点配置和观测值分别以节点标识索引，未采集时没有观测记录。"""
 
+from datetime import datetime
 from typing import Literal
 
 from .ontology import Record
@@ -17,12 +18,38 @@ class SignalConfig(Record):
     value_type: Literal["number", "boolean", "string", "waveform"] = "number"
 
     def check(self, value: object):
+        """验证观测值或告警阈值的类型，波形目录不接受标量输入。"""
         types = {"number": (float, int), "boolean": (bool,), "string": (str,)}
         # bool 是 int 的子类，不能按数值接收。
         if type(value) not in types.get(self.value_type, ()):
             raise ValueError(f"需要 {self.value_type} 类型的数据")
 
     def check_sample(self, sample: LatestValue):
+        """仅当质量异常时允许空读数，其余读数均须符合测点类型。"""
         if sample.value is None and sample.quality != "good":
             return
         self.check(sample.value)
+
+
+def source_seconds(raw: str | None) -> float | None:
+    """只解析有时区的 ISO 时间和十位秒、十三位毫秒，避免猜测本地时区。"""
+    if not raw:
+        return None
+    try:
+        if raw.isascii() and raw.isdigit() and len(raw) in (10, 13):
+            return int(raw) / (1000 if len(raw) == 13 else 1)
+        stamp = datetime.fromisoformat(raw)
+        return stamp.timestamp() if stamp.tzinfo else None
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def is_late(sample: LatestValue, previous: LatestValue | None) -> bool:
+    """仅比较同一时间基准。源时间缺失时退回采集时间，相等时按接收顺序。"""
+    if previous is None:
+        return False
+    current = source_seconds(sample.source_at)
+    last = source_seconds(previous.source_at)
+    if current is not None and last is not None:
+        return current < last
+    return sample.collected_at < previous.collected_at

@@ -23,6 +23,7 @@ DEFAULT = TwinSchema(
 
 
 def check_schema(schema: TwinSchema):
+    """检查模板是否满足酷原四级目录及设备、测点的能力要求。"""
     levels = schema.levels
     if (
         len(levels) != 4
@@ -35,7 +36,7 @@ def check_schema(schema: TwinSchema):
 
 
 def translate(tree: dict, schema: TwinSchema) -> list[Discovery]:
-    """缺少必需的目录字段视为请求失败，不把不完整响应解释为节点消失。"""
+    """把酷原目录转换成发现记录列表。必需字段缺失时拒绝整批，避免误判节点消失。"""
     check_schema(schema)
     result = []
     branches = (
@@ -46,6 +47,7 @@ def translate(tree: dict, schema: TwinSchema) -> list[Discovery]:
     )
 
     def visit(parent: dict, parent_id: str | None, depth: int):
+        """逐层转换目录条目，把父节点标识传给下一层并收集发现结果。"""
         children, kind = branches[depth]
         for raw in parent[children]:
             external = raw[kind + "Id"]
@@ -84,7 +86,7 @@ def translate(tree: dict, schema: TwinSchema) -> list[Discovery]:
 
 
 def collect(client: KuyuanClient, nodes: list[Discovery]) -> dict[str, LatestValue]:
-    """波形仅发现。缺少的标量也要显式报告不可用，防止一直展示旧值。"""
+    """按外部标识批量读取非波形测点，返回节点到观测值的映射，缺失的读数标为不可用。"""
     ids = {
         n.binding.external_id: n.node.node_id
         for n in nodes

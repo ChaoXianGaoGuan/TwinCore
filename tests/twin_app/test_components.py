@@ -7,7 +7,7 @@ from twin_app.alerts import AlarmRule
 from twin_app.connectors.kuyuan import DEFAULT, translate
 from twin_app.core import Conflict
 from twin_app.ontology import TwinSchema
-from twin_app.service import TwinService
+from twin_app.bootstrap import build_service
 from twin_app.signals import LatestValue
 from twin_app.store import TwinStore
 
@@ -76,10 +76,10 @@ def test_rule_api_and_incident_snapshot(client):
     assert not client.app.state.service.store.restore(DEFAULT).signals
 
 
-def test_rule_index_restart_and_sample_rollback(tmp_path):
+def test_rule_index_restart_and_isolated_alert_rollback(tmp_path):
     path = str(tmp_path / "state.db")
     store = TwinStore(path)
-    svc = TwinService(store, schema("timeseries_signal"))
+    svc = build_service(store, schema("timeseries_signal"))
     svc.create_node(node_id="s", type_id="x", name="开关", value_type="boolean")
     rule = AlarmRule(rule_id="r", node_id="s", name="断开", operator="eq", threshold=False)
     with pytest.raises(ValueError):
@@ -88,14 +88,16 @@ def test_rule_index_restart_and_sample_rollback(tmp_path):
     store.close()
     store = TwinStore(path)
     try:
-        svc = TwinService(store, DEFAULT)
+        svc = build_service(store, DEFAULT)
         assert svc.rules() == {"r": rule}
         store.db.execute("""CREATE TRIGGER fail BEFORE INSERT ON incident_rules
                              BEGIN SELECT RAISE(ABORT,'failed'); END""")
         sample = {"s": LatestValue(value=False, collected_at=1)}
-        with pytest.raises(sqlite3.Error):
-            svc.ingest("manual", sample)
-        assert not svc.incidents() and not svc.history("s", 1) and not svc.snapshot()["latest"]
+        svc.ingest("manual", sample)
+        assert not svc.incidents()
+        assert svc.history("s", 1) == [sample["s"]]
+        assert svc.snapshot()["latest"] == sample
+        assert svc.status()["subscribers"]["alerts"]["failed_samples"] == 1
         store.db.execute("DROP TRIGGER fail")
         svc.ingest("manual", sample)
         assert svc.incidents()[0]["topic"] == "rule/r"
@@ -141,14 +143,14 @@ def test_previous_database_migration(tmp_path):
     store = TwinStore(path)
     with store.db:
         store.db.execute("INSERT INTO incidents(topic,message,acknowledged) VALUES('value/s','锁 失锁',1)")
-    svc = TwinService(store, DEFAULT)
+    svc = build_service(store, DEFAULT)
     rule, = svc.rules().values()
     assert svc.snapshot()["bindings"]["s"].external_id == "123"
     assert svc.incidents()[0]["rule"]["rule_id"] == rule.rule_id
     store.close()
     store = TwinStore(path)
     try:
-        svc = TwinService(store, DEFAULT)
+        svc = build_service(store, DEFAULT)
         assert svc.rules() == {rule.rule_id: rule}
         svc.ingest("test", {"s": LatestValue(value=True, collected_at=2)})
         event, = svc.incidents()

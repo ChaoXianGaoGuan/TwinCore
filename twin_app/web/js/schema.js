@@ -7,15 +7,18 @@ const caps = {
 };
 // 只在离开未保存草稿时提示，普通采集推送不打断编辑。
 let hasChanges = () => false;
+// 有未保存的修改时询问用户是否放弃，返回能否离开编辑页。
 export function leaveSchema() {
   return !hasChanges() || window.confirm("放弃尚未保存的模板修改？");
 }
+// 创建模板草稿并绑定校验、保存和重新加载操作。
 export function editSchema(template, refresh) {
   // 草稿只存在于当前视图中，后台采样刷新不能覆盖输入。
   const draft = structuredClone(template);
   hasChanges = () => JSON.stringify(template) !== JSON.stringify(draft);
   const body = el("div", undefined, "body");
   panel("层级顺序与能力", true).append(body);
+  // 将文本框绑定到草稿的指定字段，输入时同步更新草稿。
   function input(obj, key, label) {
     const field = el("input");
     field.placeholder = label;
@@ -24,6 +27,7 @@ export function editSchema(template, refresh) {
     field.oninput = () => (obj[key] = field.value);
     return field;
   }
+  // 按草稿顺序重建层级编辑行和能力选项。
   function draw() {
     body.replaceChildren(
       el("label", "模板名称"),
@@ -88,6 +92,7 @@ export function editSchema(template, refresh) {
       }),
     );
   }
+  // 在保存前向后端检查模板冲突，有冲突时中止操作并显示原因。
   async function validate() {
     const { conflicts } = await request("schema/validate", "POST", draft);
     if (conflicts.length) throw Error(conflicts.join("；"));

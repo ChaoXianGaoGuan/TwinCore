@@ -12,6 +12,7 @@ from .service import TwinService
 
 class Runtime:
     def __init__(self, service: TwinService, settings: Settings):
+        """准备采集线程和目录缓存，实际启动由应用生命周期控制。"""
         self.service = service
         self.settings = settings
         self.stop = threading.Event()
@@ -21,7 +22,7 @@ class Runtime:
         self.nodes = []
 
     def step(self, client: KuyuanClient):
-        """网络请求不占用服务锁，目录提交时由服务再次检查模板。"""
+        """按需刷新目录，再采集并提交读数。网络请求在服务锁外执行。"""
         schema = self.service.template()
         if self.schema != schema or time.monotonic() >= self.next_refresh:
             kuyuan.check_schema(schema)
@@ -34,7 +35,7 @@ class Runtime:
         self.service.report(None)
 
     def poll_once(self, client: KuyuanClient):
-        """单次失败不清空结构；下次先刷新目录再恢复采样。"""
+        """执行一轮采集，失败时报告错误并安排下轮重新发现目录。"""
         try:
             self.step(client)
         except Exception as exc:
@@ -46,18 +47,21 @@ class Runtime:
                 logging.exception("无法记录上游异常")
 
     def run(self):
+        """复用同一个上游客户端轮询，等待期间收到停止信号即可退出。"""
         with KuyuanClient(self.settings.url, self.settings.token) as client:
             while not self.stop.is_set():
                 self.poll_once(client)
                 self.stop.wait(self.settings.interval)
 
     def start(self):
+        """启用采集时启动后台线程，离线运行时清除上次遗留的上游故障。"""
         if self.settings.enabled:
             self.thread.start()
         else:
             self.service.report(None)
 
     def close(self):
+        """通知采集线程停止并等待其退出，确保关闭数据库后不再有采集写入。"""
         self.stop.set()
         if self.thread.is_alive():
             self.thread.join()

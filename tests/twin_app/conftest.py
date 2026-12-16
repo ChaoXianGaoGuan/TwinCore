@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from twin_app.config import Settings
 from twin_app.connectors.kuyuan import DEFAULT
 from twin_app.server import create_app
-from twin_app.service import TwinService
+from twin_app.bootstrap import build_service
 from twin_app.store import TwinStore
 
 
@@ -13,7 +13,7 @@ from twin_app.store import TwinStore
 def service(tmp_path):
     store = TwinStore(str(tmp_path / "unit.db"))
     try:
-        yield TwinService(store, DEFAULT)
+        yield build_service(store, DEFAULT)
     finally:
         store.close()
 

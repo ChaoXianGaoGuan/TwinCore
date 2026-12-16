@@ -29,12 +29,13 @@ class TwinCore:
     nodes: dict[str, TwinNode] = field(default_factory=dict)
 
     def get(self, key: str) -> TwinNode:
+        """按标识查找节点，找不到时抛出 Missing。"""
         if key not in self.nodes:
             raise Missing(f"节点不存在：{key}")
         return self.nodes[key]
 
     def check(self, node: TwinNode) -> EntityType:
-        """每条边必须恰好跨一层。此条件同时排除了实例环。"""
+        """校验父节点是否位于相邻上层，返回当前层级定义。逐层向上可排除环。"""
         expected = self.schema.parent(node.type_id)
         parent = (
             self.get(node.parent_id).type_id if node.parent_id is not None else None
@@ -44,7 +45,7 @@ class TwinCore:
         return self.schema.level(node.type_id)
 
     def changed(self, batch: list[TwinNode]) -> "TwinCore":
-        """先建立完整索引，再校验，允许外部目录或数据库按任意顺序返回。"""
+        """合并整批节点并校验，返回新拓扑。先建索引，允许子节点先于父节点出现。"""
         updates = {n.node_id: n for n in batch}
         if len(updates) != len(batch):
             raise Conflict("批次内节点标识重复")
@@ -73,6 +74,7 @@ class TwinCore:
         return issues
 
     def subtree(self, key: str) -> list[str]:
+        """按广度优先顺序返回指定节点及其全部后代的标识，供删除预览和执行共用。"""
         self.get(key)
         children: dict[str | None, list[str]] = {}
         for node in self.nodes.values():

@@ -29,6 +29,7 @@ class TwinSchema(Record):
 
     @model_validator(mode="after")
     def validate_linear_schema(self) -> Self:
+        """拒绝重复的层级标识和同一层级内重复声明的能力。"""
         if len({level.type_id for level in self.levels}) != len(self.levels):
             raise ValueError("层级标识不能重复")
         for level in self.levels:
@@ -37,11 +38,13 @@ class TwinSchema(Record):
         return self
 
     def level(self, key: str) -> EntityType:
+        """按层级标识查找定义，未知标识会导致校验失败。"""
         for level in self.levels:
             if level.type_id == key:
                 return level
         raise ValueError(f"未知层级 {key}")
 
     def parent(self, key: str) -> str | None:
+        """返回模板中上一层的类型标识，根层级返回 None。"""
         index = self.levels.index(self.level(key))
         return self.levels[index - 1].type_id if index else None

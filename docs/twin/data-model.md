@@ -47,3 +47,35 @@ GET /api/rules 返回规则字典。PUT /api/rules/r1 创建或替换下列规�
 - 同一测点可配多条规则。数值支持 gt、gte、lt、lte、eq、ne，布尔与文本支持 eq、ne。阈值类型须与测点一致。波形不接受规则。
 - 从下一次质量为 good 的采样开始判断。每条规则独立触发和恢复，主题为 rule/规则标识。质量异常单独告警，不能证明已有越限已经恢复。修改、停用或删除规则会关闭该规则的活动事件。历史事件的 rule 字段保留原始触发条件，非规则事件或无快照的旧记录为 null。
 - 酷原失锁信号首次发现时生成一条等于 false 的规则。重复同步及目录恢复不会重建用户已删除的规则，也不覆盖手工修改。
+
+## 采样与健康状态
+
+POST /api/nodes/{key}/property 成功表示读数已被实时模型接收，历史和告警订阅者的执行结果需另查 GET /api/status。未通过校验的批次不会发布。订阅失败不撤销实时值，也不自动补写。
+
+GET /api/status 保留 enabled、revision，并返回以下内容。
+
+- storage 每 15 秒更新。checked_at 为 Unix 秒，total_bytes 和 free_bytes 为数据库所在分区的总量和剩余量，database_bytes 仅统计主库文件。thresholds_gib 依次为严重、警告、提醒阈值。level 取 normal、notice、warning、critical、unknown 或 memory。探测失败和内存库不返回容量。
+- subscribers 以订阅名称为键。history 表示历史批次，alerts 表示采样告警处理，websocket 表示通知调度成功与否，不保证客户端收到。healthy 初始为 null，之后为最近一次调用成功与否。last_success、last_failure 为 Unix 秒，last_error 为最近失败的错误类别。failure_count 统计失败次数，failed_samples 统计失败批次的总样本数。恢复后保留累计值，进程重启清零。各订阅者独立计数，同一批样本可能在多处受影响。
+
+
+## 迟到观测
+
+当前读数与上一条实时读数的 source_at 都可解析时，按源时间比较。支持含时区的 ISO 8601 时间、十位 Unix 秒和十三位 Unix 毫秒。任一源时间不可解析时改用两条记录的 collected_at。严格早于上一条的读数才判为迟到，相等时按接收顺序更新。没有可用的源时间就无法可靠判断设备端的乱序。
+
+历史订阅者保存迟到读数，GET /api/signals/{key}/history 按写入顺序返回并附带 late 布尔值。重启恢复、最新值和实时告警均跳过迟到记录。首次启动自动给旧 samples 表增加 late 列，旧行默认为 0，不追溯重算。
+
+## WebSocket 增量协议
+
+连接 /ws/live 后收到 kind 为 resync 的帧，浏览器读取 GET /api/tree。此快照包含 revision、enabled 和 health，前端无需定时查询 /api/status。后续每个版本一帧。示例省略诊断详情。
+
+```json
+{"revision":8,"kind":"samples","subscribers":{},"events":[
+  {"type":"samples_updated","source":"manual","samples":{"p1":{"value":85,"quality":"good","source_at":null,"collected_at":1000}},"late":[]},
+  {"type":"alarm_raised","alarm_id":3,"topic":"rule/high","message":"温度 过高"}
+]}
+```
+
+- samples_updated 中 samples 只含用于更新实时显示的读数。late 列出本轮迟到的测点标识，历史是否落盘取决于 history 订阅者。
+- alarm_raised、alarm_updated、alarm_recovered、alarm_acknowledged 分别表示产生、消息变化、恢复和确认。所有页面接收新告警提示，告警页按需查询记录。
+- storage_status 和 upstream_status 更新资源及上游状态。subscriber_failed、subscriber_recovered 表示订阅者故障和恢复。每帧附送订阅诊断信息，websocket 的调度状态反映上一次调用结果。
+- schema_changed、nodes_changed、rules_changed 通知浏览器重取模型。版本跳跃、重连或队列溢出也需要重取快照。消息不持久化，重连不会补发历史提醒。

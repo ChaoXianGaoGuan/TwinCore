@@ -9,3 +9,11 @@
 ## 调试
 
 运行 `.\scripts\start-twin.ps1 -Database ':memory:' -Port 8001` 可临时试验，关闭后丢弃数据。浏览器访问 http://127.0.0.1:8001/docs 检查 API。接口参数错误通常返回 422，节点不存在返回 404，结构冲突返回 409，数据库错误返回 503。
+
+## 注册订阅者
+
+使用 `bootstrap.build_service(store, default, gateway)` 组装完整应用。单独构造 `TwinService(store, default, bus)` 时只具备核心业务逻辑，不自动注册采样历史与告警处理器。
+
+在 bootstrap.py 中通过 `bus.subscribe(SamplesUpdated, "统计", handle_samples)` 添加同步处理器。名称在总线内唯一。SamplesUpdated 提供 source、只读 samples 和迟到标识集合 late。用于实时判断的处理器必须跳过 late。处理器可通过同一个 bus 发布派生事件。事件按先进先出顺序分发，避免同步回调相互递归。禁止形成循环依赖。
+
+回调运行在服务锁内，禁止网络请求、再次写入服务或注册其他订阅者。外部线程通过服务入口提交数据，磁盘探测完成后调用 update_storage。网络发送交给 gateway 在锁外完成。订阅者要让异常传播到总线，以便记录故障。

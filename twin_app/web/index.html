@@ -26,10 +26,27 @@
           ><button data-page="monitor">运行监控</button
           ><button data-page="alerts">告警记录</button>
         </nav>
-        <span id="status">连接中</span>
+        <button id="status" type="button" aria-controls="health" aria-expanded="false">
+          系统状态 · 连接中
+        </button>
       </div>
     </header>
     <main>
+      <section id="health" hidden>
+        <h2 id="health-label">运行诊断</h2>
+        <div id="disk" class="row"></div>
+        <div class="scroll">
+          <table>
+            <thead><tr>
+              <th>订阅者</th><th>状态</th><th>最近成功</th><th>失败次数</th>
+              <th>受影响样本数</th><th>最近失败及错误类型</th>
+            </tr></thead>
+            <tbody id="subscribers"></tbody>
+          </table>
+        </div>
+        <p class="muted">仅统计本次运行。订阅者恢复后不自动补写失败批次。推送调度仅表示已安排通知，不能确认客户端收到。</p>
+      </section>
+      <div id="health-warning" role="alert" hidden></div>
       <div id="warning" role="alert" hidden></div>
       <div class="heading">
         <div>

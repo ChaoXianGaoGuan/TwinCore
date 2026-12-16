@@ -16,6 +16,7 @@ class KuyuanApiError(RuntimeError):
     """封装底层 API 返回的业务错误（如 401/403/409/429），方便排查。"""
 
     def __init__(self, status_code: int, code: str, message: str, request_id: str = ""):
+        """保存上游错误码和请求标识，便于定位失败的 API 调用。"""
         self.status_code = status_code
         self.code = code
         self.message = message
@@ -37,6 +38,7 @@ class KuyuanClient:
         token: str = "simulator-read-token",
         timeout: float = 5.0,
     ) -> None:
+        """配置可复用的 HTTP 客户端，按需附加访问令牌和超时参数。"""
         self.base_url = base_url.rstrip("/")
         headers = {"Accept": "application/json"}
         if token:
@@ -46,12 +48,15 @@ class KuyuanClient:
         )
 
     def close(self) -> None:
+        """关闭客户端并释放连接池资源。"""
         self._http.close()
 
     def __enter__(self) -> KuyuanClient:
+        """返回当前客户端，供 with 代码块复用。"""
         return self
 
     def __exit__(self, *args: Any) -> None:
+        """离开 with 代码块时关闭客户端，包括请求抛出异常的情况。"""
         self.close()
 
     def _get_data(

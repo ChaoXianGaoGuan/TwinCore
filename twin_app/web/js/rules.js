@@ -5,9 +5,11 @@ export const operators = {
   gt: "大于", gte: "大于等于", lt: "小于", lte: "小于等于", ...equality,
 };
 
+// 在测点详情中列出关联规则，提供新增、编辑和删除入口。
 export function renderRules(detail, node, signal, rules, refresh, dialog) {
   const number = signal.value_type === "number";
   const boolean = signal.value_type === "boolean";
+  // 根据测点类型设置可选条件，将输入的阈值转换为对应类型后保存。
   function edit(rule) {
     dialog(
       rule ? "编辑告警规则" : "新增告警规则",

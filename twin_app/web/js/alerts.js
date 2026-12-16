@@ -1,6 +1,7 @@
 import { operators } from "./rules.js";
 import { el, panel, button, request } from "./api.js";
 
+// 列出最近的告警及触发条件，用户确认后刷新记录。
 export async function alerts(refresh) {
   const box = panel("最近 100 条告警", true);
   const rows = await request("alerts");

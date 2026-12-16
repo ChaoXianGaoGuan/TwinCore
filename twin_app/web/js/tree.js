@@ -9,9 +9,10 @@ const types = {
   string: "文本",
   waveform: "波形",
 };
+// 对节点标识编码，生成该节点的接口路径。
 const url = (n) => "nodes/" + encodeURIComponent(n.node_id);
 
-// 原生对话框在写入失败时保留表单，用户可修正后再次提交。
+// 根据字段配置打开编辑对话框，提交失败时保留已填内容。
 function dialog(title, fields, submit, action = "保存") {
   $("dialog-title").textContent = title;
   $("problem").textContent = "";
@@ -45,6 +46,7 @@ function dialog(title, fields, submit, action = "保存") {
   $("modal").showModal();
 }
 
+// 建立父子索引并显示实例树，保留选中节点和折叠状态。
 export function renderTree(data, refresh) {
   const levels = data.template.levels;
   const nodes = new Map(data.nodes.map((n) => [n.node_id, n]));
@@ -53,6 +55,7 @@ export function renderTree(data, refresh) {
     if (!children.has(n.parent_id)) children.set(n.parent_id, []);
     children.get(n.parent_id).push(n);
   }
+  // 按目标层级的能力准备创建表单，保存后选中新节点。
   function add(parent, level) {
     const fields = [
       ["name", "名称"],
@@ -84,12 +87,15 @@ export function renderTree(data, refresh) {
   );
   const tree = el("div", undefined, "tree");
   panel("实例树 · " + data.nodes.length).append(tree);
+  let updateSample;
   const detail = el("div", undefined, "body");
   panel("节点详情").append(detail);
   if (!nodes.has(selected)) selected = data.nodes[0]?.node_id;
+  // 重绘展开的树枝和当前节点详情，按来源决定可用操作。
   function draw() {
     tree.replaceChildren();
     detail.replaceChildren();
+    updateSample = null;
     if (!selected) {
       tree.append(el("p", "暂无实例", "empty"));
       const empty = el("div", undefined, "empty");
@@ -151,6 +157,7 @@ export function renderTree(data, refresh) {
       missing = data.missing.includes(selected),
       signal = data.signals[selected];
     const meta = el("dl");
+    // 为节点详情添加一对字段名和显示值。
     function line(k, v) {
       meta.append(el("dt", k), el("dd", v));
     }
@@ -169,14 +176,20 @@ export function renderTree(data, refresh) {
         button("＋ 添加" + next.name, () => add(selected, next), "primary"),
       );
     if (levels[index].capabilities.includes("timeseries_signal")) {
-      const p = data.latest[selected];
+
       line("数据类型", types[signal.value_type]);
       if (missing || (!manual && (data.error || !data.enabled)))
         line("数据状态", "上游不可用，显示上次记录");
-      line(
-        "最近观测",
-        p ? (p.value ?? "—") + " " + signal.unit + " · " + p.quality : "尚未采集",
-      );
+      line("最近观测", "");
+      const reading = meta.lastElementChild;
+      // 采样只更新当前读数，保留树的选择、滚动和打开的编辑框。
+      updateSample = () => {
+        const p = data.latest[selected];
+        reading.textContent = p
+          ? (p.value ?? "—") + " " + signal.unit + " · " + p.quality
+          : "尚未采集";
+      };
+      updateSample();
       if (manual)
         actions.append(
           button(
@@ -206,11 +219,15 @@ export function renderTree(data, refresh) {
                     value = Number(value);
                   }
                   if (signal.value_type === "boolean") value = value === "true";
-                  await request(url(n) + "/property", "POST", {
+                  const sample = await request(url(n) + "/property", "POST", {
                     value,
                     quality: fields.quality,
                   });
-                  await refresh();
+                  // 断线时仍显示本次已接收的手工读数，避免用旧响应覆盖更新的推送。
+                  if (!data.latest[n.node_id] || sample.collected_at >= data.latest[n.node_id].collected_at) {
+                    data.latest[n.node_id] = sample;
+                    updateSample?.();
+                  }
                 },
               );
             },
@@ -269,4 +286,7 @@ export function renderTree(data, refresh) {
   const current = tree.querySelector(".chosen");
   if (current && current.offsetTop - tree.offsetTop > tree.clientHeight)
     tree.scrollTop = current.offsetTop - tree.offsetTop - 50;
+  return (event) => {
+    if (Object.hasOwn(event.samples, selected)) updateSample?.();
+  };
 }

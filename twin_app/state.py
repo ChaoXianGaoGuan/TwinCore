@@ -39,6 +39,7 @@ class State:
     rules_by_node: dict[str, set[str]] = field(default_factory=dict)
 
     def candidate(self, core: TwinCore) -> "State":
+        """为新拓扑复制各索引和内部集合，候选状态的修改不会影响当前状态。"""
         return State(core, self.signals.copy(), self.connections.copy(),
                      self.bindings.copy(), self.missing.copy(), self.rules.copy(),
                      {k: ids.copy() for k, ids in self.rules_by_node.items()})
@@ -63,6 +64,7 @@ class State:
             raise ValueError("该层级没有连接状态能力")
 
     def validate(self):
+        """核对外部绑定、目录缺失标记和能力索引是否与节点及模板一致。"""
         keys = self.core.nodes.keys()
         if not self.bindings.keys() <= keys or not self.missing <= self.bindings.keys():
             raise ValueError("外部绑定或目录缺失标记无效")
@@ -76,6 +78,7 @@ class State:
                 raise ValueError(f"{cap} 索引与模板不一致")
 
     def put_rule(self, rule: AlarmRule):
+        """校验规则所属测点和阈值，更新规则表及测点到规则的反向索引。"""
         self.core.get(rule.node_id)
         if rule.node_id not in self.signals:
             raise ValueError("仅时序测点可配置观测规则")
@@ -87,6 +90,7 @@ class State:
         self.rules_by_node.setdefault(rule.node_id, set()).add(rule.rule_id)
 
     def drop_rule(self, rule_id: str):
+        """删除规则，并在测点不再有规则时清除其反向索引。"""
         rule = self.rules.pop(rule_id)
         ids = self.rules_by_node[rule.node_id]
         ids.remove(rule_id)
@@ -94,6 +98,7 @@ class State:
             del self.rules_by_node[rule.node_id]
 
     def remove(self, key: str):
+        """清理已从拓扑移除的节点所关联的配置、状态、绑定和规则。"""
         for index in (self.signals, self.connections, self.bindings):
             index.pop(key, None)
         self.missing.discard(key)
