@@ -51,7 +51,7 @@ function draw(force = false) {
     if (page === tab.dataset.page) $("title").textContent = tab.textContent;
   }
   $("context").textContent =
-    data.template.name + "  /  " + data.template.levels.length + " 级结构";
+    data.template.name + "  /  " + data.template.levels.length + " 种实体类型";
   $("actions").replaceChildren();
   $("workspace").replaceChildren();
   $("summary").replaceChildren();
@@ -102,7 +102,7 @@ function receive(frame) {
     (raised.length > 1 ? " 等 " + raised.length + " 条新告警" : ""));
   if (data && frame.revision <= data.revision) return;
   if (!data || frame.revision !== data.revision + 1 ||
-      ["nodes", "schema", "rules"].includes(frame.kind)) {
+      ["nodes", "schema", "rules", "relations"].includes(frame.kind)) {
     update();
     return;
   }

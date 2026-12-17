@@ -280,6 +280,9 @@ dialog {
   width: min(440px, 95vw);
   color: inherit;
 }
+dialog details { margin:16px 0; overflow-wrap:anywhere }
+dialog summary { cursor:pointer; font-weight:600 }
+dialog details p { max-height:32vh; overflow:auto; color:var(--muted) }
 dialog::backdrop {
   background: #112e3b66;
 }
@@ -328,23 +331,23 @@ footer {
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
-.rule {
-  display: grid;
-  grid-template-columns: 32px 1fr 1fr auto;
-  gap: 12px;
-  align-items: center;
-  border-top: 1px solid var(--line);
-  padding: 14px 0;
+/* 类型列表与编辑区共用现有工作台网格。 */
+.catalog button { display:block; width:100%; text-align:left; margin:6px 0; overflow-wrap:anywhere }
+.catalog h3, .model h3 { margin:20px 0 8px; color:var(--accent); font-size:15px }
+.columns, .property {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));
+  gap:10px;
 }
-.rule .row {
-  grid-column: 2/-1;
-}
-.rule label {
-  margin: 0;
-}
-.rule button {
-  padding: 5px 10px;
-}
+.property, .link-head, .edge { border-top:1px solid var(--line); padding:12px 0 }
+.link-head { margin-top:24px; justify-content:space-between }
+.property .row { grid-column:1/-1 }
+.property label, .model .row label { margin:0 }
+.model section { margin-top:14px }
+.model small { overflow-wrap:anywhere }
+.model section .row { margin-top:8px }
+.edge button, .property button { padding:5px 10px }
+.edge small { flex:1; min-width:80px }
 table {
   width: 100%;
   border-collapse: collapse;

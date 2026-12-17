@@ -9,7 +9,7 @@ def test_structure(client):
         client.post(
             "/api/nodes", json=dict(name="跨层", parent_id="a", type_id="device")
         ).status_code
-        == 422
+        == 201
     )
     schema = client.get("/api/schema").json()
     schema["levels"][0]["name"] = "根"
@@ -35,7 +35,7 @@ def test_structure(client):
                 url, params={"revision": updated["structure_revision"]}
             ).json()
         )
-        == 2
+        == 3
     )
     assert client.post("/api/nodes", json=root).status_code == 409
 

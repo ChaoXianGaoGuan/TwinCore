@@ -1,4 +1,4 @@
-"""酷原四级目录适配。仅按位置映射层级；外部标识带来源和层级前缀。"""
+"""酷原四级目录适配。优先按标准类型标识映射；外部标识带来源和层级前缀。"""
 
 import time
 from uuid import NAMESPACE_URL, uuid5
@@ -12,7 +12,7 @@ from .kuyuan_client import KuyuanClient
 
 SOURCE = "kuyuan"
 DEFAULT = TwinSchema(
-    name="酷原标准四级结构",
+    name="酷原设备模型",
     levels=(
         EntityType(type_id="system", name="系统", capabilities=("run_operation",)),
         EntityType(type_id="module", name="模块"),
@@ -24,20 +24,20 @@ DEFAULT = TwinSchema(
 
 def check_schema(schema: TwinSchema):
     """检查模板是否满足酷原四级目录及设备、测点的能力要求。"""
-    levels = schema.levels
-    if (
-        len(levels) != 4
-        or "connection_status" not in levels[2].capabilities
-        or "timeseries_signal" not in levels[3].capabilities
-    ):
-        raise ValueError(
-            "酷原采集暂停：需要四级结构，第三级具有连接状态，第四级具有时序数据"
-        )
+    standard = ("system", "module", "device", "signal")
+    types = {level.type_id: level for level in schema.levels}
+    # 旧库可能使用自定义的四级名称，仍按原顺序兼容。
+    levels = [types[k] for k in standard] if set(standard) <= types.keys() else schema.levels[:4]
+    if (len(levels) != 4 or any(t.capabilities.external_binding == "disabled" for t in levels)
+            or levels[2].capabilities.connection_status == "disabled"
+            or levels[3].capabilities.timeseries_signal == "disabled"):
+        raise ValueError("酷原采集暂停，请检查目录类型、外部绑定、设备连接与测点时序能力")
+    return levels
 
 
 def translate(tree: dict, schema: TwinSchema) -> list[Discovery]:
     """把酷原目录转换成发现记录列表。必需字段缺失时拒绝整批，避免误判节点消失。"""
-    check_schema(schema)
+    levels = check_schema(schema)
     result = []
     branches = (
         ("systems", "system"),
@@ -56,7 +56,7 @@ def translate(tree: dict, schema: TwinSchema) -> list[Discovery]:
             node = TwinNode(
                 node_id=key,
                 parent_id=parent_id,
-                type_id=schema.levels[depth].type_id,
+                type_id=levels[depth].type_id,
                 name=raw.get(label) or external,
             )
             signal = None

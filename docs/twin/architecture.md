@@ -4,7 +4,7 @@ TwinCore 在一个进程内运行。浏览器通过 REST 读取平铺快照，�
 
 | 修改目标 | 入口 | 约束 |
 |---|---|---|
-| 线性模板 | ontology.py | 顺序决定层级，标识关联实例 |
+| 实体与关系类型 | ontology.py | 属性归类型所有，能力按策略配置，类型与深度解耦 |
 | 节点校验、子树与冲突 | core.py | 不访问外部资源 |
 | 能力配置、连接状态、绑定与规则索引 | state.py | State 将拓扑和各类索引组成同一份候选状态，按模板能力补齐和校验 |
 | 测点类型、观测值 | signals.py | 类型校验区分布尔和数值，波形仅发现 |
@@ -47,9 +47,13 @@ flowchart LR
 
 ## 索引和恢复
 
-TwinCore 只保存模板与节点。State 按 node_id 维护 signals、connections、bindings 和目录缺失集合 missing。rules 按 rule_id 保存，rules_by_node 在启动时从规则重建。采样只查当前节点的规则。最新值由服务从 samples 恢复，结构变更无需复制历史。
+TwinCore 管理模板、四字段节点和关系。parent_id 是唯一归属依据，派生的子节点索引支持迭代遍历，从所有根无法到达的节点意味着归属成环。关系图独立维护入边和出边，允许反馈，删除子树不沿关系图扩散。删除预览会列出需要解除的关系。关系增删改同样使预览失效。
 
-SQLite 中 instances 保存四字段节点。signal_configs、connection_states、external_bindings 和 missing_nodes 按节点标识关联，alarm_rules 以规则标识为主键。incident_rules 按事件标识保存触发时的规则快照，删除规则不删除快照。删除人工子树会同时清除关联配置、规则并关闭对应活动事件，保留采样和封存标识。
+State 按 node_id 维护 property_values、signals、connections、bindings 和目录缺失集合 missing。rules 按 rule_id 保存，rules_by_node 在启动时从规则重建。采样只查当前节点的规则。最新值由服务从 samples 恢复，结构变更无需复制历史。
+
+模板编辑在 State.with_schema 中生成候选状态，预览与提交都重新核对现有实例和关系。属性值按节点整体替换，共享旧字典的候选状态不得原地修改内部字段。删除属性的确认令牌关联结构版本、草稿与受影响的值。实例的静态属性和关系均随结构提交，外部同步不覆盖本地补录属性。
+
+SQLite 中 property_values 保存每个实例已填写的属性字典，relations 按关系 ID 保存两端及依据。instances 保存四字段节点。signal_configs、connection_states、external_bindings 和 missing_nodes 按节点标识关联，alarm_rules 以规则标识为主键。incident_rules 按事件标识保存触发时的规则快照，删除规则不删除快照。删除人工子树会同时清除关联配置、规则并关闭对应活动事件，保留采样和封存标识。
 
 上一版含 source 等字段的实例在第一次加载时自动拆分。转换前检查所有节点，转换和活动失锁事件的主题更新共用事务。新旧格式混用或索引损坏时拒绝启动。升级前停机备份数据库，降级需恢复备份。更早的 history.db 不参与转换。
 

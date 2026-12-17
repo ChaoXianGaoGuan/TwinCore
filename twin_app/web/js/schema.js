@@ -1,118 +1,239 @@
 import { $, el, button, panel, notify, request } from "./api.js";
 
-const caps = {
-  connection_status: "连接状态",
-  timeseries_signal: "时序数据",
-  run_operation: "操作任务",
-};
-// 只在离开未保存草稿时提示，普通采集推送不打断编辑。
+const policies = {disabled:"禁用", optional:"可选", required:"必须"};
+const caps = {timeseries_signal:"时序数据", connection_status:"连接状态", external_binding:"外部绑定"};
+const formats = {text:"文本", number:"数值", boolean:"布尔", date:"日期", enum:"枚举"};
+const uid = () => "t" + crypto.randomUUID();
 let hasChanges = () => false;
-// 有未保存的修改时询问用户是否放弃，返回能否离开编辑页。
+
+// 保留未保存的模板草稿，直到用户明确离开。
 export function leaveSchema() {
   return !hasChanges() || window.confirm("放弃尚未保存的模板修改？");
 }
-// 创建模板草稿并绑定校验、保存和重新加载操作。
+
+// 为输入和下拉框添加始终可见的标签。
+function field(title, input) {
+  const label = el("label", title);
+  label.append(input);
+  return label;
+}
+
+// 文本变更即时写回草稿，不触发网络保存。
+function input(obj, key, title, changed) {
+  const control = el("input");
+  control.value = obj[key] ?? "";
+  control.oninput = () => {
+    obj[key] = control.value;
+    changed?.(control.value);
+  };
+  return field(title, control);
+}
+
+// 切换格式时可按需重画相关字段。
+function select(obj, key, title, options, changed) {
+  const control = el("select");
+  for (const [value, text] of Object.entries(options)) control.add(new Option(text, value));
+  control.value = obj[key];
+  control.onchange = () => {
+    obj[key] = control.value;
+    changed?.();
+  };
+  return field(title, control);
+}
+
+// 用复选框编辑布尔策略。
+function check(title, value, changed) {
+  const control = el("input");
+  control.type = "checkbox";
+  control.checked = value;
+  control.onchange = () => changed(control.checked);
+  const label = el("label");
+  label.append(control, " " + title);
+  return label;
+}
+
+// 类型列表和详情共用一份草稿，选中项以对象引用保持。
 export function editSchema(template, refresh) {
-  // 草稿只存在于当前视图中，后台采样刷新不能覆盖输入。
   const draft = structuredClone(template);
   hasChanges = () => JSON.stringify(template) !== JSON.stringify(draft);
-  const body = el("div", undefined, "body");
-  panel("层级顺序与能力", true).append(body);
-  // 将文本框绑定到草稿的指定字段，输入时同步更新草稿。
-  function input(obj, key, label) {
-    const field = el("input");
-    field.placeholder = label;
-    field.setAttribute("aria-label", label);
-    field.value = obj[key];
-    field.oninput = () => (obj[key] = field.value);
-    return field;
+  const list = el("div", undefined, "body catalog");
+  const body = el("div", undefined, "body model");
+  panel("类型库").append(list);
+  panel("模板编辑").append(body);
+  let current = draft.levels[0];
+
+  // 新类型自动分配标识。复制时深拷贝并重新分配属性标识。
+  function add(copy) {
+    current = copy ? structuredClone(copy) : {
+      name:"新实体类型", description:"", properties:[], allowed_children:null,
+      capabilities:{timeseries_signal:"disabled", connection_status:"disabled", external_binding:"optional"},
+    };
+    current.type_id = uid();
+    if (copy) {
+      current.name += " 副本";
+      current.properties.forEach(p => p.property_id = uid());
+      current.allowed_children = current.allowed_children?.map(id =>
+        id === copy.type_id ? current.type_id : id) ?? null;
+    }
+    draft.levels.push(current);
+    draw();
   }
-  // 按草稿顺序重建层级编辑行和能力选项。
-  function draw() {
-    body.replaceChildren(
-      el("label", "模板名称"),
-      input(draft, "name", "模板名称"),
-      el(
-        "p",
-        "从根层级向下排列。左侧为显示名称，右侧为唯一标识（英文字母开头，可含数字、横线和下划线）。",
-        "muted",
-      ),
-    );
-    draft.levels.forEach((level, i) => {
-      const row = el("div", undefined, "rule");
+
+  // 关系两端不勾选表示不限，子类型只有显式开启限制后才筛选。
+  function restrictions(key, title, children = false) {
+    const section = el("section");
+    const ids = current[key];
+    if (children) {
+      section.append(check("限制子类型", ids !== null, enabled => {
+        current[key] = enabled ? [] : null;
+        draw();
+      }));
+      if (ids === null) return section;
+    }
+    section.append(el("small", title));
+    const row = el("div", undefined, "row");
+    for (const t of draft.levels) {
+      row.append(check(t.name, ids.includes(t.type_id), on => {
+        if (on) ids.push(t.type_id);
+        else ids.splice(ids.indexOf(t.type_id), 1);
+      }));
+    }
+    section.append(row);
+    return section;
+  }
+
+  // 每项属性都归属当前模板，改名和排序均不替换标识。
+  function properties(items) {
+    body.append(el("h3", "静态属性"));
+    items.forEach((p, i) => {
+      const row = el("section", undefined, "property");
+      row.append(input(p,"name","属性名称"), select(p,"value_type","格式",formats, () => {
+        p.unit = "";
+        p.choices = [];
+        draw();
+      }));
+      if (p.value_type === "number") row.append(input(p,"unit","单位"));
+      if (p.value_type === "enum") {
+        row.append(input({options:p.choices.join("，")}, "options", "选项（逗号分隔）",
+          raw => p.choices = raw.split(/[,，]/).map(v => v.trim())));
+      }
       const ops = el("div", undefined, "row");
-      for (const [label, target] of [
-        ["↑", i - 1],
-        ["↓", i + 1],
-      ]) {
-        const move = button(label, () => {
-          draft.levels.splice(i, 1);
-          draft.levels.splice(target, 0, level);
-          draw();
-        });
-        move.disabled = !draft.levels[target];
-        ops.append(move);
-      }
-      const remove = button(
-        "移除",
-        () => {
-          draft.levels.splice(i, 1);
-          draw();
-        },
-        "danger",
-      );
-      remove.disabled = draft.levels.length === 1;
-      ops.append(remove);
-      const options = el("div", undefined, "row");
-      for (const [cap, text] of Object.entries(caps)) {
-        const check = el("input");
-        check.type = "checkbox";
-        check.checked = level.capabilities.includes(cap);
-        check.onchange = () =>
-          (level.capabilities = check.checked
-            ? [...level.capabilities, cap]
-            : level.capabilities.filter((v) => v !== cap));
-        const label = el("label");
-        label.append(check, text);
-        options.append(label);
-      }
-      row.append(
-        el("b", String(i + 1).padStart(2, "0")),
-        input(level, "name", "层级名称"),
-        input(level, "type_id", "层级标识"),
-        ops,
-        options,
-      );
+      ops.append(check("必填", p.required, v => p.required = v));
+      if (i) ops.append(button("上移", () => {
+        items.splice(i - 1, 0, ...items.splice(i, 1));
+        draw();
+      }));
+      ops.append(button("移除属性", () => { items.splice(i, 1); draw(); }, "danger"));
+      row.append(ops);
       body.append(row);
     });
-    body.append(
-      button("＋ 添加层级", () => {
-        draft.levels.push({ name: "", type_id: "", capabilities: [] });
+    body.append(button("＋ 添加属性", () => {
+      items.push({property_id:uid(), name:"", value_type:"text", unit:"", required:false, choices:[]});
+      draw();
+    }));
+  }
+
+  // 名称同步到左侧列表，关系两端使用稳定 ID。
+  function draw() {
+    list.replaceChildren(input(draft,"name","模型名称"));
+    let active;
+    for (const [title, items] of [["实体类型",draft.levels],["关系类型",draft.relation_types]]) {
+      list.append(el("h3", title + " · " + items.length));
+      for (const item of items) {
+        const entry = button(item.name || "未命名", () => { current = item; draw(); });
+        if (current === item) {
+          entry.className = "primary";
+          active = entry;
+        }
+        list.append(entry);
+      }
+      list.append(button("＋ 添加" + title, () => {
+        if (items === draft.levels) return add();
+        current = {relation_type_id:uid(), name:"新关系类型", inverse_name:"",
+          directed:true, source_types:[], target_types:[]};
+        items.push(current);
         draw();
-      }),
-    );
+      }));
+    }
+    const entity = !!current.type_id;
+    const group = entity ? draft.levels : draft.relation_types;
+    const tools = el("div", undefined, "row");
+    if (entity) tools.append(button("复制实体类型", () => add(current)));
+    const remove = button("移除类型", () => {
+      // 引用不能跟随删除自动清空，否则端点白名单会变为不限。
+      if (entity) {
+        const refs = [...draft.levels.filter(t => t !== current && t.allowed_children?.includes(current.type_id)),
+          ...draft.relation_types.filter(t => [...t.source_types,...t.target_types].includes(current.type_id))];
+        if (refs.length) throw Error("请先移除以下类型中的引用 · " + refs.map(t => t.name).join("、"));
+      }
+      group.splice(group.indexOf(current), 1);
+      current = draft.levels[0];
+      draw();
+    }, "danger");
+    remove.disabled = entity && group.length === 1;
+    tools.append(remove);
+    body.replaceChildren(tools, input(current,"name","类型名称", v => active.textContent = v || "未命名"),
+      el("small", "标识 · " + (current.type_id || current.relation_type_id)));
+    if (entity) {
+      body.append(input(current,"description","描述"), restrictions("allowed_children","不勾选则禁止添加子节点",true),
+        el("h3","能力策略"));
+      const row = el("div", undefined, "columns");
+      for (const [key, title] of Object.entries(caps))
+        row.append(select(current.capabilities, key, title, policies));
+      body.append(row, el("small","外部绑定由连接器提供。设置为必须后，仅允许同步创建。"));
+      properties(current.properties);
+    } else {
+      body.append(check("有方向",current.directed,v => { current.directed = v; draw(); }));
+      if (current.directed) body.append(input(current,"inverse_name","反向名称（可选）"));
+      body.append(restrictions("source_types","起点类型 · 空选不限"),
+        restrictions("target_types","终点类型 · 空选不限"));
+    }
   }
-  // 在保存前向后端检查模板冲突，有冲突时中止操作并显示原因。
-  async function validate() {
-    const { conflicts } = await request("schema/validate", "POST", draft);
+
+  // 只提交校验过的草稿快照，删除确认绑定服务端重新计算的影响范围。
+  async function validate(save) {
+    const proposal = structuredClone(draft);
+    const {conflicts, removed, confirmation} = await request("schema/validate","POST",proposal);
     if (conflicts.length) throw Error(conflicts.join("；"));
+    if (JSON.stringify(proposal) !== JSON.stringify(draft)) throw Error("草稿已变化，请重新保存");
+    if (removed.length && !(await previewRemoval(removed,save))) return;
+    if (!save) return notify("模板校验通过");
+    await request("schema?confirmation=" + confirmation, "PUT", proposal);
+    await refresh(true);
+    notify("已保存模板");
   }
-  $("actions").append(
-    button("重新加载", () => leaveSchema() && refresh(true)),
-    button("校验", async () => {
-      await validate();
-      notify("结构校验通过");
-    }),
-    button(
-      "保存模板",
-      async () => {
-        await validate();
-        await request("schema", "PUT", draft);
-        await refresh(true);
-        notify("已保存层级模板");
-      },
-      "primary",
-    ),
-  );
+  $("actions").append(button("重新加载", () => leaveSchema() && refresh(true)),
+    button("校验", () => validate(false)), button("保存模板", () => validate(true), "primary"));
   draw();
+}
+
+// 展开全部受影响的实例 ID。关闭、取消或按 Esc 都不会提交草稿。
+function previewRemoval(items, save) {
+  const modal = el("dialog");
+  modal.append(el("h2","属性删除预览"),el("p","保存后将清除下列属性及对应的实例值，无法撤销。","danger"));
+  for (const item of items) {
+    const section = el("details");
+    section.append(el("summary",item.type_name + " / " + item.name + " · " +
+      item.instances + " 个实例，删除 " + item.ids.length + " 个值"));
+    if (item.ids.length) section.append(el("p",item.ids.join("、")));
+    modal.append(section);
+  }
+  return new Promise(resolve => {
+    // 按钮和键盘取消共用即时清理路径，不等待下一次浏览器重绘。
+    function finish(approved) {
+      modal.close();
+      modal.remove();
+      resolve(approved);
+    }
+    const footer = el("footer");
+    footer.append(button(save ? "取消" : "关闭", () => finish(false)));
+    if (save) footer.append(button("确认删除并保存", () => finish(true), "danger"));
+    modal.oncancel = event => {
+      event.preventDefault();
+      finish(false);
+    };
+    modal.append(footer);
+    document.body.append(modal);
+    modal.showModal();
+  });
 }

@@ -4,13 +4,14 @@
 手工编辑仅限人工节点，外部同步只处理其名下的节点。
 """
 
+import hashlib
 import threading
 from contextlib import contextmanager
 from types import MappingProxyType
 from uuid import uuid4
 
 from .alerts import AlarmRule
-from .core import Conflict, Missing, TwinCore, TwinNode
+from .core import Conflict, Missing, Relation, TwinCore, TwinNode
 from .signals import LatestValue, SignalConfig, is_late
 from .state import ConnectionState, Discovery, State
 from .events import (
@@ -74,9 +75,9 @@ class TwinService:
                         storage=self._storage.copy())
 
     def _publish(self, kind: str, *events):
-        """递增全局版本并通知订阅者，只有模板和节点变化才使删除预览失效。"""
+        """递增全局版本并通知订阅者，模板、节点和关系变化使删除预览失效。"""
         self.change = Change(self.change.revision + 1, kind)
-        if kind in ("schema", "nodes"):
+        if kind in ("schema", "nodes", "relations"):
             self._structure_revision += 1
         delivered = self._dispatch(*events)
         self._dispatch(Change(self.change.revision, kind, delivered))
@@ -94,6 +95,8 @@ class TwinService:
                 **({"health": self.status()} if include_status else {}),
                 template=self._state.core.schema,
                 nodes=list(self._state.core.nodes.values()),
+                property_values={k: v.copy() for k, v in self._state.property_values.items()},
+                relations=self._state.core.relations.copy(),
                 signals=self._state.signals.copy(),
                 connections=self._state.connections.copy(),
                 bindings=self._state.bindings.copy(),
@@ -110,28 +113,34 @@ class TwinService:
         with self._lock:
             return self._state.core.schema
 
-    def conflicts(self, schema: TwinSchema):
-        """列出新模板与已有实例的冲突，供保存前预检。"""
-        with self._lock:
-            return self._state.core.conflicts(schema)
+    def _schema_token(self, schema, removed):
+        """确认只适用于同一份草稿、结构版本和受影响的属性值。"""
+        values = [(k, self._state.property_values[k][item["property_id"]])
+                  for item in removed for k in item["ids"]]
+        data = (self._structure_revision, schema.model_dump_json(), removed, values)
+        return hashlib.sha256(repr(data).encode()).hexdigest()
 
-    def update_schema(self, schema: TwinSchema):
-        """为能力发生变化的实例补齐配置，连同新模板一起提交。"""
+    def preview_schema(self, schema: TwinSchema):
+        """展示属性删除范围，冲突时不给确认令牌。"""
+        with self._lock:
+            try:
+                _, _, removed = self._state.with_schema(schema)
+            except ValueError as exc:
+                return dict(conflicts=[str(exc)], removed=[])
+            return dict(conflicts=[], removed=removed, confirmation=self._schema_token(schema, removed))
+
+    def update_schema(self, schema: TwinSchema, confirmation=None):
+        """在写锁内重新计算影响范围，防止预览过期或被其他草稿复用。"""
         with self._writing():
-            issues = self.conflicts(schema)
-            if issues:
-                raise Conflict("；".join(issues))
-            original = self._state.core
-            candidate = self._state.candidate(TwinCore(schema, original.nodes))
-            changed = []
-            for key, node in candidate.core.nodes.items():
-                old_caps = original.schema.level(node.type_id).capabilities
-                if schema.level(node.type_id).capabilities != old_caps:
-                    candidate.provision(key)
-                    changed.append(key)
+            try:
+                candidate, changed, removed = self._state.with_schema(schema)
+            except ValueError as exc:
+                raise Conflict(str(exc)) from exc
+            if (removed or confirmation is not None) and confirmation != self._schema_token(schema, removed):
+                raise Conflict("请重新预览并确认属性删除范围")
             self._commit(candidate, changed, "schema")
 
-    def _commit(self, candidate: State, keys, kind="nodes", *, rule_id=None):
+    def _commit(self, candidate: State, keys, kind="nodes", *, event_key=None):
         """校验候选状态并持久化，提交成功后才替换内存状态和发布通知。"""
         candidate.validate()
         alarms = self.store.commit(self._state, candidate, keys, schema=kind == "schema")
@@ -139,7 +148,7 @@ class TwinService:
         for key in keys:
             if key not in candidate.core.nodes:
                 self._latest.pop(key, None)
-        affected = (rule_id,) if rule_id else tuple(keys)
+        affected = (event_key,) if event_key else tuple(keys)
         self._publish(kind, ModelChanged(kind, affected), *alarms)
 
     def create_node(
@@ -151,8 +160,10 @@ class TwinService:
         node_id: str | None = None,
         unit: str = "",
         value_type: str | None = None,
+        connection: bool = False,
+        properties=None,
     ) -> TwinNode:
-        """创建人工节点并按层级配备能力，拒绝重复或已封存的标识。"""
+        """创建人工节点并按类型配备能力，拒绝重复或已封存的标识。"""
         with self._writing():
             node = TwinNode(
                 node_id=node_id or uuid4().hex,
@@ -166,7 +177,8 @@ class TwinService:
             config = None
             if unit or value_type is not None:
                 config = SignalConfig(unit=unit, value_type=value_type or "number")
-            candidate.provision(node.node_id, config)
+            candidate.provision(node.node_id, config, ConnectionState() if connection else None)
+            candidate.set_values(node.node_id, properties or {})
             self._commit(candidate, [node.node_id])
             return node
 
@@ -177,21 +189,71 @@ class TwinService:
             raise Conflict("外部同步节点由连接器维护")
         return node
 
-    def rename(self, key: str, name: str):
-        """校验人工节点的新名称，保留原标识和所有关联配置。"""
+    def edit_node(self, key: str, **fields):
+        """外部节点可补录本地属性，只有人工节点能改名、移动和选择能力。"""
         with self._writing():
-            node = TwinNode.model_validate(
-                {**self._manual(key).model_dump(), "name": name}
-            )
-            candidate = self._state.candidate(self._state.core.changed([node]))
+            old = self._state
+            node = old.core.get(key)
+            properties = fields.pop("properties", None)
+            if fields:
+                self._manual(key)
+            signal = fields.pop("signal", None)
+            connection = fields.pop("connection", None)
+            node = TwinNode.model_validate({**node.model_dump(), **fields})
+            candidate = old.candidate(old.core.changed([node]))
+            if properties is not None:
+                candidate.set_values(key, properties)
+            if signal is not None:
+                if signal is False:
+                    if old.core.schema.level(node.type_id).capabilities.timeseries_signal == "required":
+                        raise ValueError("不能关闭必需的时序数据能力")
+                    if key in old.rules_by_node or key in self._latest or self.store.history(key, 1):
+                        raise Conflict("已有观测或告警规则，不能关闭时序数据")
+                    candidate.signals.pop(key, None)
+                else:
+                    if key in old.signals:
+                        raise Conflict("已有测点不能重设时序配置")
+                    candidate.provision(key, SignalConfig.model_validate(signal))
+            if connection is True:
+                candidate.provision(key, connection=ConnectionState())
+            elif connection is False:
+                candidate.connections.pop(key, None)
             self._commit(candidate, [key])
             return node
+
+    def rename(self, key: str, name: str):
+        """保留单独改名入口。"""
+        return self.edit_node(key, name=name)
+
+    def related(self, key: str, direction: str):
+        """查询直接相邻的入边、出边或全部关系。"""
+        with self._lock:
+            core = self._state.core
+            core.get(key)
+            ids = {"in": core.incoming.get(key, ()), "out": core.outgoing.get(key, ()),
+                   "both": core.incident([key])}[direction]
+            return [core.relations[rid] for rid in sorted(ids)]
+
+    def change_relation(self, rid: str, relation: Relation | None):
+        """新增、替换或解除关系，不改变端点归属或来源。"""
+        with self._writing():
+            core = self._state.core
+            edges = core.relations.copy()
+            if relation is None:
+                if rid not in edges:
+                    raise Missing("关系不存在")
+                del edges[rid]
+            else:
+                edges[rid] = relation
+            candidate = self._state.candidate(TwinCore(core.schema, core.nodes, edges))
+            self._commit(candidate, (), "relations", event_key=rid)
+            return relation
 
     def preview(self, key: str):
         """返回拟删除的整棵子树及结构版本，供用户确认范围。"""
         with self._lock:
             ids = self._state.core.subtree(key)
-            return dict(ids=ids, structure_revision=self._structure_revision)
+            return dict(ids=ids, relations=self._state.core.incident(ids), structure_revision=self._structure_revision)
 
     def delete(self, key: str, revision: int):
         """核对预览版本并删除人工子树，返回已删标识。采样刷新不影响删除预览。"""
@@ -203,7 +265,11 @@ class TwinService:
             for item in ids:
                 self._manual(item)
                 del nodes[item]
-            candidate = self._state.candidate(TwinCore(self._state.core.schema, nodes))
+            core = self._state.core
+            edges = core.relations.copy()
+            for rid in core.incident(ids):
+                del edges[rid]
+            candidate = self._state.candidate(TwinCore(core.schema, nodes, edges))
             for item in ids:
                 candidate.remove(item)
             self._commit(candidate, ids)
@@ -262,7 +328,7 @@ class TwinService:
         with self._writing():
             candidate = self._state.candidate(self._state.core)
             candidate.put_rule(rule)
-            self._commit(candidate, (), "rules", rule_id=rule.rule_id)
+            self._commit(candidate, (), "rules", event_key=rule.rule_id)
             return rule
 
     def delete_rule(self, rule_id: str):
@@ -272,7 +338,7 @@ class TwinService:
                 raise Missing("告警规则不存在")
             candidate = self._state.candidate(self._state.core)
             candidate.drop_rule(rule_id)
-            self._commit(candidate, (), "rules", rule_id=rule_id)
+            self._commit(candidate, (), "rules", event_key=rule_id)
 
     def ingest(self, source: str, batch: dict[str, LatestValue]) -> int:
         """校验整批读数、更新实时值并通知订阅者，返回跳过数量。订阅失败不撤销实时值。"""
@@ -288,7 +354,7 @@ class TwinService:
                 if key in self._state.missing:
                     continue
                 if key not in self._state.signals:
-                    raise ValueError("该层级没有时序数据能力")
+                    raise ValueError("该实例没有时序数据能力")
                 self._state.signals[key].check_sample(sample)
                 accepted[key] = sample
             if accepted:

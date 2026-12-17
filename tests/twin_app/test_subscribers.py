@@ -80,7 +80,8 @@ def test_concurrent_dispatch_matches_history(service):
         list(pool.map(add, range(30)))
     assert len(seen) == 30
     assert seen == service.history("a", 30)
-    assert service.snapshot()["latest"]["a"] == seen[-1]
+    # 线程获取写锁的顺序不确定，迟到样本进入历史但不能覆盖实时值。
+    assert service.snapshot()["latest"]["a"] == max(seen, key=lambda sample: sample.collected_at)
 
 
 def test_api_failure_is_visible(client):

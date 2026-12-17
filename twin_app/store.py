@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from .alerts import AlarmRule, Condition, connection_issue
 from .events import AlarmChanged, SamplesUpdated
-from .core import TwinCore, TwinNode
+from .core import Relation, TwinCore, TwinNode
 from .signals import LatestValue, SignalConfig
 from .state import ConnectionState, ExternalBinding, State
 from .ontology import TwinSchema
@@ -28,6 +28,8 @@ class TwinStore:
             """
             CREATE TABLE IF NOT EXISTS template(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS instances(id TEXT PRIMARY KEY, body TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS property_values(id TEXT PRIMARY KEY, body TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS relations(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS signal_configs(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS connection_states(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS external_bindings(id TEXT PRIMARY KEY, body TEXT NOT NULL);
@@ -91,7 +93,9 @@ class TwinStore:
             if key != node.node_id:
                 raise ValueError("节点索引与标识不一致")
             nodes.append(node)
-        state = State(TwinCore(schema).changed(nodes))
+        state = State(TwinCore(schema, {n.node_id: n for n in nodes}, self._load("relations", Relation)))
+        state.property_values = {k: json.loads(body) for k, body in
+                                 self.db.execute("SELECT id,body FROM property_values")}
         if legacy:
             for key, item in raw.items():
                 state.provision(key)
@@ -178,7 +182,18 @@ class TwinStore:
             if schema:
                 self.db.execute("INSERT OR REPLACE INTO template VALUES(1,?)",
                                 (new.core.schema.model_dump_json(),))
+            if new.core.relations is not old.core.relations:
+                for rid in old.core.relations.keys() | new.core.relations.keys():
+                    relation = new.core.relations.get(rid)
+                    if old.core.relations.get(rid) != relation:
+                        self._put("relations", rid, relation)
             for key in keys:
+                values = new.property_values.get(key)
+                if values:
+                    self.db.execute("INSERT OR REPLACE INTO property_values VALUES(?,?)",
+                                    (key, json.dumps(values, ensure_ascii=False, allow_nan=False)))
+                elif key in old.property_values:
+                    self.db.execute("DELETE FROM property_values WHERE id=?", (key,))
                 node = new.core.nodes.get(key)
                 self._put("instances", key, node)
                 self._put("signal_configs", key, new.signals.get(key))

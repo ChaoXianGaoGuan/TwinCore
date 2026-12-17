@@ -4,17 +4,14 @@ let key,
 
 // 按时序能力筛选测点，显示列表并恢复上次选中的测点。
 export function monitor(data) {
-  const ids = data.template.levels
-    .filter((l) => l.capabilities.includes("timeseries_signal"))
-    .map((l) => l.type_id);
-  const signals = data.nodes.filter((n) => ids.includes(n.type_id));
+  const signals = data.nodes.filter(n => Object.hasOwn(data.signals, n.node_id));
   const list = el("div", undefined, "tree");
   panel("测点 · " + signals.length).append(list);
   const body = el("div", undefined, "body");
   panel("最近 100 次观测").append(body);
   if (!signals.length) {
     body.append(
-      el("p", "给层级启用时序数据能力，再在实例管理中创建测点。", "empty"),
+      el("p", "给类型启用时序数据能力，再在实例管理中创建测点。", "empty"),
     );
     return;
   }

@@ -1,3 +1,4 @@
+import { appendFields, available, editInstance, renderLinks } from "./instances.js";
 import { renderRules } from "./rules.js";
 import { $, el, button, panel, request } from "./api.js";
 
@@ -17,18 +18,7 @@ function dialog(title, fields, submit, action = "保存") {
   $("dialog-title").textContent = title;
   $("problem").textContent = "";
   $("fields").replaceChildren();
-  for (const [name, label, options, initial] of fields) {
-    const box = el("label", label);
-    const input = el(options ? "select" : "input");
-    input.name = name;
-    input.required = !["unit", "node_id"].includes(name);
-    if (options)
-      for (const [value, text] of Object.entries(options))
-        input.add(new Option(text, value));
-    if (initial !== undefined) input.value = initial;
-    box.append(input);
-    $("fields").append(box);
-  }
+  appendFields($("fields"), fields);
   $("confirm").textContent = action;
   $("cancel").onclick = () => $("modal").close();
   $("editor").onsubmit = async (event) => {
@@ -55,36 +45,18 @@ export function renderTree(data, refresh) {
     if (!children.has(n.parent_id)) children.set(n.parent_id, []);
     children.get(n.parent_id).push(n);
   }
-  // 按目标层级的能力准备创建表单，保存后选中新节点。
-  function add(parent, level) {
-    const fields = [
-      ["name", "名称"],
-      ["node_id", "标识（可选，留空自动生成）"],
-    ];
-    if (level.capabilities.includes("timeseries_signal"))
-      fields.push(
-        [
-          "value_type",
-          "数据类型",
-          { number: "数值", boolean: "布尔", string: "文本" },
-        ],
-        ["unit", "单位（可选）"],
-      );
-    dialog("添加" + level.name, fields, async (values) => {
-      const node = await request("nodes", "POST", {
-        ...values,
-        node_id: values.node_id || null,
-        type_id: level.type_id,
-        parent_id: parent,
-      });
-      selected = node.node_id;
-      folded.delete(parent);
+  const byType = new Map(levels.map(t => [t.type_id,t]));
+  // 创建或移动后展开祖先，选中刚编辑的实例。
+  function edit(parent, node) {
+    editInstance(data, parent, node, dialog, async result => {
+      selected = result.node_id;
+      for (let id = result.parent_id; id; id = nodes.get(id)?.parent_id) folded.delete(id);
       await refresh();
     });
   }
-  $("actions").append(
-    button("＋ 添加" + levels[0].name, () => add(null, levels[0]), "primary"),
-  );
+  const rootButton = button("＋ 添加根实例", () => edit(null), "primary");
+  rootButton.disabled = !available(levels).length;
+  $("actions").append(rootButton);
   const tree = el("div", undefined, "tree");
   panel("实例树 · " + data.nodes.length).append(tree);
   let updateSample;
@@ -100,14 +72,10 @@ export function renderTree(data, refresh) {
       tree.append(el("p", "暂无实例", "empty"));
       const empty = el("div", undefined, "empty");
       empty.append(
-        el("strong", "从第一个" + levels[0].name + "开始"),
-        el("p", "先检查结构模板，再按层级添加子节点。"),
-        button(
-          "＋ 添加" + levels[0].name,
-          () => add(null, levels[0]),
-          "primary",
-        ),
+        el("strong", "创建第一个实例"),
+        el("p", "在结构模板中管理类型、属性和能力，再添加根实例。"),
       );
+      if (!rootButton.disabled) empty.append(button("＋ 添加根实例", () => edit(null), "primary"));
       detail.append(empty);
       return;
     }
@@ -143,7 +111,7 @@ export function renderTree(data, refresh) {
           },
           "select",
         ),
-        el("small", levels[depth].name),
+        el("small", byType.get(n.type_id).name),
       );
       tree.append(row);
       if (!folded.has(id))
@@ -151,8 +119,7 @@ export function renderTree(data, refresh) {
           stack.push([sub[j], depth + 1]);
     }
     const n = nodes.get(selected);
-    const index = levels.findIndex((l) => l.type_id === n.type_id);
-    const next = levels[index + 1],
+    const type = byType.get(n.type_id),
       manual = !Object.hasOwn(data.bindings, selected),
       missing = data.missing.includes(selected),
       signal = data.signals[selected];
@@ -161,7 +128,7 @@ export function renderTree(data, refresh) {
     function line(k, v) {
       meta.append(el("dt", k), el("dd", v));
     }
-    line("层级", levels[index].name);
+    line("类型", type.name);
     line("标识", n.node_id);
     line("父节点", nodes.get(n.parent_id)?.name || "根节点");
     line("来源", manual ? "手工创建" : "酷原同步");
@@ -171,12 +138,16 @@ export function renderTree(data, refresh) {
       line("连接状态", online === null ? "未知" : online ? "在线" : "离线");
     }
     const actions = el("div", undefined, "row");
-    if (next)
-      actions.append(
-        button("＋ 添加" + next.name, () => add(selected, next), "primary"),
-      );
-    if (levels[index].capabilities.includes("timeseries_signal")) {
-
+    for (const p of type.properties) {
+      const value = data.property_values[selected]?.[p.property_id];
+      const text = typeof value === "boolean" ? (value ? "是" : "否") : value;
+      line(p.name, text === undefined ? "未填写" : [text,p.unit].filter(v => v !== "").join(" "));
+    }
+    if (available(levels,type).length)
+      actions.append(button("＋ 添加子节点", () => edit(n.node_id), "primary"));
+    if (manual || type.properties.length)
+      actions.append(button(manual ? "编辑实例" : "编辑属性", () => edit(n.parent_id,n)));
+    if (Object.hasOwn(data.signals, selected)) {
       line("数据类型", types[signal.value_type]);
       if (missing || (!manual && (data.error || !data.enabled)))
         line("数据状态", "上游不可用，显示上次记录");
@@ -237,12 +208,6 @@ export function renderTree(data, refresh) {
     }
     if (manual)
       actions.append(
-        button("重命名", () =>
-          dialog("重命名", [["name", "名称", null, n.name]], async (fields) => {
-            await request(url(n), "PATCH", fields);
-            await refresh();
-          }),
-        ),
         button(
           "删除",
           async () => {
@@ -263,7 +228,7 @@ export function renderTree(data, refresh) {
             $("fields").append(
               el(
                 "p",
-                "将删除 " + preview.ids.length + " 个节点，保留历史数据。",
+                "将删除 " + preview.ids.length + " 个节点，解除 " + preview.relations.length + " 条关系，保留历史数据。",
                 "danger",
               ),
               el(
@@ -279,6 +244,12 @@ export function renderTree(data, refresh) {
         ),
       );
     detail.append(el("h2", n.name), meta, actions);
+    renderLinks(detail,n,nodes,data,dialog,refresh,id => {
+      selected = id;
+      for (let k = id; k; k = nodes.get(k).parent_id) folded.delete(k);
+      draw();
+      tree.querySelector(".chosen")?.scrollIntoView({block:"nearest"});
+    });
     if (Object.hasOwn(data.signals, selected) && signal.value_type !== "waveform")
       renderRules(detail, n, signal, Object.values(data.rules), refresh, dialog);
   }

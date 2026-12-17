@@ -17,20 +17,32 @@ from .bootstrap import build_service
 from .gateway import LiveGateway
 from .monitor import StorageMonitor
 from .connectors.kuyuan import DEFAULT
-from .core import Conflict, Missing
+from .core import Conflict, Missing, Relation
 from .alerts import AlarmRule
 from .signals import LatestValue
-from .ontology import Key, Name, Record, TwinSchema
+from .ontology import Key, Name, Record, Scalar, TwinSchema
 from .runtime import Runtime
 from .service import TwinService
 from .store import TwinStore
 
 
-class Rename(Record):
+class ManualSignal(Record):
+    unit: str = ""
+    value_type: Literal["number", "boolean", "string"] = "number"
+
+
+class Edit(Record):
+    name: Name | None = None
+    parent_id: Name | None = None
+    properties: dict[Key, Scalar] | None = None
+    signal: ManualSignal | Literal[False] | None = None
+    connection: bool | None = None
+
+
+class Create(Record):
     name: Name
-
-
-class Create(Rename):
+    properties: dict[Key, Scalar] | None = None
+    connection: bool = False
     node_id: Key | None = None
     type_id: Key
     parent_id: Name | None = None
@@ -98,7 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def status():
         return dict(enabled=config.enabled, **service().status())
 
-    # 读取当前生效的层级模板。
+    # 读取当前生效的实体和关系类型模板。
     @app.get("/api/schema")
     def schema():
         return service().template()
@@ -106,12 +118,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # 预检模板与现有实例之间的冲突，不保存草稿。
     @app.post("/api/schema/validate")
     def validate(template: TwinSchema):
-        return {"conflicts": service().conflicts(template)}
+        return service().preview_schema(template)
 
     # 提交模板及受影响的能力配置，成功后返回新模板。
     @app.put("/api/schema")
-    def save(template: TwinSchema):
-        service().update_schema(template)
+    def save(template: TwinSchema, confirmation: str | None = None):
+        service().update_schema(template, confirmation)
         return template
 
     # 一次返回实例拓扑、各类索引、最新值和版本信息。
@@ -124,10 +136,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def create(node: Create):
         return service().create_node(**node.model_dump())
 
-    # 只允许修改人工节点的名称。
+    # 仅提交待改字段，显式 parent_id=null 表示移动到根。
     @app.patch("/api/nodes/{key}")
-    def rename(key: str, payload: Rename):
-        return service().rename(key, payload.name)
+    def edit(key: str, payload: Edit):
+        return service().edit_node(key, **payload.model_dump(exclude_unset=True))
+
+    # 关系和归属独立，端点引用的完整性由候选拓扑检查。
+    @app.get("/api/nodes/{key}/relations")
+    def related(key: str, direction: Literal["in", "out", "both"] = "both"):
+        return service().related(key, direction)
+
+    @app.put("/api/relations/{rid}")
+    def put_relation(rid: Key, relation: Relation):
+        return service().change_relation(rid, relation)
+
+    @app.delete("/api/relations/{rid}")
+    def delete_relation(rid: Key):
+        service().change_relation(rid, None)
+        return {"ok": True}
 
     # 列出整棵待删除子树并提供确认删除所需的结构版本号。
     @app.get("/api/nodes/{key}/delete-preview")
