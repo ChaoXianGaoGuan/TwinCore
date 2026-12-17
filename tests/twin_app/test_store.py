@@ -9,7 +9,7 @@ def test_failed_schema_and_history(service):
     old = service.template()
     db = service.store.db
     parent = None
-    for level in old.levels:
+    for level in old.entity_types:
         parent = service.create_node(
             name=level.name, type_id=level.type_id, parent_id=parent
         ).node_id
@@ -27,6 +27,6 @@ def test_failed_schema_and_history(service):
 
 
 def test_upstream_incident_recovery(service):
-    service.report("中断")
-    service.report(None)
+    service.report("lab", "中断")
+    service.report("lab", None)
     assert not service.incidents()[0]["active"]

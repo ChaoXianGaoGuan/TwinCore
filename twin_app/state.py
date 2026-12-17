@@ -2,30 +2,26 @@
 
 from dataclasses import dataclass, field
 
+from pydantic import Field
+
 from .alerts import AlarmRule
 from .core import Conflict, TwinCore, TwinNode
-from .ontology import Name, Record, Scalar
+from .ontology import Key, Record, Scalar
 from .signals import SignalConfig
 
 
-class ExternalBinding(Record):
-    source: Name
-    external_id: Name
-
-
 class ConnectionState(Record):
+    source_id: Key = "manual"
     online: bool | None = None
 
 
-@dataclass(frozen=True)
-class Discovery:
-    """一次目录发现的输入，转换为独立索引后不再保留在领域模型中。"""
+class NewNode(Record):
+    """一次新增的实体和可选初始配置，不包含厂商对象或地址。"""
 
     node: TwinNode
-    binding: ExternalBinding
     signal: SignalConfig | None = None
     connection: ConnectionState | None = None
-    initial_rules: tuple[AlarmRule, ...] = ()
+    properties: dict[Key, Scalar] = Field(default_factory=dict)
 
 
 @dataclass
@@ -33,8 +29,6 @@ class State:
     core: TwinCore
     signals: dict[str, SignalConfig] = field(default_factory=dict)
     connections: dict[str, ConnectionState] = field(default_factory=dict)
-    bindings: dict[str, ExternalBinding] = field(default_factory=dict)
-    missing: set[str] = field(default_factory=set)
     rules: dict[str, AlarmRule] = field(default_factory=dict)
     rules_by_node: dict[str, set[str]] = field(default_factory=dict)
     property_values: dict[str, dict[str, Scalar]] = field(default_factory=dict)
@@ -42,7 +36,7 @@ class State:
     def candidate(self, core: TwinCore) -> "State":
         """为新拓扑复制各索引和内部集合，候选状态的修改不会影响当前状态。"""
         return State(core, self.signals.copy(), self.connections.copy(),
-                     self.bindings.copy(), self.missing.copy(), self.rules.copy(),
+                     self.rules.copy(),
                      {k: ids.copy() for k, ids in self.rules_by_node.items()},
                      self.property_values.copy())
 
@@ -52,7 +46,7 @@ class State:
     ):
         """新增能力补齐默认值，已有配置在改名或修改模板时保持不变。"""
         node = self.core.get(key)
-        caps = self.core.schema.level(node.type_id).capabilities
+        caps = self.core.schema.get_type(node.type_id).capabilities
         if signal is not None or caps.timeseries_signal == "required":
             if caps.timeseries_signal == "disabled":
                 raise ValueError("该类型没有时序数据能力")
@@ -67,7 +61,7 @@ class State:
 
     def set_values(self, key, values):
         """整体替换该实例的静态属性，不修改与旧状态共享的字典。"""
-        self.core.schema.level(self.core.get(key).type_id).check_values(values)
+        self.core.schema.get_type(self.core.get(key).type_id).check_values(values)
         if values:
             self.property_values[key] = values.copy()
         else:
@@ -78,8 +72,8 @@ class State:
         core = TwinCore(schema, self.core.nodes, self.core.relations)
         result = self.candidate(core)
         changed, removed = [], []
-        for old in self.core.schema.levels:
-            new = next((t for t in schema.levels if t.type_id == old.type_id), None)
+        for old in self.core.schema.entity_types:
+            new = next((t for t in schema.entity_types if t.type_id == old.type_id), None)
             if old == new:
                 continue
             keys = [k for k, n in core.nodes.items() if n.type_id == old.type_id]
@@ -112,14 +106,11 @@ class State:
     def validate(self):
         """校验所有能力和属性。切换到禁用时不静默删除已配置能力。"""
         keys = self.core.nodes.keys()
-        if not self.missing <= self.bindings.keys() or not self.property_values.keys() <= keys:
-            raise ValueError("属性或目录缺失标记无效")
-        if any(b.source == "manual" for b in self.bindings.values()):
-            raise ValueError("外部绑定不能使用人工来源")
-        kinds = {t.type_id: t for t in self.core.schema.levels}
+        if not self.property_values.keys() <= keys:
+            raise ValueError("属性引用了不存在的节点")
+        kinds = {t.type_id: t for t in self.core.schema.entity_types}
         indices = (("timeseries_signal", self.signals, "时序数据"),
-                   ("connection_status", self.connections, "连接状态"),
-                   ("external_binding", self.bindings, "外部绑定"))
+                   ("connection_status", self.connections, "连接状态"))
         if any(not index.keys() <= keys for _, index, _ in indices):
             raise ValueError("能力引用了不存在的节点")
         for key, node in self.core.nodes.items():
@@ -153,9 +144,8 @@ class State:
             del self.rules_by_node[rule.node_id]
 
     def remove(self, key: str):
-        """清理已从拓扑移除的节点所关联的配置、状态、绑定和规则。"""
-        for index in (self.signals, self.connections, self.bindings, self.property_values):
+        """清理已从拓扑移除的节点所关联的配置、状态和规则。"""
+        for index in (self.signals, self.connections, self.property_values):
             index.pop(key, None)
-        self.missing.discard(key)
         for rule_id in self.rules_by_node.pop(key, ()):
             del self.rules[rule_id]

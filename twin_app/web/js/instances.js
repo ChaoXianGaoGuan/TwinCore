@@ -5,10 +5,9 @@ const signalTypes = {number:"数值", boolean:"布尔", string:"文本"};
 const toggle = {no:"不启用", yes:"启用"};
 const options = items => Object.fromEntries(items.map(n => [n.node_id, n.name + " · " + n.node_id]));
 
-// 仅显示当前父节点允许的类型；外部专属类型不可人工创建。
-export function available(levels, parent) {
-  return levels.filter(t => t.capabilities.external_binding !== "required" &&
-    (!parent?.allowed_children || parent.allowed_children.includes(t.type_id)));
+// 仅显示当前父节点允许的类型。
+export function available(entityTypes, parent) {
+  return entityTypes.filter(t => (!parent?.allowed_children || parent.allowed_children.includes(t.type_id)));
 }
 
 // 从模板生成输入框，空值用缺少键表示，保留 false 和 0。
@@ -36,18 +35,17 @@ function readProperties(type, fields) {
 
 // 创建或编辑节点。切换新节点类型时重建属性与可选能力输入框。
 export function editInstance(data, parent, node, dialog, done) {
-  const levels = data.template.levels;
-  const byType = new Map(levels.map(t => [t.type_id,t]));
+  const entityTypes = data.template.entity_types;
+  const byType = new Map(entityTypes.map(t => [t.type_id,t]));
   const key = node?.node_id;
-  const manual = !node || !Object.hasOwn(data.bindings,key);
   const parentNode = data.nodes.find(n => n.node_id === parent);
-  const allowed = available(levels, byType.get(parentNode?.type_id));
+  const allowed = available(entityTypes, byType.get(parentNode?.type_id));
   let type = node ? byType.get(node.type_id) : allowed[0];
   const fields = [];
   if (!node) fields.push(["type_id","实体类型",Object.fromEntries(allowed.map(t => [t.type_id,t.name]))]);
-  if (manual) fields.push(["name","名称",null,node?.name ?? ""]);
+  fields.push(["name","名称",null,node?.name ?? ""]);
   if (!node) fields.push(["node_id","标识（可选，留空自动生成）"]);
-  if (node && manual) {
+  if (node) {
     const targets = data.nodes.filter(n => {
       const children = byType.get(n.type_id).allowed_children;
       return n.node_id !== key && (!children || children.includes(type.type_id));
@@ -58,16 +56,15 @@ export function editInstance(data, parent, node, dialog, done) {
   const hadConnection = !!node && Object.hasOwn(data.connections,key);
   dialog(node ? "编辑 " + node.name : "添加实例", fields, async form => {
     const body = {properties:readProperties(type, form)};
-    if (manual) {
-      body.name = form.name;
-      body.parent_id = node ? form.parent_id || null : parent;
-      if (form.connection) body.connection = form.connection === "yes";
-      if (!hadSignal && form.value_type) {
-        const config = {value_type:form.value_type, unit:form.unit};
-        if (node) body.signal = config;
-        else Object.assign(body, config);
-      } else if (hadSignal && form.value_type === "") body.signal = false;
-    }
+    body.name = form.name;
+    body.parent_id = node ? form.parent_id || null : parent;
+    if (form.connection) body.connection = form.connection === "yes";
+    if (!hadSignal && form.value_type) {
+      const config = {value_type:form.value_type, unit:form.unit};
+      if (node) body.signal = config;
+      else Object.assign(body, config);
+    } else if (hadSignal && form.value_type === "") body.signal = false;
+    if (form.source_id && form.value_type !== "") body.source_id = form.source_id;
     if (!node) Object.assign(body, {node_id:form.node_id || null, type_id:type.type_id});
     const result = await request(node ? "nodes/" + encodeURIComponent(key) : "nodes",
       node ? "PATCH" : "POST", body);
@@ -79,9 +76,10 @@ export function editInstance(data, parent, node, dialog, done) {
   function draw() {
     const config = type.capabilities;
     const rows = propertyFields(type, data.property_values[key] ?? {});
-    if (manual && config.connection_status === "optional")
+    if (config.connection_status === "optional")
       rows.push(["connection","连接状态能力",toggle,hadConnection ? "yes" : "no"]);
-    if (manual && config.timeseries_signal !== "disabled") {
+    if (config.timeseries_signal !== "disabled") {
+      rows.push(["source_id","采样来源 ID（手工录入填 manual）",null,hadSignal ? data.signals[key].source_id : "manual"]);
       const optional = config.timeseries_signal === "optional";
       if (!hadSignal || optional) {
         const formats = hadSignal ? {keep:"保留现有测点"} : signalTypes;
@@ -93,8 +91,12 @@ export function editInstance(data, parent, node, dialog, done) {
     extra.replaceChildren();
     appendFields(extra, rows);
     const form = $("editor").elements;
-    if (form.unit) {
-      const update = () => form.unit.parentElement.hidden = !form.value_type.value;
+    if (form.value_type) {
+      const update = () => {
+        if (form.unit) form.unit.parentElement.hidden = !form.value_type.value;
+        form.source_id.disabled = !form.value_type.value;
+        form.source_id.parentElement.hidden = !form.value_type.value;
+      };
       form.value_type.onchange = update;
       update();
     }

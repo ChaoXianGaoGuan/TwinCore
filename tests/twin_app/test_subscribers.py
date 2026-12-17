@@ -15,7 +15,7 @@ from twin_app.signals import LatestValue
 
 def prepare(service):
     service.update_schema(TwinSchema(
-        name="试验", levels=[dict(type_id="x", name="读数", capabilities=["timeseries_signal"])]
+        name="试验", entity_types=[dict(type_id="x", name="读数", capabilities={"timeseries_signal": "required"})]
     ))
     for key in "ab":
         service.create_node(node_id=key, name=key, type_id="x")

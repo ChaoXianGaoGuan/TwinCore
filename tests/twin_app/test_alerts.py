@@ -3,7 +3,7 @@ def test_ack_and_recovery(client):
         "/api/schema",
         json={
             "name": "测试",
-            "levels": [dict(type_id="x", name="X", capabilities=["timeseries_signal"])],
+            "entity_types": [dict(type_id="x", name="X", capabilities={"timeseries_signal": "required"})],
         },
     )
     client.post("/api/nodes", json=dict(node_id="s", name="温度", type_id="x"))

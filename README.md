@@ -12,18 +12,40 @@ py -3.12 -m venv .venv
 .\scripts\start-twin.ps1
 ```
 
-打开 [工作台](http://127.0.0.1:8000/) 或 [应用 API](http://127.0.0.1:8000/docs)。默认关闭外部采集。先在「结构模板」创建或复制实体类型，编辑属性、能力和关系类型，保存后在「实例管理」添加根实例与子节点。选中有时序能力的手工节点后可录入数据，在「运行监控」查看曲线。
+打开 [工作台](http://127.0.0.1:8000/) 或 [应用 API](http://127.0.0.1:8000/docs)。首次打开新库时模型为空。先在「结构模板」创建或复制实体类型，编辑属性、能力和关系类型，保存后在「实例管理」添加根实例与子节点。选中有时序能力的手工节点后可录入数据，在「运行监控」查看曲线。
 
-- 本地库默认为 `runtime_data/twin_app/phase1.sqlite3`。本版重建了应用接口和数据库，不会自动导入原有 history.db。可用 `-Database` 或 TWIN_DB_PATH 选择独立文件。
-- 升级前请停机备份已有的 phase1.sqlite3。首次打开会自动拆分上一版节点的能力数据，旧版客户端请按[数据接口说明](docs/twin/data-model.md)读取独立索引。在「实例管理」中选择测点即可管理告警规则，在「告警记录」查看事件及触发条件。
-- 要测试酷原，在一个终端按下文启动模拟器，另一个终端运行 `.\scripts\start-twin.ps1 -Kuyuan -Database runtime_data/twin_app/demo.sqlite3`。保留默认四个目录类型，可以另外添加镜片等类型。TWIN_ENABLE_KUYUAN、TWIN_UPSTREAM_URL、TWIN_UPSTREAM_TOKEN 可覆盖采集配置。默认读取本机 8790 的模拟数据。
-- 旧模板的能力数组可直接读取，已声明的时序和连接能力转换为必须。保存新模板后旧版客户端不再兼容。删除已有类型的属性时会先显示受影响实例及待删除值数量。
+- 本地库默认为 `runtime_data/twin_app/phase1.sqlite3`。可用 `-Database` 或 TWIN_DB_PATH 选择独立文件。开发期只维护[当前数据格式](docs/twin/data-model.md)。格式变化后，用新文件启动以创建空库。
+- 在「实例管理」中选择测点即可管理告警规则，在「告警记录」查看事件及触发条件。
+- 删除已有类型的属性时会先显示受影响实例及待删除值数量。
 - 仅供可信本机单进程运行。实时值接收成功后，历史存储和告警引擎各自提交。失败批次不会自动重放。点击顶部状态按钮查看数据库所在分区、订阅者失败次数和受影响样本数。磁盘不足时会显示提示，告警引擎也会记录系统告警。
 - 磁盘剩余空间低于 20、5、1 GiB 时依次提醒、警告、严重警告。可用环境变量 TWIN_DISK_THRESHOLDS_GIB 按从小到大设置，例如 `1,5,20`。提醒不会停止采集或清理数据。
 
 [架构](docs/twin/architecture.md) · [模型](docs/twin/data-model.md) · [开发](docs/twin/development.md) · [测试](docs/twin/testing.md)
 
-浏览器首次加载和重连时读取快照，之后通过 WebSocket 接收测点、告警和健康变化。迟到观测只进入历史，列表中标为「迟到」。单机版本无需消息中间件。升级前请备份数据库，启动时会给旧采样表补充 late 标记。
+浏览器首次加载和重连时读取快照，之后通过 WebSocket 接收测点、告警和健康变化。迟到观测只进入历史，列表中标为「迟到」。单机版本无需消息中间件。
+
+## 可选的酷原连接器
+
+在项目根目录分别打开三个 PowerShell 终端。工作台独立运行，切换数据库时使用新文件。启动模拟器后可在控制台启动模拟设备。
+
+```powershell
+# 终端 1
+.\scripts\start-twin.ps1 -Database runtime_data/twin_app/workbench.sqlite3
+
+# 终端 2
+.\scripts\start-simulator.ps1 -Port 8790
+
+# 终端 3，先查看预览
+.\.venv\Scripts\python.exe -m connectors.kuyuan.import_model --rules
+
+# 确认后重新检查并追加，省略 --rules 可跳过新测点的失锁规则
+.\.venv\Scripts\python.exe -m connectors.kuyuan.import_model --rules --apply
+.\.venv\Scripts\python.exe -m connectors.kuyuan.collect
+```
+
+- 采集默认每 2 秒一轮，每 30 秒重新发现目录。用 `--once` 采集一次，或用 `--interval`、`--refresh` 调整周期。Ctrl+C 仅停止该脚本。新设备需要再次手动导入。
+- 两个脚本共用 `--workbench`、`--upstream`、`--source` 和 `--directory`，分别指定工作台地址、上游地址、来源标识和映射目录。默认访问本机 8000 和 8790，来源为 kuyuan。上游地址和令牌也可通过 TWIN_UPSTREAM_URL、TWIN_UPSTREAM_TOKEN 设置，令牌只发往上游。连接不同环境请使用不同来源 ID。
+- 映射存放在 `runtime_data/connectors/kuyuan/<model_id>/<source>.json`，请和对应数据库一起保留。工作台不保存厂商地址或凭据。重复导入只追加，保留本地改名、移动、删除和规则编辑。导入过程和故障恢复见[架构说明](docs/twin/architecture.md)。
 
 ## 酷原模拟器
 

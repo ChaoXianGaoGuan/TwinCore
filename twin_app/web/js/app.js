@@ -14,10 +14,12 @@ let data, updateSamples, loading = false, queued = [], offline = false;
 
 // 异常提示独立于当前业务页，编辑模板时也可收到。
 function health() {
-  renderHealth(data.health, data.enabled, data.error);
+  const errors = Object.entries(data.source_errors).filter(([,error]) => error)
+    .map(([id,error]) => id + " · " + error).join("；");
+  renderHealth(data.health, errors);
   if (offline) showOffline();
-  $("warning").hidden = !data.error;
-  $("warning").textContent = data.error || "";
+  $("warning").hidden = !errors;
+  $("warning").textContent = errors;
 }
 
 // 连接、重连、版本跳跃和结构变更时重新取快照。等待期间保留增量。
@@ -51,13 +53,13 @@ function draw(force = false) {
     if (page === tab.dataset.page) $("title").textContent = tab.textContent;
   }
   $("context").textContent =
-    data.template.name + "  /  " + data.template.levels.length + " 种实体类型";
+    data.template.name + "  /  " + data.template.entity_types.length + " 种实体类型";
   $("actions").replaceChildren();
   $("workspace").replaceChildren();
   $("summary").replaceChildren();
   if (page === "schema") editSchema(data.template, refresh);
   else {
-    for (const l of data.template.levels) {
+    for (const l of data.template.entity_types) {
       const pill = el("span", l.name, "level");
       pill.append(
         el("b", data.nodes.filter((n) => n.type_id === l.type_id).length),
@@ -102,7 +104,7 @@ function receive(frame) {
     (raised.length > 1 ? " 等 " + raised.length + " 条新告警" : ""));
   if (data && frame.revision <= data.revision) return;
   if (!data || frame.revision !== data.revision + 1 ||
-      ["nodes", "schema", "rules", "relations"].includes(frame.kind)) {
+      ["nodes", "schema", "rules", "relations", "connections"].includes(frame.kind)) {
     update();
     return;
   }
@@ -116,7 +118,7 @@ function receive(frame) {
     } else if (event.type === "storage_status") {
       data.health.storage = event.storage;
     } else if (event.type === "upstream_status") {
-      data.error = event.error;
+      data.source_errors[event.source_id] = event.error;
       redraw = true;
     } else if (event.type.startsWith("alarm_") && page === "alerts") {
       redraw = true;

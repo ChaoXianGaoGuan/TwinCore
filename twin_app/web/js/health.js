@@ -20,7 +20,7 @@ function size(bytes) {
 }
 
 // 更新磁盘用量、订阅者状态和故障提示，恢复后保留累计失败次数。
-export function renderHealth({ storage, subscribers }, enabled, error) {
+export function renderHealth({ storage, subscribers }, error) {
   const warnings = [];
   const disk = $("disk");
   const free = storage.free_bytes == null ? "" : "剩余 " + size(storage.free_bytes);
@@ -64,7 +64,7 @@ export function renderHealth({ storage, subscribers }, enabled, error) {
   }
   const attention = warnings.length > 0 || Boolean(error);
   $("status").classList.toggle("attention", attention);
-  const mode = enabled ? "酷原采集" : "本地建模";
+  const mode = "系统状态";
   $("status").textContent = mode + (attention ? " · 异常" : " · 正常");
   const summary = $("health-label");
   summary.textContent = [

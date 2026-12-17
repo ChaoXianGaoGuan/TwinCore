@@ -38,14 +38,14 @@ function dialog(title, fields, submit, action = "保存") {
 
 // 建立父子索引并显示实例树，保留选中节点和折叠状态。
 export function renderTree(data, refresh) {
-  const levels = data.template.levels;
+  const entityTypes = data.template.entity_types;
   const nodes = new Map(data.nodes.map((n) => [n.node_id, n]));
   const children = new Map();
   for (const n of data.nodes) {
     if (!children.has(n.parent_id)) children.set(n.parent_id, []);
     children.get(n.parent_id).push(n);
   }
-  const byType = new Map(levels.map(t => [t.type_id,t]));
+  const byType = new Map(entityTypes.map(t => [t.type_id,t]));
   // 创建或移动后展开祖先，选中刚编辑的实例。
   function edit(parent, node) {
     editInstance(data, parent, node, dialog, async result => {
@@ -55,7 +55,7 @@ export function renderTree(data, refresh) {
     });
   }
   const rootButton = button("＋ 添加根实例", () => edit(null), "primary");
-  rootButton.disabled = !available(levels).length;
+  rootButton.disabled = !available(entityTypes).length;
   $("actions").append(rootButton);
   const tree = el("div", undefined, "tree");
   panel("实例树 · " + data.nodes.length).append(tree);
@@ -120,8 +120,6 @@ export function renderTree(data, refresh) {
     }
     const n = nodes.get(selected);
     const type = byType.get(n.type_id),
-      manual = !Object.hasOwn(data.bindings, selected),
-      missing = data.missing.includes(selected),
       signal = data.signals[selected];
     const meta = el("dl");
     // 为节点详情添加一对字段名和显示值。
@@ -131,10 +129,9 @@ export function renderTree(data, refresh) {
     line("类型", type.name);
     line("标识", n.node_id);
     line("父节点", nodes.get(n.parent_id)?.name || "根节点");
-    line("来源", manual ? "手工创建" : "酷原同步");
-    if (missing) line("目录状态", "目录缺失");
     if (Object.hasOwn(data.connections, selected)) {
-      const { online } = data.connections[selected];
+      const { online, source_id } = data.connections[selected];
+      line("连接来源", source_id);
       line("连接状态", online === null ? "未知" : online ? "在线" : "离线");
     }
     const actions = el("div", undefined, "row");
@@ -143,13 +140,15 @@ export function renderTree(data, refresh) {
       const text = typeof value === "boolean" ? (value ? "是" : "否") : value;
       line(p.name, text === undefined ? "未填写" : [text,p.unit].filter(v => v !== "").join(" "));
     }
-    if (available(levels,type).length)
+    if (available(entityTypes,type).length)
       actions.append(button("＋ 添加子节点", () => edit(n.node_id), "primary"));
-    if (manual || type.properties.length)
-      actions.append(button(manual ? "编辑实例" : "编辑属性", () => edit(n.parent_id,n)));
+    actions.append(button("编辑实例", () => edit(n.parent_id,n)));
     if (Object.hasOwn(data.signals, selected)) {
       line("数据类型", types[signal.value_type]);
-      if (missing || (!manual && (data.error || !data.enabled)))
+      line("采样来源", signal.source_id);
+      if (data.latest[selected]?.source_id && data.latest[selected].source_id !== signal.source_id)
+        line("读数来源", data.latest[selected].source_id);
+      if (data.source_errors[signal.source_id])
         line("数据状态", "上游不可用，显示上次记录");
       line("最近观测", "");
       const reading = meta.lastElementChild;
@@ -161,7 +160,7 @@ export function renderTree(data, refresh) {
           : "尚未采集";
       };
       updateSample();
-      if (manual)
+      if (signal.source_id === "manual" && signal.value_type !== "waveform")
         actions.append(
           button(
             "录入数据",
@@ -206,8 +205,7 @@ export function renderTree(data, refresh) {
           ),
         );
     }
-    if (manual)
-      actions.append(
+    actions.append(
         button(
           "删除",
           async () => {

@@ -1,0 +1,112 @@
+"""只写运行数据，发现目录变化时报告差异，不导入或重建模型。"""
+
+import time
+
+import httpx
+
+from .client import KuyuanClient
+from .mapping import Mapping, directory, parser, request, token
+
+
+def read_samples(upstream, signals, missing):
+    """只读取已映射且未缺失的标量；缺测和目录缺失统一记为不可用。"""
+    items = {item["signalId"]: item for item in upstream.get_signals(
+        [key for key in signals if key not in missing])}
+    samples = {}
+    now = time.time()
+    for key, uid in signals.items():
+        item = items.get(key, {})
+        quality = item.get("quality", "good")
+        if not item.get("ok"):
+            quality = "unavailable"
+        elif item.get("stale"):
+            quality = "stale"
+        at = item.get("at")
+        samples[uid] = dict(value=item.get("value"), quality=quality,
+                            collected_at=now, source_at=str(at) if at is not None else None)
+    return samples
+
+
+class Collector:
+    def __init__(self, http, upstream, options):
+        """缓存上游目录，来源与库由当前工作台核实。"""
+        self.http, self.upstream, self.options = http, upstream, options
+        self.source = options.source
+        self.next_refresh = 0
+        self.previous = None
+
+    def step(self):
+        """每轮重新比对可写 ID，用户删除或切换来源后立即停止写入。"""
+        targets = request(self.http, "GET", f"sources/{self.source}/targets")
+        mapping = Mapping(self.options, targets["model_id"])
+        if not mapping.ids:
+            raise ValueError("当前库没有映射，请先导入模型")
+        if time.monotonic() >= self.next_refresh:
+            self.rows = directory(self.upstream.get_twin_tree())
+            self.next_refresh = time.monotonic() + self.options.refresh
+        diff = (self.rows.keys() - mapping.ids.keys(), mapping.ids.keys() - self.rows.keys())
+        if diff != self.previous:
+            print(f"目录新增 {len(diff[0])}，缺失 {len(diff[1])}。用导入命令预览详情。")
+            self.previous = diff
+
+        points, devices = set(targets["signals"]), set(targets["connections"])
+        signals, states, missing = {}, {}, set()
+        for key, uid in mapping.ids.items():
+            row = self.rows.get(key)
+            if uid in devices and key.startswith("device:"):
+                states[uid] = bool(row and row["raw"]["connectionState"] == "running")
+            if uid in points and key.startswith("signal:"):
+                if row and row["raw"].get("valueType") == "waveform":
+                    continue
+                external = key.split(":", 1)[1]
+                signals[external] = uid
+                if not row:
+                    missing.add(external)
+        if states:
+            request(self.http, "POST", "connections/batch", dict(source_id=self.source, states=states))
+        samples = read_samples(self.upstream, signals, missing)
+        return request(self.http, "POST", "samples/batch", dict(source_id=self.source, samples=samples))
+
+    def poll(self):
+        """只向工作台报告错误类别，终端保留具体诊断，下一轮重新发现目录。"""
+        try:
+            result = self.step()
+            error = None
+        except Exception as exc:
+            self.next_refresh = 0
+            print("采集失败", exc)
+            error = f"采集失败 · {type(exc).__name__}"
+            result = None
+        try:
+            request(self.http, "PUT", f"sources/{self.source}/status", {"error": error})
+        except (httpx.HTTPError, ValueError) as exc:
+            print("状态上报失败", exc)
+        return result
+
+
+def main():
+    """--once 用于单次联调，否则循环采集直至 Ctrl+C。"""
+    cli = parser(__doc__)
+    cli.add_argument("--once", action="store_true")
+    cli.add_argument("--interval", type=float, default=2)
+    cli.add_argument("--refresh", type=float, default=30)
+    options = cli.parse_args()
+    if not (options.interval > 0 and options.refresh >= 0):
+        cli.error("采集周期须为正，目录刷新周期不能为负")
+    with httpx.Client(base_url=options.workbench, timeout=30) as http, KuyuanClient(options.upstream, token()) as upstream:
+        collector = Collector(http, upstream, options)
+        try:
+            while True:
+                result = collector.poll()
+                if options.once:
+                    if result is None:
+                        raise SystemExit(1)
+                    print(result)
+                    return
+                time.sleep(options.interval)
+        except KeyboardInterrupt:
+            print("采集已停止")
+
+
+if __name__ == "__main__":
+    main()

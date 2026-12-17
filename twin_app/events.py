@@ -39,6 +39,7 @@ class StorageStatusUpdated:
 
 @dataclass(frozen=True)
 class UpstreamStatusChanged:
+    source_id: str
     error: str | None
 
 

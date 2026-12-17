@@ -1,7 +1,7 @@
 """应用唯一写入口。结构检查、持久化和发布在同一临界区完成，锁内没有网络请求。
 
 结构变更提交后才可见。实时采样先更新内存，历史和告警各自提交并报告失败。
-手工编辑仅限人工节点，外部同步只处理其名下的节点。
+模型始终由用户管理，数据来源仅约束运行数据写入。
 """
 
 import hashlib
@@ -13,11 +13,11 @@ from uuid import uuid4
 from .alerts import AlarmRule
 from .core import Conflict, Missing, Relation, TwinCore, TwinNode
 from .signals import LatestValue, SignalConfig, is_late
-from .state import ConnectionState, Discovery, State
+from .state import ConnectionState, NewNode, State
 from .events import (
     Change, EventBus, ModelChanged, SamplesUpdated, StorageStatusUpdated, UpstreamStatusChanged,
 )
-from .ontology import TwinSchema
+from .ontology import EntityType, TwinSchema
 from .store import TwinStore
 
 
@@ -33,8 +33,7 @@ class TwinService:
                 self._latest[key] = sample
         self.change = Change(0, "startup")
         self._structure_revision = 0
-        self._error = None
-        self._reported = False
+        self._errors = {}
         self._bus = bus
         self._storage = {}
         self._dispatching = False
@@ -99,13 +98,12 @@ class TwinService:
                 relations=self._state.core.relations.copy(),
                 signals=self._state.signals.copy(),
                 connections=self._state.connections.copy(),
-                bindings=self._state.bindings.copy(),
-                missing=sorted(self._state.missing),
+                model_id=self.store.model_id,
                 rules=self._state.rules.copy(),
                 latest=self._latest.copy(),
                 revision=self.change.revision,
                 structure_revision=self._structure_revision,
-                error=self._error,
+                source_errors=self._errors.copy(),
             )
 
     def template(self) -> TwinSchema:
@@ -162,6 +160,7 @@ class TwinService:
         value_type: str | None = None,
         connection: bool = False,
         properties=None,
+        source_id="manual",
     ) -> TwinNode:
         """创建人工节点并按类型配备能力，拒绝重复或已封存的标识。"""
         with self._writing():
@@ -171,32 +170,53 @@ class TwinService:
                 name=name,
                 parent_id=parent_id,
             )
-            if node.node_id in self._state.core.nodes or self.store.retired(node.node_id):
-                raise Conflict("该标识已使用或已封存")
-            candidate = self._state.candidate(self._state.core.changed([node]))
             config = None
-            if unit or value_type is not None:
-                config = SignalConfig(unit=unit, value_type=value_type or "number")
-            candidate.provision(node.node_id, config, ConnectionState() if connection else None)
-            candidate.set_values(node.node_id, properties or {})
-            self._commit(candidate, [node.node_id])
+            if unit or value_type is not None or source_id != "manual":
+                config = SignalConfig(unit=unit, value_type=value_type or "number", source_id=source_id)
+            entry = NewNode(node=node, signal=config, properties=properties or {},
+                            connection=ConnectionState() if connection else None)
+            self._add([entry], (), ())
             return node
 
-    def _manual(self, key: str) -> TwinNode:
-        """取出可由用户编辑的节点，拒绝人工修改外部绑定节点。"""
-        node = self._state.core.get(key)
-        if key in self._state.bindings:
-            raise Conflict("外部同步节点由连接器维护")
-        return node
+    def add_batch(self, model_id: str, revision: int, entity_types: list[EntityType],
+                  entries: list[NewNode], rules: list[AlarmRule]):
+        """批量追加新类型、实体及初始规则，拒绝错库、过期预览或覆盖。"""
+        with self._writing():
+            if model_id != self.store.model_id or revision != self._structure_revision:
+                raise Conflict("模型已变化，请重新预览")
+            if entries or entity_types or rules:
+                self._add(entries, entity_types, rules)
+            return {"created": len(entries), "structure_revision": self._structure_revision}
+
+    def _add(self, entries, entity_types, rules):
+        """单条和批量创建共用一条事务路径，先合并拓扑再校验属性。"""
+        core = self._state.core
+        if entity_types:
+            schema = TwinSchema(name=core.schema.name, relation_types=core.schema.relation_types,
+                                entity_types=(*core.schema.entity_types, *entity_types))
+            core = TwinCore(schema, core.nodes, core.relations)
+        keys = [e.node.node_id for e in entries]
+        for key in keys:
+            if key in core.nodes or self.store.retired(key):
+                raise Conflict(f"标识已使用或已封存：{key}")
+        candidate = self._state.candidate(core.changed([e.node for e in entries]))
+        for e in entries:
+            key = e.node.node_id
+            candidate.provision(key, e.signal, e.connection)
+            candidate.set_values(key, e.properties)
+        for rule in rules:
+            if rule.node_id not in keys or rule.rule_id in candidate.rules:
+                raise Conflict("只能给新节点追加未使用的规则")
+            candidate.put_rule(rule)
+        self._commit(candidate, keys, "schema" if entity_types else "nodes")
 
     def edit_node(self, key: str, **fields):
-        """外部节点可补录本地属性，只有人工节点能改名、移动和选择能力。"""
+        """编辑任意节点，变更测点来源不影响已经保存的历史来源。"""
         with self._writing():
             old = self._state
             node = old.core.get(key)
             properties = fields.pop("properties", None)
-            if fields:
-                self._manual(key)
+            source = fields.pop("source_id", None)
             signal = fields.pop("signal", None)
             connection = fields.pop("connection", None)
             node = TwinNode.model_validate({**node.model_dump(), **fields})
@@ -205,7 +225,7 @@ class TwinService:
                 candidate.set_values(key, properties)
             if signal is not None:
                 if signal is False:
-                    if old.core.schema.level(node.type_id).capabilities.timeseries_signal == "required":
+                    if old.core.schema.get_type(node.type_id).capabilities.timeseries_signal == "required":
                         raise ValueError("不能关闭必需的时序数据能力")
                     if key in old.rules_by_node or key in self._latest or self.store.history(key, 1):
                         raise Conflict("已有观测或告警规则，不能关闭时序数据")
@@ -215,15 +235,16 @@ class TwinService:
                         raise Conflict("已有测点不能重设时序配置")
                     candidate.provision(key, SignalConfig.model_validate(signal))
             if connection is True:
-                candidate.provision(key, connection=ConnectionState())
+                candidate.provision(key, connection=old.connections.get(key, ConnectionState()))
             elif connection is False:
                 candidate.connections.pop(key, None)
+            if source is not None:
+                if key not in candidate.signals:
+                    raise ValueError("仅测点可以配置采样来源")
+                candidate.signals[key] = SignalConfig(**{**candidate.signals[key].model_dump(),
+                                                          "source_id": source})
             self._commit(candidate, [key])
             return node
-
-    def rename(self, key: str, name: str):
-        """保留单独改名入口。"""
-        return self.edit_node(key, name=name)
 
     def related(self, key: str, direction: str):
         """查询直接相邻的入边、出边或全部关系。"""
@@ -256,14 +277,13 @@ class TwinService:
             return dict(ids=ids, relations=self._state.core.incident(ids), structure_revision=self._structure_revision)
 
     def delete(self, key: str, revision: int):
-        """核对预览版本并删除人工子树，返回已删标识。采样刷新不影响删除预览。"""
+        """核对预览版本并删除子树，返回已删标识。采样刷新不影响删除预览。"""
         with self._writing():
             if revision != self._structure_revision:
                 raise Conflict("结构已变化，请重新预览")
             ids = self._state.core.subtree(key)
             nodes = self._state.core.nodes.copy()
             for item in ids:
-                self._manual(item)
                 del nodes[item]
             core = self._state.core
             edges = core.relations.copy()
@@ -275,48 +295,31 @@ class TwinService:
             self._commit(candidate, ids)
             return ids
 
-    def sync(self, source: str, schema: TwinSchema, entries: list[Discovery]):
-        """同步指定来源的完整目录，标记缺失节点并保留人工子树。仅首次发现时添加默认规则。"""
+    def targets(self, source_id):
+        """脚本只需比对仍然可写的内部 ID，无需读取整棵树或历史。"""
+        with self._lock:
+            return dict(model_id=self.store.model_id,
+                        signals=[k for k, v in self._state.signals.items() if v.source_id == source_id
+                                 and v.value_type != "waveform"],
+                        connections=[k for k, v in self._state.connections.items() if v.source_id == source_id])
+
+    def update_connections(self, source_id, states):
+        """只更新连接状态变化的节点，不移动、删除或创建任何实体。"""
         with self._writing():
-            old = self._state
-            if schema != old.core.schema:
-                raise Conflict("采集期间模板发生变化，请重试")
-            if source == "manual" or any(e.binding.source != source for e in entries):
-                raise Conflict("批次来源错误")
-            nodes = [e.node for e in entries]
-            seen = {n.node_id for n in nodes}
-            if any(n.parent_id is not None and n.parent_id not in seen for n in nodes):
-                raise Conflict("外部目录缺少父节点")
-            candidate = old.candidate(old.core.changed(nodes))
-            changed = []
-            for entry in entries:
-                node = entry.node
-                key = node.node_id
-                if key in old.core.nodes:
-                    if old.bindings.get(key) != entry.binding:
-                        raise Conflict("不能覆盖已有节点的来源或外部标识")
-                elif self.store.retired(key):
-                    raise Conflict("上游标识与已封存节点冲突")
-                candidate.bindings[key] = entry.binding
-                candidate.missing.discard(key)
-                candidate.provision(key, entry.signal, entry.connection)
-                if key not in old.core.nodes:
-                    for rule in entry.initial_rules:
-                        if rule.node_id != key or rule.rule_id in candidate.rules:
-                            raise Conflict("默认规则标识冲突")
-                        candidate.put_rule(rule)
-                if (node != old.core.nodes.get(key) or key in old.missing
-                        or candidate.signals.get(key) != old.signals.get(key)
-                        or candidate.connections.get(key) != old.connections.get(key)):
-                    changed.append(key)
-            for key, binding in old.bindings.items():
-                if binding.source == source and key not in seen and key not in old.missing:
-                    candidate.missing.add(key)
-                    if key in candidate.connections:
-                        candidate.connections[key] = ConnectionState(online=False)
-                    changed.append(key)
+            changed = {}
+            for key, online in states.items():
+                current = self._state.connections.get(key)
+                if not current:
+                    raise Missing(f"连接节点不存在：{key}")
+                if current.source_id != source_id:
+                    raise Conflict("禁止跨来源更新连接状态")
+                if online != current.online:
+                    changed[key] = ConnectionState(source_id=source_id, online=online)
             if changed:
-                self._commit(candidate, changed)
+                candidate = self._state.candidate(self._state.core)
+                candidate.connections.update(changed)
+                self._commit(candidate, list(changed), "connections")
+            return {"changed": len(changed)}
 
     def rules(self):
         """返回以规则标识为键的规则副本，供界面查询。"""
@@ -348,14 +351,13 @@ class TwinService:
                 if source != "manual" and key not in self._state.core.nodes:
                     continue
                 self._state.core.get(key)
-                binding = self._state.bindings.get(key)
-                if (binding.source if binding else "manual") != source:
-                    raise Conflict("禁止跨来源写入")
-                if key in self._state.missing:
-                    continue
-                if key not in self._state.signals:
+                config = self._state.signals.get(key)
+                if not config:
                     raise ValueError("该实例没有时序数据能力")
-                self._state.signals[key].check_sample(sample)
+                if config.source_id != source:
+                    raise Conflict("禁止跨来源写入")
+                config.check_sample(sample)
+                sample = sample.model_copy(update={"source_id": source})
                 accepted[key] = sample
             if accepted:
                 late = frozenset(
@@ -370,13 +372,12 @@ class TwinService:
         with self._lock:
             return self.store.history(key, limit, include_late=include_late)
 
-    def report(self, error: str | None):
-        """首次报告或上游错误变化时同步故障状态，避免每轮重复写入。"""
+    def report(self, source_id: str, error: str | None):
+        """各来源独立报告，避免一个脚本恢复时解除其他来源的故障。"""
         with self._writing():
-            if self._error != error or not self._reported:
-                self._reported = True
-                self._error = error
-                self._publish("status", UpstreamStatusChanged(error))
+            if source_id not in self._errors or self._errors[source_id] != error:
+                self._errors[source_id] = error
+                self._publish("status", UpstreamStatusChanged(source_id, error))
 
     def incidents(self):
         """返回最近 100 条告警事件及可用的触发规则快照。"""

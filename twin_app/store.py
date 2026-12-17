@@ -14,7 +14,7 @@ from .alerts import AlarmRule, Condition, connection_issue
 from .events import AlarmChanged, SamplesUpdated
 from .core import Relation, TwinCore, TwinNode
 from .signals import LatestValue, SignalConfig
-from .state import ConnectionState, ExternalBinding, State
+from .state import ConnectionState, State
 from .ontology import TwinSchema
 
 
@@ -26,18 +26,19 @@ class TwinStore:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(
             """
+            CREATE TABLE IF NOT EXISTS model(id INTEGER PRIMARY KEY CHECK(id=1), uid TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS template(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS instances(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS property_values(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS relations(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS signal_configs(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS connection_states(id TEXT PRIMARY KEY, body TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS external_bindings(id TEXT PRIMARY KEY, body TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS missing_nodes(id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS alarm_rules(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS incident_rules(id INTEGER PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS retired(id TEXT PRIMARY KEY);
-            CREATE TABLE IF NOT EXISTS samples(seq INTEGER PRIMARY KEY, node TEXT, body TEXT);
+            CREATE TABLE IF NOT EXISTS samples(
+                seq INTEGER PRIMARY KEY, node TEXT, body TEXT, late INTEGER NOT NULL DEFAULT 0
+            );
             CREATE INDEX IF NOT EXISTS by_node ON samples(node,seq DESC);
             CREATE TABLE IF NOT EXISTS incidents(
               id INTEGER PRIMARY KEY, topic TEXT, message TEXT, created REAL,
@@ -47,9 +48,10 @@ class TwinStore:
         """
         )
 
-        # 旧记录均按当时的实时读数恢复，新到的迟到数据只进历史。
-        if "late" not in {r["name"] for r in self.db.execute("PRAGMA table_info(samples)")}:
-            self.db.execute("ALTER TABLE samples ADD COLUMN late INTEGER NOT NULL DEFAULT 0")
+        # 区分不同测试库，防止脚本对另一个工作台误用同一份映射。
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO model VALUES(1,?)", (uuid4().hex,))
+        self.model_id = self.db.execute("SELECT uid FROM model").fetchone()[0]
 
     def latest(self, key: str):
         """重启时跳过仅供追溯的迟到样本。"""
@@ -69,64 +71,26 @@ class TwinStore:
                 for key, body in self.db.execute(f"SELECT id,body FROM {table}")}
 
     def restore(self, default: TwinSchema) -> State:
-        """从数据库恢复并校验状态，遇到上一版实例时在事务内拆分能力与来源字段。"""
+        """新库写入默认模板，已有库按当前契约恢复并校验所有索引。"""
         row = self.db.execute("SELECT body FROM template").fetchone()
         schema = TwinSchema.model_validate_json(row[0]) if row else default
-        raw = {k: json.loads(body) for k, body in self.db.execute("SELECT id,body FROM instances")}
-        legacy = any("source" in item for item in raw.values())
-        if legacy:
-            previous = set(TwinNode.model_fields) | {
-                "source", "unit", "value_type", "online", "missing",
-                "external_id", "alarm_when_false",
-            }
-            if any(set(item) != previous for item in raw.values()):
-                raise ValueError("无法识别旧版节点格式，已停止迁移")
-            for table in ("signal_configs", "connection_states", "external_bindings",
-                          "missing_nodes", "alarm_rules"):
-                if self.db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():
-                    raise ValueError("新旧结构混用，已停止迁移")
-        nodes = []
-        for key, item in raw.items():
-            if legacy:
-                item = {k: item[k] for k in TwinNode.model_fields}
-            node = TwinNode.model_validate(item)
-            if key != node.node_id:
-                raise ValueError("节点索引与标识不一致")
-            nodes.append(node)
-        state = State(TwinCore(schema, {n.node_id: n for n in nodes}, self._load("relations", Relation)))
-        state.property_values = {k: json.loads(body) for k, body in
-                                 self.db.execute("SELECT id,body FROM property_values")}
-        if legacy:
-            for key, item in raw.items():
-                state.provision(key)
-                if key in state.signals:
-                    state.signals[key] = SignalConfig(unit=item["unit"], value_type=item["value_type"])
-                if key in state.connections:
-                    state.connections[key] = ConnectionState(online=item["online"])
-                if item["source"] != "manual":
-                    state.bindings[key] = ExternalBinding(
-                        source=item["source"], external_id=item["external_id"] or key)
-                if item["missing"]:
-                    state.missing.add(key)
-                if item["alarm_when_false"]:
-                    state.put_rule(AlarmRule(
-                        rule_id="r" + uuid4().hex, node_id=key, name="失锁",
-                        operator="eq", threshold=False,
-                    ))
-            state.validate()
-            self.commit(State(TwinCore(schema)), state, raw, schema=True, migrate=True)
-        else:
-            state.signals = self._load("signal_configs", SignalConfig)
-            state.connections = self._load("connection_states", ConnectionState)
-            state.bindings = self._load("external_bindings", ExternalBinding)
-            state.missing = {r[0] for r in self.db.execute("SELECT id FROM missing_nodes")}
-            state.validate()
-            for key, rule in self._load("alarm_rules", AlarmRule).items():
-                if key != rule.rule_id:
-                    raise ValueError("规则索引与标识不一致")
-                state.put_rule(rule)
-            if not row:
-                self.commit(state, state, (), schema=True)
+        nodes = self._load("instances", TwinNode)
+        if any(key != node.node_id for key, node in nodes.items()):
+            raise ValueError("节点索引与标识不一致")
+        state = State(
+            core=TwinCore(schema, nodes, self._load("relations", Relation)),
+            property_values={k: json.loads(body) for k, body in
+                             self.db.execute("SELECT id,body FROM property_values")},
+            signals=self._load("signal_configs", SignalConfig),
+            connections=self._load("connection_states", ConnectionState),
+        )
+        state.validate()
+        for key, rule in self._load("alarm_rules", AlarmRule).items():
+            if key != rule.rule_id:
+                raise ValueError("规则索引与标识不一致")
+            state.put_rule(rule)
+        if not row:
+            self.commit(state, state, (), schema=True)
         return state
 
     def _condition(self, topic: str, message: str | None, changes: list[AlarmChanged]):
@@ -175,7 +139,7 @@ class TwinStore:
             (rule.model_dump_json(), "rule/" + rule.rule_id),
         )
 
-    def commit(self, old: State, new: State, keys, *, schema=False, migrate=False):
+    def commit(self, old: State, new: State, keys, *, schema=False):
         """结构、能力、规则与故障状态共用一个事务。"""
         changes = []
         with self.db:
@@ -198,11 +162,6 @@ class TwinStore:
                 self._put("instances", key, node)
                 self._put("signal_configs", key, new.signals.get(key))
                 self._put("connection_states", key, new.connections.get(key))
-                self._put("external_bindings", key, new.bindings.get(key))
-                if key in new.missing:
-                    self.db.execute("INSERT OR IGNORE INTO missing_nodes VALUES(?)", (key,))
-                else:
-                    self.db.execute("DELETE FROM missing_nodes WHERE id=?", (key,))
                 if not node:
                     self.db.execute("INSERT INTO retired VALUES(?)", (key,))
                     self._condition("value/" + key, None, changes)
@@ -214,15 +173,6 @@ class TwinStore:
                     continue
                 self._put("alarm_rules", rid, rule)
                 self._condition("rule/" + rid, None, changes)
-                if migrate:
-                    # 旧版失锁和质量故障共用主题，只迁移仍活动的失锁事件。
-                    self.db.execute(
-                        """UPDATE incidents SET topic=? WHERE topic=? AND active=1
-                           AND message LIKE '% 失锁'""",
-                        ("rule/" + rid, "value/" + rule.node_id),
-                    )
-                    self._snapshot_rule(rule)
-
         return changes
 
     def save_samples(self, event: SamplesUpdated):

@@ -3,17 +3,26 @@
 import pytest
 from fastapi.testclient import TestClient
 from twin_app.config import Settings
-from twin_app.connectors.kuyuan import DEFAULT
+from twin_app.ontology import TwinSchema
 from twin_app.server import create_app
 from twin_app.bootstrap import build_service
 from twin_app.store import TwinStore
 
 
 @pytest.fixture
-def service(tmp_path):
+def example():
+    return TwinSchema(name="实验室", entity_types=[
+        dict(type_id="system", name="系统"), dict(type_id="module", name="模块"),
+        dict(type_id="device", name="设备"),
+        dict(type_id="signal", name="测点", capabilities={"timeseries_signal": "required"}),
+    ])
+
+
+@pytest.fixture
+def service(tmp_path, example):
     store = TwinStore(str(tmp_path / "unit.db"))
     try:
-        yield build_service(store, DEFAULT)
+        yield build_service(store, example)
     finally:
         store.close()
 

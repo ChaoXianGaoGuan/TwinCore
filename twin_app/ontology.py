@@ -1,4 +1,4 @@
-"""实体类型、局部属性和关系定义。旧版 levels 名称保留，顺序只用于展示。"""
+"""实体类型、局部属性和关系定义。类型顺序只用于展示。"""
 
 from datetime import date
 from math import isfinite
@@ -21,7 +21,6 @@ class Record(BaseModel):
 class Policies(Record):
     timeseries_signal: Policy = "disabled"
     connection_status: Policy = "disabled"
-    external_binding: Policy = "optional"
 
 
 class PropertyDefinition(Record):
@@ -69,21 +68,7 @@ class EntityType(Record):
     description: str = ""
     properties: tuple[PropertyDefinition, ...] = ()
     capabilities: Policies = Policies()
-    run_operation: bool = False  # 旧版任务声明，仅作元数据，不赋予控制权限。
     allowed_children: tuple[Key, ...] | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def legacy_caps(cls, data):
-        """旧模板列出的时序和连接能力均为必需，外部来源仍由连接器管理。"""
-        if isinstance(data, dict) and isinstance(data.get("capabilities"), (list, tuple)):
-            caps = data["capabilities"]
-            known = ("run_operation", "timeseries_signal", "connection_status")
-            if any(c not in known for c in caps) or len(set(caps)) != len(caps):
-                raise ValueError("旧版能力重复或无法识别")
-            return {**data, "run_operation": "run_operation" in caps,
-                    "capabilities": {c: "required" for c in caps if c != "run_operation"}}
-        return data
 
     @model_validator(mode="after")
     def distinct_properties(self) -> Self:
@@ -120,27 +105,27 @@ class RelationType(Record):
 
 class TwinSchema(Record):
     name: Name
-    levels: tuple[EntityType, ...] = Field(min_length=1)
+    entity_types: tuple[EntityType, ...] = ()
     relation_types: tuple[RelationType, ...] = ()
 
     @model_validator(mode="after")
     def validate_types(self) -> Self:
         """模板不能引用已删除的类型，不能静默把限制放宽成不限。"""
-        ids = {t.type_id for t in self.levels}
-        if len(ids) != len(self.levels):
+        ids = {t.type_id for t in self.entity_types}
+        if len(ids) != len(self.entity_types):
             raise ValueError("实体类型标识重复")
         if len({r.relation_type_id for r in self.relation_types}) != len(self.relation_types):
             raise ValueError("关系类型标识重复")
-        for allowed in [t.allowed_children for t in self.levels] + [
+        for allowed in [t.allowed_children for t in self.entity_types] + [
             end for r in self.relation_types for end in (r.source_types, r.target_types)
         ]:
             if allowed and (set(allowed) - ids or len(set(allowed)) != len(allowed)):
                 raise ValueError("类型限制中存在重复或已删除的类型")
         return self
 
-    def level(self, key: str) -> EntityType:
+    def get_type(self, key: str) -> EntityType:
         """按稳定标识查找类型，实例深度不参与选择。"""
-        for item in self.levels:
+        for item in self.entity_types:
             if item.type_id == key:
                 return item
         raise ValueError(f"未知实体类型 {key}")

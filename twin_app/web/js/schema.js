@@ -1,7 +1,7 @@
 import { $, el, button, panel, notify, request } from "./api.js";
 
 const policies = {disabled:"禁用", optional:"可选", required:"必须"};
-const caps = {timeseries_signal:"时序数据", connection_status:"连接状态", external_binding:"外部绑定"};
+const caps = {timeseries_signal:"时序数据", connection_status:"连接状态"};
 const formats = {text:"文本", number:"数值", boolean:"布尔", date:"日期", enum:"枚举"};
 const uid = () => "t" + crypto.randomUUID();
 let hasChanges = () => false;
@@ -60,13 +60,13 @@ export function editSchema(template, refresh) {
   const body = el("div", undefined, "body model");
   panel("类型库").append(list);
   panel("模板编辑").append(body);
-  let current = draft.levels[0];
+  let current = draft.entity_types[0] ?? draft.relation_types[0];
 
   // 新类型自动分配标识。复制时深拷贝并重新分配属性标识。
   function add(copy) {
     current = copy ? structuredClone(copy) : {
       name:"新实体类型", description:"", properties:[], allowed_children:null,
-      capabilities:{timeseries_signal:"disabled", connection_status:"disabled", external_binding:"optional"},
+      capabilities:{timeseries_signal:"disabled", connection_status:"disabled"},
     };
     current.type_id = uid();
     if (copy) {
@@ -75,7 +75,7 @@ export function editSchema(template, refresh) {
       current.allowed_children = current.allowed_children?.map(id =>
         id === copy.type_id ? current.type_id : id) ?? null;
     }
-    draft.levels.push(current);
+    draft.entity_types.push(current);
     draw();
   }
 
@@ -92,7 +92,7 @@ export function editSchema(template, refresh) {
     }
     section.append(el("small", title));
     const row = el("div", undefined, "row");
-    for (const t of draft.levels) {
+    for (const t of draft.entity_types) {
       row.append(check(t.name, ids.includes(t.type_id), on => {
         if (on) ids.push(t.type_id);
         else ids.splice(ids.indexOf(t.type_id), 1);
@@ -137,7 +137,7 @@ export function editSchema(template, refresh) {
   function draw() {
     list.replaceChildren(input(draft,"name","模型名称"));
     let active;
-    for (const [title, items] of [["实体类型",draft.levels],["关系类型",draft.relation_types]]) {
+    for (const [title, items] of [["实体类型",draft.entity_types],["关系类型",draft.relation_types]]) {
       list.append(el("h3", title + " · " + items.length));
       for (const item of items) {
         const entry = button(item.name || "未命名", () => { current = item; draw(); });
@@ -148,29 +148,32 @@ export function editSchema(template, refresh) {
         list.append(entry);
       }
       list.append(button("＋ 添加" + title, () => {
-        if (items === draft.levels) return add();
+        if (items === draft.entity_types) return add();
         current = {relation_type_id:uid(), name:"新关系类型", inverse_name:"",
           directed:true, source_types:[], target_types:[]};
         items.push(current);
         draw();
       }));
     }
+    if (!current) {
+      body.replaceChildren(el("h2","空白模型"),el("p","从左侧创建第一个实体类型，或使用外部脚本导入模型。","muted"));
+      return;
+    }
     const entity = !!current.type_id;
-    const group = entity ? draft.levels : draft.relation_types;
+    const group = entity ? draft.entity_types : draft.relation_types;
     const tools = el("div", undefined, "row");
     if (entity) tools.append(button("复制实体类型", () => add(current)));
     const remove = button("移除类型", () => {
       // 引用不能跟随删除自动清空，否则端点白名单会变为不限。
       if (entity) {
-        const refs = [...draft.levels.filter(t => t !== current && t.allowed_children?.includes(current.type_id)),
+        const refs = [...draft.entity_types.filter(t => t !== current && t.allowed_children?.includes(current.type_id)),
           ...draft.relation_types.filter(t => [...t.source_types,...t.target_types].includes(current.type_id))];
         if (refs.length) throw Error("请先移除以下类型中的引用 · " + refs.map(t => t.name).join("、"));
       }
       group.splice(group.indexOf(current), 1);
-      current = draft.levels[0];
+      current = draft.entity_types[0] ?? draft.relation_types[0];
       draw();
     }, "danger");
-    remove.disabled = entity && group.length === 1;
     tools.append(remove);
     body.replaceChildren(tools, input(current,"name","类型名称", v => active.textContent = v || "未命名"),
       el("small", "标识 · " + (current.type_id || current.relation_type_id)));
@@ -180,7 +183,7 @@ export function editSchema(template, refresh) {
       const row = el("div", undefined, "columns");
       for (const [key, title] of Object.entries(caps))
         row.append(select(current.capabilities, key, title, policies));
-      body.append(row, el("small","外部绑定由连接器提供。设置为必须后，仅允许同步创建。"));
+      body.append(row);
       properties(current.properties);
     } else {
       body.append(check("有方向",current.directed,v => { current.directed = v; draw(); }));

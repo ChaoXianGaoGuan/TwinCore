@@ -1,18 +1,15 @@
 """通用模型回归。覆盖模板迁移、索引恢复、连接器边界与关系约束。"""
 
-import json
 import sqlite3
 
 import pytest
 
-from twin_app.bootstrap import build_service
-from twin_app.connectors.kuyuan import DEFAULT, translate
-from twin_app.core import Conflict, Relation
+from twin_app.core import Relation
 from twin_app.ontology import TwinSchema
 
 
 def template():
-    return dict(name="实验室", levels=[
+    return dict(name="实验室", entity_types=[
         dict(type_id="optic", name="镜片", properties=[
             dict(property_id="size", name="直径", value_type="number", unit="mm"),
             dict(property_id="enabled", name="启用", value_type="boolean"),
@@ -32,12 +29,12 @@ def test_properties_migration(client):
         assert client.post("/api/nodes", json=dict(node, properties=invalid)).status_code == 422
     values = dict(size=0, enabled=False, day="2026-12-16", color="蓝")
     assert client.post("/api/nodes", json=dict(node, properties=values)).is_success
-    props = schema["levels"][0]["properties"]
+    props = schema["entity_types"][0]["properties"]
     props[0]["name"] = "镜片直径"
     props.append(dict(property_id="extra", name="备注", value_type="text"))
     assert client.put("/api/schema", json=schema).is_success
     service = client.app.state.service
-    assert service.store.restore(DEFAULT).property_values == {"m": values}
+    assert service.store.restore(TwinSchema(name="测试")).property_values == {"m": values}
     for field, value in [("unit", "cm"), ("required", True)]:
         target = props[0 if field == "unit" else -1]
         old = target.get(field, False)
@@ -56,7 +53,7 @@ def test_properties_migration(client):
     params["confirmation"] = preview["confirmation"]
     assert client.put("/api/schema", params=params, json=schema).is_success
     del values["size"]
-    assert service.store.restore(DEFAULT).property_values == {"m": values}
+    assert service.store.restore(TwinSchema(name="测试")).property_values == {"m": values}
 
 
 def test_tree_and_relation_constraints(client):
@@ -82,11 +79,11 @@ def test_tree_and_relation_constraints(client):
     reverse = dict(edge, relation_id="dup", source_id="c", target_id="b")
     assert client.put("/api/relations/dup", json=reverse).status_code == 409
     service = client.app.state.service
-    assert service.store.restore(DEFAULT).core.incoming["b"] == {"link"}
+    assert service.store.restore(TwinSchema(name="测试")).core.incoming["b"] == {"link"}
     preview = client.get("/api/nodes/b/delete-preview").json()
     assert preview["relations"] == ["link"]
     assert client.delete("/api/nodes/b", params=dict(revision=preview["structure_revision"])).is_success
-    restored = service.store.restore(DEFAULT)
+    restored = service.store.restore(TwinSchema(name="测试"))
     assert not restored.core.relations and set(restored.core.roots()) == {"a","c"}
 
 
@@ -100,7 +97,7 @@ def test_capability_lifecycle(client):
     assert tree["signals"]["m"]["unit"] == "V" and "m" in tree["connections"]
     assert client.patch("/api/nodes/m", json=dict(signal=False, connection=False)).is_success
     assert not client.get("/api/tree").json()["signals"]
-    caps = schema["levels"][0]["capabilities"]
+    caps = schema["entity_types"][0]["capabilities"]
     caps["timeseries_signal"] = "required"
     assert client.put("/api/schema", json=schema).is_success
     assert client.patch("/api/nodes/m", json=dict(signal=False)).status_code == 422
@@ -108,27 +105,6 @@ def test_capability_lifecycle(client):
     assert client.put("/api/schema", json=schema).is_success
     assert client.post("/api/nodes/m/property", json=dict(value=1)).is_success
     assert client.patch("/api/nodes/m", json=dict(signal=False)).status_code == 409
-    caps["external_binding"] = "required"
-    assert client.put("/api/schema", json=schema).status_code == 409
-
-
-def test_external_attributes_and_type_order(service):
-    draft = DEFAULT.model_dump(mode="json")
-    draft["levels"].reverse()
-    draft["levels"].insert(0,template()["levels"][0])
-    draft["levels"][-1]["properties"] = [dict(name="说明", property_id="note", value_type="text")]
-    schema = TwinSchema.model_validate(draft)
-    service.update_schema(schema)
-    entries = translate({"systems":[dict(systemId="lab", modules=[])]}, schema)
-    assert entries[0].node.type_id == "system"
-    key = entries[0].node.node_id
-    service.sync("kuyuan",schema,entries)
-    service.edit_node(key,properties={"note":"保留"})
-    with pytest.raises(Conflict):
-        service.edit_node(key,parent_id=None)
-    service.sync("kuyuan",schema,[])
-    service.sync("kuyuan",schema,entries)
-    assert service.store.restore(DEFAULT).property_values[key]["note"] == "保留"
 
 
 def test_failure_rolls_back_model(service):
@@ -144,35 +120,7 @@ def test_failure_rolls_back_model(service):
     with pytest.raises(sqlite3.Error):
         service.delete("m", before["structure_revision"])
     assert service.snapshot() == before
-    assert service.store.restore(DEFAULT).core.relations == before["relations"]
-
-def test_previous_template_and_samples_survive_reopen(service):
-    """直接恢复原版数组格式，验证实例身份与历史在模板扩展后保持不变。"""
-    db = service.store.db
-    legacy = dict(name="旧模板", levels=[
-        dict(type_id="system", name="系统", capabilities=["run_operation"]),
-        dict(type_id="signal", name="测点", capabilities=["timeseries_signal"]),
-    ])
-    with db:
-        db.execute("UPDATE template SET body=?", (json.dumps(legacy),))
-        db.execute("INSERT INTO instances VALUES('s',?)", (
-            json.dumps(dict(node_id="s", type_id="signal", name="电流", parent_id="root")),))
-        db.execute("INSERT INTO instances VALUES('root',?)", (
-            json.dumps(dict(node_id="root", type_id="system", name="平台")),))
-        db.execute("INSERT INTO signal_configs VALUES('s',?)", (json.dumps(dict(unit="A")),))
-        db.execute("INSERT INTO samples(node,body) VALUES('s',?)",
-                   (json.dumps(dict(value=0, collected_at=1)),))
-    restored = build_service(service.store, DEFAULT)
-    draft = restored.template().model_dump(mode="json")
-    assert draft["levels"][0]["run_operation"]
-    draft["levels"].append(template()["levels"][0])
-    restored.update_schema(TwinSchema.model_validate(draft))
-    restored.edit_node("s", parent_id=None)
-    snapshot = build_service(service.store, DEFAULT).snapshot()
-    assert snapshot["signals"]["s"].unit == "A"
-    assert snapshot["latest"]["s"].value == 0
-    assert snapshot["template"].level("signal").capabilities.timeseries_signal == "required"
-
+    assert service.store.restore(TwinSchema(name="测试")).core.relations == before["relations"]
 
 def test_unrestricted_edges_and_stale_preview(client):
     """不配置端点时允许跨类型关系和反馈，关系变动也会使删除预览过期。"""

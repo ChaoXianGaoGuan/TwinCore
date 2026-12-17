@@ -44,10 +44,8 @@ class Condition:
 
 
 def connection_issue(state: "State", key: str) -> str | None:
-    """目录状态与结构一起提交，删除时关闭已有事件。"""
+    """连接状态与结构一起提交，删除时关闭已有事件。"""
     node = state.core.nodes.get(key)
-    if node and key in state.missing:
-        return f"{node.name} 已从上游目录消失"
     if node and key in state.connections and state.connections[key].online is False:
         return f"{node.name} 离线"
     return None
@@ -75,7 +73,8 @@ class AlertEngine:
 
     def handle_upstream(self, event: UpstreamStatusChanged):
         """上游恢复时关闭原故障，连接失败时只维持一条活动记录。"""
-        self._apply([Condition("upstream", event.error)])
+        message = f"{event.source_id} · {event.error}" if event.error else None
+        self._apply([Condition("source/" + event.source_id, message)])
 
     def handle_samples(self, event: SamplesUpdated):
         """评估整批读数的质量和阈值条件，再一次性保存告警变化。"""

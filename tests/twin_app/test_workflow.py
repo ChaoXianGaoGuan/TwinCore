@@ -7,17 +7,17 @@ def test_offline_restart(tmp_path):
     path = tmp_path / "offline.db"
     app = create_app(Settings(db=str(path)))
     assert not path.exists()
-    levels = [
+    entity_types = [
         dict(type_id=f"L{i}", name=name)
         for i, name in enumerate(["园区", "楼栋", "楼层", "房间", "温度"])
     ]
-    levels[-1]["capabilities"] = ["timeseries_signal"]
+    entity_types[-1]["capabilities"] = {"timeseries_signal": "required"}
     with TestClient(app) as client:
         assert client.put(
-            "/api/schema", json=dict(name="建筑", levels=levels)
+            "/api/schema", json=dict(name="建筑", entity_types=entity_types)
         ).is_success
         parent = None
-        for level in levels:
+        for level in entity_types:
             node = client.post(
                 "/api/nodes",
                 json=dict(

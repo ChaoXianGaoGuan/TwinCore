@@ -13,8 +13,8 @@ from twin_app.store import TwinStore
 
 def setup_signal(service):
     """创建一条阈值为 60 的规则。"""
-    service.update_schema(TwinSchema(name="实验室", levels=[
-        dict(type_id="sensor", name="测点", capabilities=["timeseries_signal"])
+    service.update_schema(TwinSchema(name="实验室", entity_types=[
+        dict(type_id="sensor", name="测点", capabilities={"timeseries_signal": "required"})
     ]))
     service.create_node(node_id="p", type_id="sensor", name="温度")
     service.put_rule(AlarmRule(rule_id="high", node_id="p", name="过高",
@@ -71,7 +71,7 @@ def test_late_sample_history_and_restart(tmp_path):
     """源时钟倒序时仍保存历史，重启不把迟到值当成最新值。"""
     path = str(tmp_path / "late.db")
     store = TwinStore(path)
-    schema = TwinSchema(name="测试", levels=[dict(type_id="x", name="X")])
+    schema = TwinSchema(name="测试", entity_types=[dict(type_id="x", name="X")])
     try:
         service = build_service(store, schema)
         setup_signal(service)

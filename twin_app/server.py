@@ -10,18 +10,18 @@ from typing import Literal
 
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
+from pydantic import Field
 from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .bootstrap import build_service
 from .gateway import LiveGateway
 from .monitor import StorageMonitor
-from .connectors.kuyuan import DEFAULT
 from .core import Conflict, Missing, Relation
 from .alerts import AlarmRule
 from .signals import LatestValue
-from .ontology import Key, Name, Record, Scalar, TwinSchema
-from .runtime import Runtime
+from .ontology import EntityType, Key, Name, Record, Scalar, TwinSchema
+from .state import NewNode
 from .service import TwinService
 from .store import TwinStore
 
@@ -32,6 +32,7 @@ class ManualSignal(Record):
 
 
 class Edit(Record):
+    source_id: Key | None = None
     name: Name | None = None
     parent_id: Name | None = None
     properties: dict[Key, Scalar] | None = None
@@ -40,6 +41,7 @@ class Edit(Record):
 
 
 class Create(Record):
+    source_id: Key = "manual"
     name: Name
     properties: dict[Key, Scalar] | None = None
     connection: bool = False
@@ -55,8 +57,30 @@ class Observation(Record):
     quality: Literal["good", "bad", "stale"] = "good"
 
 
+class ModelBatch(Record):
+    model_id: Name
+    revision: int
+    entity_types: list[EntityType] = Field(default_factory=list)
+    entries: list[NewNode] = Field(default_factory=list)
+    rules: list[AlarmRule] = Field(default_factory=list)
+
+
+class Samples(Record):
+    source_id: Key
+    samples: dict[Name, LatestValue]
+
+
+class Connections(Record):
+    source_id: Key
+    states: dict[Name, bool | None]
+
+
+class SourceReport(Record):
+    error: Name | None
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """创建并注册工作台接口，数据库和采集任务留到应用启动时初始化。"""
+    """创建并注册工作台接口，数据库和监控任务留到应用启动时初始化。"""
     config = settings or Settings.from_env()
 
     @asynccontextmanager
@@ -65,18 +89,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         store = TwinStore(config.db)
         try:
             gateway = app.state.gateway = LiveGateway()
-            service = app.state.service = build_service(store, DEFAULT, gateway)
-            runtime = Runtime(service, config)
+            service = app.state.service = build_service(store, TwinSchema(name="空白模型"), gateway)
             monitor = StorageMonitor(config.db, config.disk_thresholds)
             service.update_storage(await asyncio.to_thread(monitor.measure))
             stop = asyncio.Event()
             task = asyncio.create_task(monitor.run(service.update_storage, stop))
             try:
-                runtime.start()
                 yield
             finally:
                 stop.set()
-                await asyncio.gather(task, asyncio.to_thread(runtime.close))
+                await task
         finally:
             store.close()
 
@@ -105,10 +127,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"detail": "数据库操作失败，请检查本地存储"}, status_code=503
         )
 
-    # 返回采集开关、磁盘监测结果、当前版本和各订阅者的健康状态。
+    # 返回磁盘监测结果、当前版本和各订阅者的健康状态。
     @app.get("/api/status")
     def status():
-        return dict(enabled=config.enabled, **service().status())
+        return service().status()
 
     # 读取当前生效的实体和关系类型模板。
     @app.get("/api/schema")
@@ -129,7 +151,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # 一次返回实例拓扑、各类索引、最新值和版本信息。
     @app.get("/api/tree")
     def tree():
-        return dict(enabled=config.enabled, **service().snapshot(include_status=True))
+        return service().snapshot(include_status=True)
+
+    # 所有来源共用追加接口，整批成功后才对外可见。
+    @app.post("/api/model/batch")
+    def add_batch(batch: ModelBatch):
+        return service().add_batch(batch.model_id, batch.revision, batch.entity_types,
+                                   batch.entries, batch.rules)
+
+    @app.get("/api/sources/{source_id}/targets")
+    def targets(source_id: Key):
+        return service().targets(source_id)
+
+    @app.put("/api/sources/{source_id}/status")
+    def report(source_id: Key, status: SourceReport):
+        service().report(source_id, status.error)
+        return {"ok": True}
+
+    @app.post("/api/connections/batch")
+    def connections(batch: Connections):
+        return service().update_connections(batch.source_id, batch.states)
+
+    @app.post("/api/samples/batch")
+    def samples(batch: Samples):
+        skipped = service().ingest(batch.source_id, batch.samples)
+        return {"accepted": len(batch.samples) - skipped, "skipped": skipped}
 
     # 按请求创建人工实例，成功后返回节点及其最终标识。
     @app.post("/api/nodes", status_code=201)
@@ -160,7 +206,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def preview(key: str):
         return service().preview(key)
 
-    # 校验预览版本后删除人工子树，返回已删除的节点标识。
+    # 校验预览版本后删除子树，返回已删除的节点标识。
     @app.delete("/api/nodes/{key}")
     def delete(key: str, revision: int):
         return service().delete(key, revision)

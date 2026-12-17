@@ -41,7 +41,7 @@ class TwinCore:
 
     def __post_init__(self):
         """重建派生索引。只有归属树禁止环，关系图允许反馈回路。"""
-        types = {t.type_id: t for t in self.schema.levels}
+        types = {t.type_id: t for t in self.schema.entity_types}
         for key, node in self.nodes.items():
             if node.type_id not in types:
                 raise Conflict(f"{node.type_id} 仍有实例或类型未定义")

@@ -19,7 +19,7 @@ def encode_change(change: Change, subscribers: dict):
         elif isinstance(event, StorageStatusUpdated):
             messages.append(dict(type="storage_status", storage=dict(event.status)))
         elif isinstance(event, UpstreamStatusChanged):
-            messages.append(dict(type="upstream_status", error=event.error))
+            messages.append(dict(type="upstream_status", source_id=event.source_id, error=event.error))
         elif isinstance(event, AlarmChanged):
             messages.append(dict(type=event.kind, alarm_id=event.alarm_id,
                                  topic=event.topic, message=event.message))

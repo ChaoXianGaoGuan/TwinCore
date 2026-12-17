@@ -52,8 +52,7 @@ export function monitor(data) {
       el("small", n.node_id),
       el("div", (p?.value ?? "—") + " " + data.signals[key].unit, "value"),
     );
-    if (data.missing.includes(key) ||
-        (Object.hasOwn(data.bindings, key) && (data.error || !data.enabled)))
+    if (data.source_errors[data.signals[key].source_id])
       body.append(el("p", "上游不可用，以上为最后一次记录", "danger"));
     if (data.signals[key].value_type === "waveform") {
       body.append(el("p", "当前仅同步波形目录"));

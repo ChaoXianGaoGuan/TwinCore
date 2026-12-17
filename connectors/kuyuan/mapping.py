@@ -1,0 +1,91 @@
+"""连接器私有映射。每个工作台数据库和数据来源独立保存一份。"""
+
+import argparse
+import json
+import os
+import re
+from urllib.parse import urlsplit
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+BRANCHES = (("systems", "system", "name"), ("modules", "module", "name"),
+            ("devices", "device", "displayName"), ("signals", "signal", "label"))
+
+
+def parser(description):
+    """两个命令共享网络、来源和映射目录选项，令牌不通过命令行传入。"""
+    cli = argparse.ArgumentParser(description=description)
+    cli.add_argument("--workbench", default="http://127.0.0.1:8000")
+    cli.add_argument("--upstream", default=os.getenv("TWIN_UPSTREAM_URL", "http://127.0.0.1:8790"))
+    cli.add_argument("--source", default="kuyuan", help="独立来源 ID，同一库中各采集端须不同")
+    cli.add_argument("--directory", type=Path, default=Path("runtime_data/connectors/kuyuan"))
+    return cli
+
+
+def token():
+    """只供上游客户端使用，严禁传给工作台或写入映射。"""
+    return os.getenv("TWIN_UPSTREAM_TOKEN", "simulator-read-token")
+
+
+def request(http, method, path, body=None):
+    """检查工作台响应，展示校验错误但不回显大批量数据。"""
+    response = http.request(method, "/api/" + path, json=body)
+    if response.is_error:
+        raise ValueError(f"{path} HTTP {response.status_code} {response.text[:400]}")
+    return response.json()
+
+
+def directory(tree):
+    """按厂商目录组织父子引用，缺失必需字段和重复 ID 都会中止解析。"""
+    rows = {}
+
+    def visit(parent, parent_key, depth):
+        children, kind, label = BRANCHES[depth]
+        for raw in parent[children]:
+            external = raw[kind + "Id"]
+            key = f"{kind}:{external}"
+            if not isinstance(external, str) or not external or key in rows:
+                raise ValueError(f"外部标识重复或无效 {key}")
+            rows[key] = dict(kind=kind, external=external, parent=parent_key,
+                             name=raw.get(label) or external, raw=raw)
+            if depth + 1 < len(BRANCHES):
+                visit(raw, key, depth + 1)
+
+    visit(tree, None, 0)
+    return rows
+
+
+class Mapping:
+    def __init__(self, options, model_id):
+        """一个来源绑定一个上游地址，禁止换库、换服务器后复用旧映射。"""
+        source = options.source
+        if source == "manual" or not re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,63}", source):
+            raise ValueError("使用字母开头的来源 ID，manual 为手工录入保留")
+        if not re.fullmatch("[0-9a-f]{32}", model_id):
+            raise ValueError("无效的工作台模型标识")
+        self.source = source
+        self.model_id = model_id
+        self.path = options.directory / model_id / (source + ".json")
+        self.upstream = options.upstream.rstrip("/")
+        url = urlsplit(self.upstream)
+        if url.scheme not in ("http", "https") or not url.hostname or url.username is not None or url.query or url.fragment:
+            raise ValueError("上游只接受不含凭据或查询参数的 HTTP 地址")
+        self.ids = {}
+        self.pending = {}
+        if self.path.exists():
+            data = json.loads(self.path.read_text(encoding="utf8"))
+            if (data["model_id"], data["source"], data["upstream"]) != (model_id, source, self.upstream):
+                raise ValueError("映射来源不匹配，请使用独立的 --source")
+            self.ids = data["ids"]
+            self.pending = data["pending"]
+            if len(set(self.ids.values())) != len(self.ids):
+                raise ValueError("映射中存在重复的内部 ID")
+
+    def save(self, ids, pending=None):
+        """完整写完再替换，保留已删除实体的映射以识别用户删除。"""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(mode="w", encoding="utf8", dir=self.path.parent, delete=False) as f:
+            json.dump(dict(model_id=self.model_id, source=self.source, upstream=self.upstream,
+                           ids=ids, pending=pending or {}), f, ensure_ascii=False, indent=2)
+        Path(f.name).replace(self.path)
+        self.ids = ids

@@ -3,10 +3,11 @@
 from datetime import datetime
 from typing import Literal
 
-from .ontology import Record
+from .ontology import Key, Record
 
 
 class LatestValue(Record):
+    source_id: Key = "manual"
     value: float | int | bool | str | None
     quality: Literal["good", "bad", "stale", "unavailable"] = "good"
     source_at: str | None = None
@@ -14,6 +15,7 @@ class LatestValue(Record):
 
 
 class SignalConfig(Record):
+    source_id: Key = "manual"
     unit: str = ""
     value_type: Literal["number", "boolean", "string", "waveform"] = "number"
 
