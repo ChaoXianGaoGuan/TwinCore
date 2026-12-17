@@ -21,11 +21,18 @@ export async function alerts(refresh) {
         }),
       );
     else op.textContent = "已确认";
+    const detail = el("td", item.rule
+      ? item.message + " · " + operators[item.rule.operator] + " " + item.rule.threshold
+      : item.message);
+    const sample = item.sample;
+    if (sample) {
+      detail.append(el("br"), el("small", "触发值 " + (sample.value ?? "—") + " · " + sample.quality
+        + " · 采集于 " + new Date(sample.collected_at * 1000).toLocaleString()
+        + (sample.source_at ? " · 源时间 " + sample.source_at : "")));
+    }
     row.append(
       el("td", new Date(item.created * 1000).toLocaleString()),
-      el("td", item.rule
-        ? item.message + " · " + operators[item.rule.operator] + " " + item.rule.threshold
-        : item.message),
+      detail,
       el(
         "td",
         item.active ? "活动" : "已恢复",

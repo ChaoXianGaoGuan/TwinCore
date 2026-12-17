@@ -11,7 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .alerts import AlarmRule, Condition, connection_issue
-from .events import AlarmChanged, SamplesUpdated
+from .events import AlarmChanged
 from .core import Relation, TwinCore, TwinNode
 from .signals import LatestValue, SignalConfig
 from .state import ConnectionState, State
@@ -35,6 +35,7 @@ class TwinStore:
             CREATE TABLE IF NOT EXISTS connection_states(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS alarm_rules(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS incident_rules(id INTEGER PRIMARY KEY, body TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS incident_samples(id INTEGER PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS retired(id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS samples(
                 seq INTEGER PRIMARY KEY, node TEXT, body TEXT, late INTEGER NOT NULL DEFAULT 0
@@ -115,6 +116,7 @@ class TwinStore:
             "INSERT INTO incidents(topic,message,created) VALUES(?,?,?)", (topic, message, time.time())
         )
         changes.append(AlarmChanged("alarm_raised", cursor.lastrowid, topic, message))
+        return cursor.lastrowid
 
     def retired(self, key: str) -> bool:
         """检查标识是否已封存，避免新节点继承已删除节点的历史。"""
@@ -130,14 +132,6 @@ class TwinStore:
         else:
             self.db.execute(f"INSERT OR REPLACE INTO {table} VALUES(?,?)",
                             (key, record.model_dump_json()))
-
-    def _snapshot_rule(self, rule):
-        """为活动事件保留首次触发时的规则，后续命中不覆盖原快照。"""
-        self.db.execute(
-            """INSERT OR IGNORE INTO incident_rules
-               SELECT id,? FROM incidents WHERE topic=? AND active=1""",
-            (rule.model_dump_json(), "rule/" + rule.rule_id),
-        )
 
     def commit(self, old: State, new: State, keys, *, schema=False):
         """结构、能力、规则与故障状态共用一个事务。"""
@@ -175,23 +169,27 @@ class TwinStore:
                 self._condition("rule/" + rid, None, changes)
         return changes
 
-    def save_samples(self, event: SamplesUpdated):
-        """历史订阅者只负责本批历史，不接触规则与告警。"""
+    def save_samples(self, samples: dict[str, LatestValue], late: frozenset[str]):
+        """将已筛选的历史批次写入同一事务，保留迟到标记。"""
         with self.db:
             self.db.executemany(
                 "INSERT INTO samples(node,body,late) VALUES(?,?,?)",
-                ((key, sample.model_dump_json(), key in event.late)
-                 for key, sample in event.samples.items()),
+                ((key, sample.model_dump_json(), key in late)
+                 for key, sample in samples.items()),
             )
 
     def save_conditions(self, conditions: list[Condition]):
-        """告警订阅者的独立事务，事件及其规则快照同成同败。"""
+        """告警订阅者的独立事务，事件、规则和触发观测同成同败。"""
         changes = []
         with self.db:
             for condition in conditions:
-                self._condition(condition.topic, condition.message, changes)
-                if condition.rule is not None:
-                    self._snapshot_rule(condition.rule)
+                incident_id = self._condition(condition.topic, condition.message, changes)
+                # 只有首次触发返回 ID，持续命中、确认和恢复都不覆盖当时的证据。
+                if incident_id is not None:
+                    if condition.rule is not None:
+                        self._put("incident_rules", incident_id, condition.rule)
+                    if condition.sample is not None:
+                        self._put("incident_samples", incident_id, condition.sample)
         return changes
 
     def history(self, key: str, limit: int, *, include_late=False):
@@ -207,13 +205,15 @@ class TwinStore:
         return history
 
     def incidents(self):
-        """按事件编号倒序读取最近 100 条记录，并附上当时的规则快照。"""
+        """按事件编号倒序读取最近 100 条记录，并附上触发时的规则和观测。"""
         rows = self.db.execute(
-            """SELECT i.*, r.body AS rule FROM incidents i
-               LEFT JOIN incident_rules r ON r.id=i.id ORDER BY i.id DESC LIMIT 100"""
+            """SELECT i.*, r.body AS rule, s.body AS sample FROM incidents i
+               LEFT JOIN incident_rules r ON r.id=i.id
+               LEFT JOIN incident_samples s ON s.id=i.id ORDER BY i.id DESC LIMIT 100"""
         )
         return [
-            dict(row, rule=json.loads(row["rule"]) if row["rule"] else None)
+            dict(row, rule=json.loads(row["rule"]) if row["rule"] else None,
+                 sample=json.loads(row["sample"]) if row["sample"] else None)
             for row in rows
         ]
 

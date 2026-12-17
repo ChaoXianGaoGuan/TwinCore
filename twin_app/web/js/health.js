@@ -2,6 +2,7 @@ import { $, el } from "./api.js";
 
 const labels = {
   history: "历史存储",
+  history_cache: "历史基准缓存",
   alerts: "告警引擎",
   disk_alerts: "磁盘告警",
   upstream_alerts: "采集告警",

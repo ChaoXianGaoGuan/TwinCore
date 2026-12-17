@@ -28,7 +28,9 @@ class TwinService:
         self._lock = threading.RLock()
         self._state = store.restore(default)
         self._latest = {}
-        for key in self._state.signals:
+        for key, config in self._state.signals.items():
+            if config.history.mode == "disabled":
+                continue
             if sample := store.latest(key):
                 self._latest[key] = sample
         self.change = Change(0, "startup")
@@ -37,6 +39,11 @@ class TwinService:
         self._bus = bus
         self._storage = {}
         self._dispatching = False
+
+    def history_policy(self, key: str):
+        """历史订阅者每轮读取已提交的实例策略。"""
+        with self._lock:
+            return self._state.signals[key].history
 
     def observation_context(self, key: str):
         """给同步处理器提供节点名称和当前规则，避免暴露可变索引。"""
@@ -161,6 +168,7 @@ class TwinService:
         connection: bool = False,
         properties=None,
         source_id="manual",
+        history=None,
     ) -> TwinNode:
         """创建人工节点并按类型配备能力，拒绝重复或已封存的标识。"""
         with self._writing():
@@ -171,8 +179,9 @@ class TwinService:
                 parent_id=parent_id,
             )
             config = None
-            if unit or value_type is not None or source_id != "manual":
-                config = SignalConfig(unit=unit, value_type=value_type or "number", source_id=source_id)
+            if unit or value_type is not None or source_id != "manual" or history is not None:
+                config = SignalConfig(unit=unit, value_type=value_type or "number", source_id=source_id,
+                                      history={} if history is None else history)
             entry = NewNode(node=node, signal=config, properties=properties or {},
                             connection=ConnectionState() if connection else None)
             self._add([entry], (), ())
@@ -216,7 +225,11 @@ class TwinService:
             old = self._state
             node = old.core.get(key)
             properties = fields.pop("properties", None)
-            source = fields.pop("source_id", None)
+            updates = {}
+            for field in ("source_id", "history"):
+                value = fields.pop(field, None)
+                if value is not None:
+                    updates[field] = value
             signal = fields.pop("signal", None)
             connection = fields.pop("connection", None)
             node = TwinNode.model_validate({**node.model_dump(), **fields})
@@ -238,11 +251,12 @@ class TwinService:
                 candidate.provision(key, connection=old.connections.get(key, ConnectionState()))
             elif connection is False:
                 candidate.connections.pop(key, None)
-            if source is not None:
+            if updates:
                 if key not in candidate.signals:
-                    raise ValueError("仅测点可以配置采样来源")
-                candidate.signals[key] = SignalConfig(**{**candidate.signals[key].model_dump(),
-                                                          "source_id": source})
+                    raise ValueError("仅测点可以配置采样来源和历史策略")
+                candidate.signals[key] = SignalConfig.model_validate(
+                    candidate.signals[key].model_dump() | updates
+                )
             self._commit(candidate, [key])
             return node
 

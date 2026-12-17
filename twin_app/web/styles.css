@@ -266,6 +266,7 @@ select {
   width: 100%;
   min-width: 0;
 }
+label[hidden] { display: none }
 label {
   display: block;
   margin: 12px 0 4px;

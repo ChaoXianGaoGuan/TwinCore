@@ -1,7 +1,9 @@
 """测点配置和观测值分别以节点标识索引，未采集时没有观测记录。"""
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
+
+from pydantic import Field, model_validator
 
 from .ontology import Key, Record
 
@@ -14,7 +16,20 @@ class LatestValue(Record):
     collected_at: float
 
 
+class HistoryPolicy(Record):
+    mode: Literal["disabled", "all", "interval", "on_change"] = "all"
+    interval_seconds: float | None = Field(default=None, gt=0, strict=True)
+
+    @model_validator(mode="after")
+    def check_interval(self) -> Self:
+        """只有间隔保存需要正数秒，其他模式不接受残留参数。"""
+        if (self.mode == "interval") != (self.interval_seconds is not None):
+            raise ValueError("仅间隔保存模式必须指定最小保存间隔")
+        return self
+
+
 class SignalConfig(Record):
+    history: HistoryPolicy = HistoryPolicy()
     source_id: Key = "manual"
     unit: str = ""
     value_type: Literal["number", "boolean", "string", "waveform"] = "number"

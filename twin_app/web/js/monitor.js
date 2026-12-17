@@ -1,3 +1,4 @@
+import { historyLabel } from "./instances.js";
 import { el, panel, request, button, notify } from "./api.js";
 let key,
   historyScroll = 0;
@@ -8,7 +9,7 @@ export function monitor(data) {
   const list = el("div", undefined, "tree");
   panel("测点 · " + signals.length).append(list);
   const body = el("div", undefined, "body");
-  panel("最近 100 次观测").append(body);
+  panel("最近 100 条历史记录").append(body);
   if (!signals.length) {
     body.append(
       el("p", "给类型启用时序数据能力，再在实例管理中创建测点。", "empty"),
@@ -49,9 +50,10 @@ export function monitor(data) {
       p = data.latest[key];
     body.replaceChildren(
       el("h2", n.name),
-      el("small", n.node_id),
+      el("small", n.node_id + " · " + historyLabel(data.signals[key].history)),
       el("div", (p?.value ?? "—") + " " + data.signals[key].unit, "value"),
     );
+    if (p) body.append(el("small", "采集于 " + new Date(p.collected_at * 1000).toLocaleString()));
     if (data.source_errors[data.signals[key].source_id])
       body.append(el("p", "上游不可用，以上为最后一次记录", "danger"));
     if (data.signals[key].value_type === "waveform") {

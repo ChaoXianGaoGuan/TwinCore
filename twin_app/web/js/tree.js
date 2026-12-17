@@ -1,4 +1,4 @@
-import { appendFields, available, editInstance, renderLinks } from "./instances.js";
+import { appendFields, available, editInstance, historyLabel, renderLinks } from "./instances.js";
 import { renderRules } from "./rules.js";
 import { $, el, button, panel, request } from "./api.js";
 
@@ -146,6 +146,7 @@ export function renderTree(data, refresh) {
     if (Object.hasOwn(data.signals, selected)) {
       line("数据类型", types[signal.value_type]);
       line("采样来源", signal.source_id);
+      line("历史保存", historyLabel(signal.history));
       if (data.latest[selected]?.source_id && data.latest[selected].source_id !== signal.source_id)
         line("读数来源", data.latest[selected].source_id);
       if (data.source_errors[signal.source_id])

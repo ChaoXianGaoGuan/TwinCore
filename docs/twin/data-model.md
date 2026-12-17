@@ -23,6 +23,19 @@
 - 删除人工子树前调用 delete-preview，提交 DELETE 时携带返回的 structure_revision 作为 revision 查询参数。结构变化会返回 409。历史保留，旧标识封存。
 - 告警确认不代表恢复。设备离线、异常质量、失锁和上游失败可产生告警，持续异常去重。
 
+## 每个实例的历史保存策略
+
+POST /api/nodes 与 PATCH /api/nodes/{key} 可传顶层 history，例如 `{"history":{"mode":"interval","interval_seconds":0.5}}`。批量导入在 entries[].signal.history 中配置。GET /api/tree 返回 signals 下对应实例的 history。编辑时省略 history 保持原策略，传入对象整体替换策略。关闭时序能力时不能同时设置策略。
+
+| mode | 行为 |
+|---|---|
+| all | 默认，保存所有观测，包括迟到观测 |
+| disabled | 不追加历史，重启不从旧历史恢复最新值 |
+| interval | 首条非迟到观测保存。后续按 collected_at 与最近成功保存的非迟到观测比较，达到最小间隔才保存。仅此模式必填 interval_seconds，支持正数小数秒 |
+| on_change | 首条非迟到观测保存。后续 value 或 quality 与最近成功保存的非迟到观测不同才保存，不比较时间戳，不设数值死区 |
+
+策略仅影响之后的写入，不清除旧记录。重启或编辑后仍使用已有历史作为比较基准。没有新采样时不会补点。实时更新、告警判断和前端通知独立于历史筛选。
+
 ## 存储与查询
 
 template 保存模板，instances 保存结构，retired 封存已删除的 ID，samples 保存历史，incidents 保存告警。GET /api/tree 返回 template、nodes、latest、revision、structure_revision、model_id 和 source_errors。历史按插入顺序返回最近 1 至 1000 条。GET /api/alerts 返回最近 100 条。详细请求契约见运行中的 /docs。
@@ -75,6 +88,8 @@ GET /api/rules 返回规则字典。PUT /api/rules/r1 创建或替换下列规�
 - 从下一次质量为 good 的采样开始判断。每条规则独立触发和恢复，主题为 rule/规则标识。质量异常单独告警，不能证明已有越限已经恢复。修改、停用或删除规则会关闭该规则的活动事件。历史事件的 rule 字段保留原始触发条件，非规则事件或无快照的旧记录为 null。
 - 导入脚本可以为新节点附带初始规则，重复导入不覆盖或重建用户修改、删除的规则。
 
+GET /api/alerts 的 sample 字段保存质量或规则告警首次触发时的完整观测，包括 value、quality、source_id、collected_at 和 source_at。无触发观测时为 null。关闭历史保存仍保留这份快照，确认、持续命中和恢复不覆盖快照。
+
 ## 采样与健康状态
 
 POST /api/nodes/{key}/property 成功表示读数已被实时模型接收，历史和告警订阅者的执行结果需另查 GET /api/status。未通过校验的批次不会发布。订阅失败不撤销实时值，也不自动补写。
@@ -82,14 +97,14 @@ POST /api/nodes/{key}/property 成功表示读数已被实时模型接收，历�
 GET /api/status 返回 revision，并返回以下内容。
 
 - storage 每 15 秒更新。checked_at 为 Unix 秒，total_bytes 和 free_bytes 为数据库所在分区的总量和剩余量，database_bytes 仅统计主库文件。thresholds_gib 依次为严重、警告、提醒阈值。level 取 normal、notice、warning、critical、unknown 或 memory。探测失败和内存库不返回容量。
-- subscribers 以订阅名称为键。history 表示历史批次，alerts 表示采样告警处理，websocket 表示通知调度成功与否，不保证客户端收到。healthy 初始为 null，之后为最近一次调用成功与否。last_success、last_failure 为 Unix 秒，last_error 为最近失败的错误类别。failure_count 统计失败次数，failed_samples 统计失败批次的总样本数。恢复后保留累计值，进程重启清零。各订阅者独立计数，同一批样本可能在多处受影响。
+- subscribers 以订阅名称为键。history 表示历史批次，history_cache 表示模型变更后的历史基准缓存维护，alerts 表示采样告警处理，websocket 表示通知调度成功与否，不保证客户端收到。healthy 初始为 null，之后为最近一次调用成功与否。last_success、last_failure 为 Unix 秒，last_error 为最近失败的错误类别。failure_count 统计失败次数，failed_samples 统计失败批次的总样本数。恢复后保留累计值，进程重启清零。各订阅者独立计数，同一批样本可能在多处受影响。
 
 
 ## 迟到观测
 
 当前读数与上一条实时读数的 source_at 都可解析时，按源时间比较。支持含时区的 ISO 8601 时间、十位 Unix 秒和十三位 Unix 毫秒。任一源时间不可解析时改用两条记录的 collected_at。严格早于上一条的读数才判为迟到，相等时按接收顺序更新。没有可用的源时间就无法可靠判断设备端的乱序。
 
-历史订阅者保存迟到读数，GET /api/signals/{key}/history 按写入顺序返回并附带 late 布尔值。重启恢复、最新值和实时告警均跳过迟到记录。
+仅 all 模式保存迟到读数，GET /api/signals/{key}/history 按写入顺序返回并附带 late 布尔值。重启恢复、最新值和实时告警均跳过迟到记录。
 
 ## WebSocket 增量协议
 

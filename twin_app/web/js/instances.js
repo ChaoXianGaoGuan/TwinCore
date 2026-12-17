@@ -2,6 +2,14 @@ import { $, el, button, request } from "./api.js";
 
 const verification = {unverified:"待验证", observed:"已观测", confirmed:"已确认"};
 const signalTypes = {number:"数值", boolean:"布尔", string:"文本"};
+const modes = {all:"全部保存", disabled:"不保存历史（仍留存告警快照）",
+  interval:"按最小间隔保存", on_change:"值或质量变化时保存"};
+
+// 详情和监控使用同一份保存策略说明。
+export function historyLabel(policy) {
+  return policy.mode === "interval" ? "最小间隔 " + policy.interval_seconds + " 秒" : modes[policy.mode];
+}
+
 const toggle = {no:"不启用", yes:"启用"};
 const options = items => Object.fromEntries(items.map(n => [n.node_id, n.name + " · " + n.node_id]));
 
@@ -65,6 +73,14 @@ export function editInstance(data, parent, node, dialog, done) {
       else Object.assign(body, config);
     } else if (hadSignal && form.value_type === "") body.signal = false;
     if (form.source_id && form.value_type !== "") body.source_id = form.source_id;
+    if (form.history_mode) {
+      body.history = {mode:form.history_mode};
+      if (form.history_mode === "interval") {
+        const seconds = Number(form.interval_seconds);
+        if (!(seconds > 0)) throw Error("最小保存间隔必须大于 0 秒");
+        body.history.interval_seconds = seconds;
+      }
+    }
     if (!node) Object.assign(body, {node_id:form.node_id || null, type_id:type.type_id});
     const result = await request(node ? "nodes/" + encodeURIComponent(key) : "nodes",
       node ? "PATCH" : "POST", body);
@@ -87,17 +103,25 @@ export function editInstance(data, parent, node, dialog, done) {
           hadSignal ? "keep" : optional ? "" : "number",optional]);
         if (!hadSignal) rows.push(["unit","测点单位（可选）", null, "",true]);
       }
+      const history = hadSignal ? data.signals[key].history : {mode:"all"};
+      rows.push(["history_mode","历史数据保存",modes,history.mode],
+        ["interval_seconds","最小保存间隔（秒）",null,history.interval_seconds ?? 10,false,"number"]);
     }
     extra.replaceChildren();
     appendFields(extra, rows);
     const form = $("editor").elements;
-    if (form.value_type) {
+    if (form.history_mode) {
+      // 未启用的控件同时退出表单校验与提交，避免残留间隔误传。
       const update = () => {
-        if (form.unit) form.unit.parentElement.hidden = !form.value_type.value;
-        form.source_id.disabled = !form.value_type.value;
-        form.source_id.parentElement.hidden = !form.value_type.value;
+        const enabled = form.value_type?.value !== "";
+        for (const field of [form.unit, form.source_id, form.history_mode, form.interval_seconds]) {
+          if (!field) continue;
+          field.disabled = !enabled || (field === form.interval_seconds && form.history_mode.value !== "interval");
+          field.parentElement.hidden = field.disabled;
+        }
       };
-      form.value_type.onchange = update;
+      if (form.value_type) form.value_type.onchange = update;
+      form.history_mode.onchange = update;
       update();
     }
   }

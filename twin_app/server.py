@@ -19,7 +19,7 @@ from .gateway import LiveGateway
 from .monitor import StorageMonitor
 from .core import Conflict, Missing, Relation
 from .alerts import AlarmRule
-from .signals import LatestValue
+from .signals import HistoryPolicy, LatestValue
 from .ontology import EntityType, Key, Name, Record, Scalar, TwinSchema
 from .state import NewNode
 from .service import TwinService
@@ -32,6 +32,7 @@ class ManualSignal(Record):
 
 
 class Edit(Record):
+    history: HistoryPolicy | None = None
     source_id: Key | None = None
     name: Name | None = None
     parent_id: Name | None = None
@@ -41,6 +42,7 @@ class Edit(Record):
 
 
 class Create(Record):
+    history: HistoryPolicy | None = None
     source_id: Key = "manual"
     name: Name
     properties: dict[Key, Scalar] | None = None

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Literal
 
 from .events import EventBus, SamplesUpdated, StorageStatusUpdated, UpstreamStatusChanged
 from .ontology import Key, Name, Record
-from .signals import SignalConfig
+from .signals import LatestValue, SignalConfig
 
 if TYPE_CHECKING:
     from .state import State
@@ -41,6 +41,7 @@ class Condition:
     topic: str
     message: str | None
     rule: AlarmRule | None = None
+    sample: LatestValue | None = None
 
 
 def connection_issue(state: "State", key: str) -> str | None:
@@ -85,7 +86,7 @@ class AlertEngine:
             name, rules = self._context(key)
             good = sample.quality == "good"
             message = None if good else f"{name} 数据异常 · {sample.quality}"
-            conditions.append(Condition("value/" + key, message))
+            conditions.append(Condition("value/" + key, message, sample=sample))
             if not good:
                 # 异常质量不能证明原有越限已恢复。
                 continue
@@ -93,5 +94,5 @@ class AlertEngine:
                 rid = rule.rule_id
                 hit = rule.matches(sample.value)
                 message = f"{name} {rule.name}" if hit else None
-                conditions.append(Condition("rule/" + rid, message, rule if hit else None))
+                conditions.append(Condition("rule/" + rid, message, rule if hit else None, sample))
         self._apply(conditions)
