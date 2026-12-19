@@ -2,7 +2,7 @@
 
 TwinCore 包含一个可离线运行的数字孪生工作台和一个独立的酷原 v2.1 本地模拟器。工作台支持独立实体类型、灵活归属树和跨节点关系，独立测点支持手工采样、曲线和告警。
 
-查看[前端静态原型与版本记录](docs/twin/prototypes/README.md)。拉取仓库后，直接用浏览器打开 `docs/twin/prototypes/index.html` 即可对比 V1、V2 和 V3。
+查看[前端静态原型与版本记录](docs/twin/prototypes/README.md)。拉取仓库后，直接用浏览器打开 `docs/twin/prototypes/index.html` 即可对比 V1、V2、V2.1 和 V3。
 
 ## 启动孪生工作台
 
