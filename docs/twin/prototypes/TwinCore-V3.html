@@ -1,0 +1,157 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TwinCore · V3 交互原型</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f8;color:#183449;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;--t:#00796e;--l:#dae4e9;font-variant-numeric:tabular-nums}
+header,.row,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,footer,aside,article,dialog{background:white}header{padding:0 24px;border-bottom:1px solid var(--l);gap:24px}strong{font-size:22px;letter-spacing:-.7px}strong span,.accent{color:var(--t)}nav button{border:0;border-radius:0;height:64px;font-weight:600;padding:0 16px;border-bottom:3px solid transparent}nav .active{border-color:var(--t);color:var(--t)}button,input,select{font:inherit;color:inherit;border:1px solid #cddbe1;border-radius:5px;padding:7px 12px;background:white}button{cursor:pointer}button:hover,.pick{background:#e0f4ef;color:var(--t)}.primary{background:var(--t);color:white;border-color:var(--t)}.primary:hover{background:#006058;color:white}.danger{color:#ae3932}small,footer,.sub{color:#63798a;font-size:13px}main{display:grid;grid-template-columns:240px minmax(0,1fr) 290px;min-height:calc(100vh - 108px)}aside{padding:20px 16px;border-inline:1px solid var(--l)}section{padding:24px;min-width:0}article{border:1px solid var(--l);border-radius:9px;margin:16px 0;overflow:auto}h2,h3,p{margin:0 0 12px}h2{font-size:21px}h3{font-size:15px}.pad{padding:18px}.grow{flex:1}.item{display:flex;align-items:center;text-align:left;width:100%;border:0;overflow-wrap:anywhere;gap:8px;margin:3px 0}.pill{font-size:12px;background:#e1f5ef;color:#007465;border-radius:5px;padding:3px 8px;white-space:nowrap}.warn{color:#a85207;background:#fff0dc}.dim{color:#617688;background:#edf2f6}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:12px;margin:16px 0}.grid button{text-align:left;padding:16px}.metric{font-size:27px;font-weight:600;margin:6px 0}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}td,th{padding:12px 16px;border-top:1px solid var(--l)}th{font-size:13px;background:#f7f9fb;color:#607587}hr{border:none;border-top:1px solid var(--l);margin:20px 0}aside button:not(.item){width:100%;margin:5px 0}label{display:block;margin:12px 0}input,select{display:block;width:100%;margin-top:4px}dialog{border:none;border-radius:12px;width:min(460px,94vw);padding:24px;color:inherit}dialog::backdrop{background:#0e2a4155}footer{padding:10px 20px;border-top:1px solid var(--l)}svg{width:100%;display:block}.link{border:none;color:var(--t);padding:2px;background:transparent}b,h2,p{overflow-wrap:anywhere}
+@media(max-width:1120px){main{grid-template-columns:205px minmax(0,1fr)}aside:last-child{grid-column:2}header{gap:8px}nav button{padding:0 8px}}
+@media(max-width:720px){main{display:block}header,section{padding:12px}nav{gap:0;width:100%;justify-content:space-between;order:4}nav button{font-size:13px;height:42px;padding:0 2px}aside:first-child{max-height:240px;overflow:auto}}
+</style>
+<header><strong><span>◈</span> TwinCore</strong><nav></nav><div class="grow"></div><small>V3　/　本地模拟 · 刷新还原</small><div id="reset"></div></header>
+<main><aside></aside><section></section><aside></aside></main><footer></footer><dialog><form><div id="fields"></div><p class="danger" role="alert"></p><div class="row"><div class="grow"></div><button type="button" onclick="this.closest('dialog').close()">取消</button><button class="primary">确定</button></div></form></dialog>
+<script>
+const $=q=>document.querySelector(q), names=['模板设计','实例管理','运行监控','规则管理','告警中心']
+let T=[],N=[],R=[],E=[],links=[],id=0,page=2,t,n,r,filter='全部',seq=0
+function type(name,signal=false,unit=''){let x={id:++id,name,signal,unit,props:[],allowed:null};T.push(x);return x}
+function node(name,type,parent=null){let x={id:++id,name,type,parent,values:{},samples:[]};N.push(x);return x}
+const pts=()=>N.filter(x=>x.type.signal),last=x=>x.samples.at(-1),path=x=>x.parent?path(x.parent)+' / '+x.name:x.name
+const desc=x=>[x,...N.filter(y=>y.parent===x).flatMap(desc)],active=x=>E.filter(e=>!e.end&&(!x||desc(x).includes(e.node)))
+const fmt=(x,v)=>v==null?'未采集':v+' '+x.type.unit,cond=q=>q.op+' '+q.limit+' '+q.node.type.unit
+const hit=(q,v=last(q.node)?.v)=>v!=null&&(q.op==='>'?v>q.limit:v<q.limit)
+function evaluate(q){
+ const a=E.find(e=>e.rule===q&&!e.end),s=last(q.node)
+ if(q.on&&hit(q)){if(!a)E.unshift({rule:q,node:q.node,name:q.name,where:path(q.node),test:cond(q),value:fmt(q.node,s.v),at:++seq})}
+ else if(a)a.end=++seq
+}
+function sample(x,v){x.samples.push({v,at:++seq});R.filter(q=>q.node===x).forEach(evaluate)}
+function rule(name,node,op,limit){let q={name,node,op,limit,on:true};R.push(q);evaluate(q);return q}
+function seed(){
+ let sys=type('光路'),dev=type('激光器'),meter=type('功率计'),p=type('功率测点',true,'mW'),c=type('温度测点',true,'℃')
+ sys.allowed=[dev,meter];dev.allowed=[p,c];meter.allowed=[p];dev.props=['设计波长 (nm)'];t=dev
+ let root=node('840 nm 光路',sys),a=node('激光器 L1',dev,root),b=node('功率计 P1',meter,root);a.values[dev.props[0]]='840';links.push([a,b,'光学传输'])
+ n=node('接收功率 S1',p,b);let u=node('输出功率',p,a),v=node('平台温度',c,a)
+ r=rule('接收功率过低',n,'<',80);rule('输出功率过高',u,'>',110);rule('平台温度过高',v,'>',28)
+ for(let i=0;i<24;i++){sample(u,+(103+Math.sin(i)).toFixed(1));sample(v,+(23.5+Math.sin(i/3)).toFixed(1));sample(n,i<18?+(101+Math.sin(i)*2).toFixed(1):[73,69,67,66,65,65.2][i-18])}
+}
+function el(tag,parent,text,cls=''){let x=document.createElement(tag);x.className=cls;if(text!=null)x.textContent=text;parent.append(x);return x}
+const div=(p,c='')=>el('div',p,null,c),row=p=>div(p,'row'),grow=p=>div(p,'grow'),hint=(p,s)=>el('small',p,s),title=(p,s)=>el('h3',p,s),pill=(p,s,c='')=>el('span',p,s,'pill '+c)
+function btn(p,s,fn,c=''){let b=el('button',p,s,c);b.type='button';b.onclick=fn;return b}
+function card(p,s){let a=el('article',p);el('b',div(a,'pad'),s);return a}
+function table(p,heads,rows){if(!rows.length)return el('div',p,'暂无记录','pad sub');let a=el('table',p),h=el('tr',a);heads.forEach(x=>el('th',h,x));for(let items of rows){let tr=el('tr',a);for(let v of items){let td=el('td',tr);if(typeof v==='function')v(td);else td.textContent=v}}}
+function openForm(name,build,save,action='保存'){
+ let f=$('#fields'),dlg=$('dialog'),err=$('form p');f.replaceChildren();err.textContent='';el('h2',f,name);build(f);$('form .primary').textContent=action
+ $('form').onsubmit=e=>{e.preventDefault();try{save();dlg.close();draw()}catch(ex){err.textContent=ex.message}};dlg.showModal()
+}
+function field(p,name,val='',options=null,required=true){let l=el('label',p,name),x=el(options?'select':'input',l);if(options)for(let [k,v] of options)el('option',x,v).value=k;x.value=val;x.required=required;if(required&&!options)x.pattern='.*\\S.*';return x}
+const check=(ok,msg)=>{if(!ok)throw Error(msg)},get=(a,x)=>a.find(y=>y.id==x.value),opts=a=>a.map(x=>[x.id,x.type?path(x):x.name])
+function go(i,x){page=i;if(x){if(i===0)t=x;else if(i===3)r=x;else n=x}draw()}
+function editType(x){
+ let name,mode,unit,children,props,used=N.filter(y=>y.type===x)
+ openForm(x?'编辑类型':'新建类型',f=>{
+ name=field(f,'类型名称',x?.name);mode=field(f,'能力',+!!x?.signal,[[0,'普通实体'],[1,'数值测点']]);unit=field(f,'测量单位',x?.unit||'mW',null,false)
+ children=field(f,'允许的子类型',x?.allowed===null||!x?'all':'list',[['all','不限'],['list','仅允许下方选中项，空选为叶节点']])
+ let box=div(f);for(let y of T){let l=el('label',box,y.name),a=el('input',l);a.type='checkbox';a.style.cssText='float:left;width:auto;margin-right:10px';a.checked=!!x?.allowed?.includes(y);a.value=y.id}
+ function sync(){box.hidden=children.value==='all'||mode.value==='1';children.parentNode.hidden=mode.value==='1';unit.parentNode.hidden=mode.value==='0'}
+ children.onchange=mode.onchange=sync;sync()
+ props=field(f,'静态属性名称（逗号分隔，文本）',x?.props.join('，'),null,false)
+ hint(f,'影响 '+used.length+' 个实例。已有实例时锁定能力和单位，移除属性需确认。')
+ mode.disabled=unit.disabled=!!used.length
+ },()=>{
+ let s=name.value.trim(),signal=!!+mode.value,a=signal?[]:children.value==='all'?null:T.filter(y=>$('#fields input[type=checkbox][value="'+y.id+'"]').checked),ps=props.value.split(/[,，]/).map(z=>z.trim()).filter(Boolean)
+ check(!T.some(y=>y!==x&&y.name===s),'类型重名');check(new Set(ps).size===ps.length,'属性名称重复')
+ check(!a||used.every(y=>N.every(z=>z.parent!==y||a.includes(z.type))),'已有子实例不符合约束')
+ let removed=x?.props.filter(k=>!ps.includes(k))||[]
+ if(removed.length){let count=used.reduce((sum,y)=>sum+removed.filter(k=>y.values[k]).length,0);check(confirm('移除 '+removed.join('、')+' 将清除 '+count+' 个属性值，继续？'),'已取消移除');used.forEach(y=>removed.forEach(k=>delete y.values[k]))}
+ t=Object.assign(x||type(s),{name:s,signal,unit:signal?unit.value.trim():'',props:ps,allowed:a});page=0
+ })
+}
+function editNode(x,parent=null,preset=null){
+ let name,par,kind,attrs,values,reading
+ openForm(x?'编辑实例':'新建实例',f=>{
+ name=field(f,'实例名称',x?.name);par=field(f,'所属实体',parent?.id||0,[[0,'根实例'],...opts(N.filter(y=>!y.type.signal&&(!x||!desc(x).includes(y))))]);kind=field(f,'实体类型','',[]);kind.disabled=!!x;attrs=div(f)
+ function fields(){attrs.replaceChildren();let k=get(T,kind);if(!k)return;values=k.props.map(key=>[key,field(attrs,key,x?.values[key]||'',null,false)]);reading=null;if(k.signal&&!x){reading=field(attrs,'初始模拟值 '+k.unit+'（可留空）','',null,false);reading.type='number';reading.step='any'}}
+ function update(){let a=get(N,par)?.type.allowed??T;kind.replaceChildren();for(let z of a)el('option',kind,z.name).value=z.id;if(x||preset)kind.value=(x?.type||preset).id;fields()}
+ par.onchange=update;kind.onchange=fields;update()
+ },()=>{let k=get(T,kind),p=get(N,par)||null;check(k&&(!x||x.type===k),'请选用兼容的类型或更换所属实体');n=x||node('',k,p);Object.assign(n,{name:name.value.trim(),parent:p,values:Object.fromEntries(values.map(([key,v])=>[key,v.value]))});if(reading?.value)sample(n,+reading.value);page=1})
+}
+function editRule(q,point){
+ let name,obj,op,num,preview
+ openForm(q?'编辑规则':'新建规则',f=>{
+ name=field(f,'规则名称',q?.name);obj=field(f,'监测对象',(q?.node||point||pts()[0]).id,opts(pts()));obj.disabled=!!q
+ op=field(f,'触发条件',q?.op||'<',[['<','低于'],['>','高于']]);num=field(f,'阈值',q?.limit??'');num.type='number';num.step='any';preview=div(f,'pad')
+ function test(){let x=get(N,obj),v=last(x)?.v;preview.textContent='当前值 '+fmt(x,v)+'　'+(v==null||!num.value?'等待数据或阈值':hit({op:op.value,limit:+num.value},v)?'条件命中':'未命中')}
+ obj.onchange=op.onchange=num.oninput=test;test();hint(f,'保存后立即按最新模拟值计算，已发生的事件保留快照。')
+ },()=>{r=q||rule(name.value.trim(),get(N,obj),op.value,+num.value);Object.assign(r,{name:name.value.trim(),op:op.value,limit:+num.value});evaluate(r);page=3})
+}
+function inputValue(x){let v;openForm('模拟采样 · '+x.name,f=>{v=field(f,'新读数 '+x.type.unit,last(x)?.v??'');v.type='number';v.step='any';hint(f,'每次提交一条观测，立即检查启用的规则。')},()=>sample(x,+v.value),'提交读数')}
+function graph(p,x){
+ let a=x.samples.slice(-40),qs=R.filter(q=>q.node===x&&q.on),vs=a.map(s=>s.v).concat(qs.map(q=>q.limit))
+ if(!a.length)return hint(p,'尚无读数，请模拟采样。')
+ let min=Math.min(...vs),max=Math.max(...vs),Y=v=>165-130*(v-min)/(max-min||1),X=i=>20+i*535/Math.max(a.length-1,1)
+ let svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 680 200');p.append(svg)
+ function shape(tag,attrs,s){let z=document.createElementNS(svg.namespaceURI,tag);for(let k in attrs)z.setAttribute(k,attrs[k]);if(s)z.textContent=s;svg.append(z)}
+ for(let i=0;i<5;i++)shape('path',{d:'M20 '+(35+i*32.5)+'h535',stroke:'#e4ebee'})
+ qs.forEach(q=>{shape('path',{d:'M20 '+Y(q.limit)+'h535',stroke:'#d88025','stroke-dasharray':'6 4'});shape('text',{x:565,y:Y(q.limit)+5,fill:'#a85207'},cond(q))})
+ shape('polyline',{points:a.map((s,i)=>X(i)+','+Y(s.v)).join(' '),stroke:'#008778',fill:'none','stroke-width':2.5})
+ a.forEach((s,i)=>shape('circle',{cx:X(i),cy:Y(s.v),r:3,fill:qs.some(q=>hit(q,s.v))?'#d47719':'#008778'}))
+ hint(p,'最近 '+a.length+' 次采样 · 按采样顺序排列 · 橙色按当前阈值标记')
+}
+function draw(){
+ t=T.includes(t)?t:T[0];r=R.includes(r)?r:R[0];n=N.includes(n)?n:N[0];if(page===2&&!n?.type.signal)n=pts()[0]
+ let [l,d]=$main.querySelectorAll('aside'),m=$('section'),nav=$('nav'),foot=$('footer')
+ for(let a of [l,d,m,nav,foot,$('#reset')])a.replaceChildren()
+ names.forEach((s,i)=>btn(nav,s+(i===4&&active().length?' · '+active().length:''),()=>go(i),i===page?'active':''))
+ btn($('#reset'),'从空白开始',()=>{if(confirm('清空本页模拟内容？刷新可恢复示例。')){T=[];N=[];R=[];E=[];links=[];seq=0;filter='全部';go(0)}})
+ hint(foot,T.length+' 个类型　 /　'+N.length+' 个实例　 /　'+pts().length+' 个测点');grow(foot);btn(foot,'活动告警 '+active().length,()=>{filter='活动';go(4)},'link')
+ let head=row(m);el('h2',head,names[page]);grow(head)
+ function item(s,on,fn,status=''){let b=btn(l,s,fn,'item '+(on?'pick':''));if(status){grow(b);pill(b,status,'warn')}return b}
+ function empty(msg,action,fn){el('p',m,msg);btn(m,action,fn,'primary')}
+ if(page===0){
+ title(l,'实体类型 · '+T.length);T.forEach(x=>item(x.name,x===t,()=>go(0,x)));btn(head,'＋ 新建类型',()=>editType(),'primary')
+ if(!t)return hint(m,'先创建实体类型，再根据类型建立实例。')
+ let used=N.filter(x=>x.type===t);title(d,t.name);btn(d,'编辑类型',()=>editType(t),'primary')
+ btn(d,'复制类型',()=>{let y=type(t.name+' 副本',t.signal,t.unit);while(T.some(z=>z!==y&&z.name===y.name))y.name+=' 副本';y.props=[...t.props];y.allowed=t.allowed?.map(k=>k===t?y:k)??null;go(0,y)})
+ btn(d,'删除类型',()=>{if(used.length||T.some(y=>y!==t&&y.allowed?.includes(t)))return alert('该类型被实例或其他类型引用，请先解除引用。');if(confirm('删除类型 '+t.name+'？')){T.splice(T.indexOf(t),1);draw()}},'danger')
+ hint(d,'已被 '+used.length+' 个实例使用');let a=div(card(m,t.name),'pad');pill(a,t.signal?'数值测点 · '+t.unit:'普通实体');el('p',a,'允许的子类型　'+(t.allowed===null?'不限':t.allowed.map(k=>k.name).join('、')||'禁止添加子节点'));el('p',a,'静态属性　'+(t.props.join('、')||'无'))
+ btn(a,'按此类型新建实例',()=>editNode(null,null,t),'primary');table(card(m,'使用此类型的实例'),['实例','归属'],used.map(x=>[p=>btn(p,x.name,()=>go(1,x),'link'),x.parent?.name||'根实例']))
+ }
+ if(page===1){
+ title(l,'实例树');function tree(y,i){let b=item(y.name,n===y,()=>go(1,y),active(y).length||'');b.style.paddingLeft=8+i*14+'px';N.filter(x=>x.parent===y).forEach(x=>tree(x,i+1))}
+ N.filter(y=>!y.parent).forEach(x=>tree(x,0))
+ if(!T.length)return empty('尚未定义实体类型','前往模板设计',()=>go(0))
+ btn(head,'＋ 添加根实例',()=>editNode(),'primary');if(!n)return hint(m,'从根实例开始建立模型。')
+ title(d,'实例操作');btn(d,'编辑实例 / 移动',()=>editNode(n,n.parent),'primary')
+ if(!n.type.signal&&n.type.allowed?.length!==0)btn(d,'＋ 添加子实例',()=>editNode(null,n))
+ btn(d,'复制为同级实例',()=>{let y=node(n.name+' 副本',n.type,n.parent);y.values={...n.values};go(1,y)});hint(d,'仅复制当前实例与属性。')
+ btn(d,'删除实例',()=>{let a=desc(n),q=R.filter(z=>a.includes(z.node)),b=links.filter(([u,v])=>a.includes(u)||a.includes(v));openForm('删除 '+n.name,f=>{el('p',f,'将删除 '+a.length+' 个实例、'+q.length+' 条规则，解除 '+b.length+' 条关系。保留告警快照。');hint(f,a.map(y=>y.name).join('、'))},()=>{q.forEach(z=>{z.on=false;evaluate(z)});N=N.filter(y=>!a.includes(y));R=R.filter(z=>!q.includes(z));links=links.filter(z=>!b.includes(z));n=n.parent},'确认删除')},'danger')
+ hint(m,path(n));let a=div(card(m,n.name),'pad');btn(a,n.type.name+' · 查看类型',()=>go(0,n.type),'link');n.type.props.forEach(k=>el('p',a,k+'　'+(n.values[k]||'未填写')))
+ if(n.type.signal){el('p',a,'最新值　'+fmt(n,last(n)?.v));btn(a,'查看监控',()=>go(2,n));btn(d,'＋ 新建规则',()=>editRule(null,n))}
+ else table(card(m,'直接下级'),['名称','类型'],N.filter(y=>y.parent===n).map(y=>[p=>btn(p,y.name,()=>go(1,y),'link'),y.type.name]))
+ let rel=card(m,'直接关系');table(rel,['起点','关系','终点','操作'],links.filter(([a,b])=>a===n||b===n).map(z=>[z[0].name,z[2],z[1].name,p=>btn(p,'解除',()=>{if(confirm('解除关系并保留双方实例？')){links.splice(links.indexOf(z),1);draw()}},'link')]))
+ if(N.length>1)btn(d,'＋ 添加关系',()=>{let k,y;openForm('从 '+n.name+' 建立关系',f=>{k=field(f,'关系名称');y=field(f,'目标实体',N.find(x=>x!==n).id,opts(N.filter(x=>x!==n)))},()=>links.push([n,get(N,y),k.value.trim()]))})
+ }
+ if(page===2){
+ title(l,'监控对象');pts().forEach(x=>item(x.name,x===n,()=>go(2,x),active(x).length?'告警':''))
+ if(!n)return empty('请先建立数值测点实例。',T.some(k=>k.signal)?'创建测点':'定义测点类型',()=>T.some(k=>k.signal)?editNode(null,null,T.find(k=>k.signal)):go(0))
+ let bad=pts().filter(x=>active(x).length).length,unknown=pts().filter(x=>!last(x)).length
+ pill(head,bad+' 个告警测点',bad?'warn':'');pill(head,unknown+' 个未采集','dim')
+ let g=div(m,'grid');for(let x of pts()){let b=btn(g,'',()=>go(2,x),x===n?'pick':'');hint(b,x.parent?.name||'根实例');el('div',b,x.name);el('div',b,fmt(x,last(x)?.v),'metric');let alarm=active(x).length;pill(b,alarm?'告警':!last(x)?'未采集':R.some(q=>q.node===x&&q.on)?'正常':'未设防',alarm?'warn':last(x)&&R.some(q=>q.node===x&&q.on)?'':'dim')}
+ let a=card(m,n.name+' · 模拟趋势');graph(div(a,'pad'),n);hint(m,path(n))
+ title(d,'测点检查器');el('b',d,n.name);el('div',d,fmt(n,last(n)?.v),'metric');btn(d,'模拟采样',()=>inputValue(n),'primary');btn(d,'查看实例',()=>go(1,n));el('hr',d);title(d,'关联规则')
+ R.filter(q=>q.node===n).forEach(q=>btn(d,q.name+'　'+(q.on?cond(q):'停用'),()=>go(3,q)))
+ btn(d,'＋ 新建规则',()=>editRule(null,n));if(active(n).length){el('hr',d);title(d,'活动告警');active(n).forEach(e=>el('p',d,e.name+' · '+(e.ack?'已确认':'待确认'),'danger'));btn(d,'查看告警',()=>{filter='活动';go(4)})}
+ }
+ if(page===3){
+ title(l,'全部规则');R.forEach(q=>item(q.name,q===r,()=>go(3,q)))
+ if(!pts().length)return empty('需要先创建测点','前往实例管理',()=>go(1))
+ btn(head,'＋ 新建规则',()=>editRule(),'primary')
+ table(card(m,'阈值规则'),['名称','测点','条件','最新值','判定'],R.map(q=>[p=>btn(p,q.name,()=>go(3,q),'link'),q.node.name,cond(q),fmt(q.node,last(q.node)?.v),p=>pill(p,!q.on?'停用':!last(q.node)?'未采集':hit(q)?'命中':'未命中',q.on&&hit(q)?'warn':'dim')]))
+ if(!r)return;title(d,r.name);hint(d,path(r.node));el('div',d,cond(r),'metric');btn(d,'编辑规则',()=>editRule(r),'primary');btn(d,r.on?'停用规则':'启用规则',()=>{r.on=!r.on;evaluate(r);draw()});btn(d,'查看监控',()=>go(2,r.node));btn(d,'删除规则',()=>{if(confirm('删除规则并关闭关联活动告警？历史快照将保留。')){r.on=false;evaluate(r);R.splice(R.indexOf(r),1);draw()}},'danger');hint(d,'停用或删除规则会关闭对应的活动事件。')
+ }
+ if(page===4){
+ title(l,'事件状态');for(let k of ['全部','活动','已关闭'])item(k,filter===k,()=>{filter=k;draw()})
+ hint(head,'确认只记录已知悉，不关闭告警。')
+ for(let e of E.filter(e=>filter==='全部'||(e.end?'已关闭':'活动')===filter)){let a=div(card(m,e.name+'　·　事件 #'+e.at),'pad');pill(a,e.end?'已关闭':'活动',e.end?'dim':'warn');pill(a,e.ack?'已确认':'待确认','dim');el('p',a,e.where);el('p',a,'首次触发 '+e.value+'　 /　触发条件 '+e.test);let b=row(a);if(!e.ack)btn(b,'确认告警',()=>{e.ack=true;draw()},'primary');if(N.includes(e.node))btn(b,'定位测点',()=>go(2,e.node));if(R.includes(e.rule))btn(b,'查看规则',()=>go(3,e.rule))}
+ if(!m.querySelector('article'))hint(m,'当前范围没有告警。');title(d,'事件摘要');el('p',d,'活动 '+active().length+'　/　累计 '+E.length);hint(d,'保留首次触发快照。读数恢复、修改条件后不再命中、停用或删除规则都会关闭事件。编号按模拟操作顺序生成。')
+ }
+}
+const $main=$('main');seed();draw()
+</script></html>
