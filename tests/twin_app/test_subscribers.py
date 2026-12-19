@@ -4,12 +4,14 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 
 from twin_app.alerts import AlarmRule
 from twin_app.config import Settings
 from twin_app.events import Change, SamplesUpdated
 from twin_app.monitor import StorageMonitor
 from twin_app.ontology import TwinSchema
+from twin_app.server import create_app
 from twin_app.signals import LatestValue
 
 
@@ -97,6 +99,20 @@ def test_api_failure_is_visible(client):
     for key in ("history", "alerts"):
         assert status[key]["last_error"] == "SQLITE_READONLY"
         assert status[key]["failure_count"] == status[key]["failed_samples"] == 1
+
+
+def test_storage_alert_isolated_from_host(tmp_path, disk_space):
+    """用同一临时库重启，验证低空间告警随模拟容量变化且不会重复创建。"""
+    settings = Settings(db=str(tmp_path / "storage.db"))
+    for free, level in [(64, "normal"), (12, "notice"), (64, "normal")]:
+        disk_space.free = free * 1024**3
+        with TestClient(create_app(settings)) as client:
+            assert client.get("/api/status").json()["storage"]["level"] == level
+            events = client.get("/api/alerts").json()
+            assert [e["topic"] for e in events if e["active"]] == (
+                ["system/storage"] if level == "notice" else []
+            )
+    assert len(events) == 1
 
 
 @pytest.mark.parametrize("free,level", [

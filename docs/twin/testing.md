@@ -10,6 +10,8 @@ Get-ChildItem twin_app/web/js/*.js | ForEach-Object { node --check $_.FullName }
 
 核心用例覆盖重复标识、跨层添加、模板冲突、目录缺失、事务回滚、并发创建、历史恢复、告警、删除预览及 WebSocket 通知。test_connector 读取归档目录的超稳腔分支。test_runtime 在临时目录启动模拟器的 ASGI 应用，使用 TestClient 检查批量采集，无需本地端口。
 
+`tests/twin_app` 中的 `disk_space` 测试夹具默认模拟剩余 64 GiB，仅替换监控模块的容量探测。临时 SQLite 文件、文件大小检测、磁盘分级和告警逻辑照常执行。专项测试可覆盖模拟容量。`test_storage_alert_isolated_from_host` 用同一库依次模拟 64、12、64 GiB，检查重启时告警产生与恢复。无需调整本机剩余空间或运行阈值。
+
 ## 手工验收
 
 - 使用独立临时库启动。修改模板为园区、楼栋、楼层、房间、温度，温度类型的时序数据设为必须。逐层添加，录入 0 和 23.8，查看监控与历史。
