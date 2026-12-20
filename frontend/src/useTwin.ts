@@ -1,6 +1,14 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
-import { indexModel, sameEdge, relationPayload, type EdgeDraft, type Edge, type Reading, type Snapshot } from './model.ts'
+import {
+  indexModel,
+  sameEdge,
+  relationPayload,
+  type EdgeDraft,
+  type Edge,
+  type Reading,
+  type Snapshot,
+} from './model.ts'
 import { request } from './api'
 export const useTwin = defineStore('twin', () => {
   const index = computed(() => data.value && indexModel(data.value))
@@ -16,6 +24,7 @@ export const useTwin = defineStore('twin', () => {
   const readings = shallowRef(new Map<string, Reading>())
   const error = ref('')
   const connected = ref(false)
+  const alarmVersion = ref(0)
   const busy = ref(false)
   let ws: WebSocket | undefined
   let retry = 0,
@@ -56,6 +65,11 @@ export const useTwin = defineStore('twin', () => {
       return
     }
     revision = frame.revision
+    if (frame.events.some((e) => e.type.startsWith('alarm_'))) alarmVersion.value++
+    if (frame.events.some((e) => e.type === 'upstream_status')) {
+      void refresh()
+      return
+    }
     for (const e of frame.events)
       if (e.samples) {
         const next = new Map(readings.value)
@@ -153,6 +167,7 @@ export const useTwin = defineStore('twin', () => {
     readings,
     error,
     connected,
+    alarmVersion,
     busy,
     start,
     refresh,

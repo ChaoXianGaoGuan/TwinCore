@@ -2,7 +2,7 @@
 
 TwinCore 包含一个可离线运行的数字孪生工作台和一个独立的酷原 v2.1 本地模拟器。工作台支持独立实体类型、灵活归属树和跨节点关系，独立测点支持手工采样、曲线和告警。
 
-正式前端设计基线为 [V2.1](docs/twin/prototypes/TwinCore-V2.1.html)。原生工作台保留在根路径。独立的 [Vue 模型工作台](frontend/README.md) 通过同一后端提供实例管理、实体类型、关系类型和关系建模。离线原型见[版本记录与复测方法](docs/twin/prototypes/README.md)。
+正式前端设计基线为 [V2.1](docs/twin/prototypes/TwinCore-V2.1.html)。原生工作台保留在根路径。独立的 [Vue 工作台](frontend/README.md) 通过同一后端提供实例管理、实体类型、关系类型、关系建模、实时监控和历史分析。离线原型见[版本记录与复测方法](docs/twin/prototypes/README.md)。
 
 [后端架构演进设计文档](docs/twin/backend-evolution.md) · [V2.1 后端开发需求](docs/twin/v2.1-backend-requirements.md) · [后端冗余字段与过度设计专项审查](docs/twin/backend-field-review.md)
 

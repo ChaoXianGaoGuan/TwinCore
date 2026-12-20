@@ -27,6 +27,9 @@ export function relationPayload(draft: EdgeDraft, original?: Edge): EdgeDraft {
   return original ? { ...original, ...draft } : draft
 }
 export interface Reading {
+  source_id: string
+  source_at: string | null
+  late?: boolean
   value: string | number | boolean | null
   quality: string
   collected_at: number
@@ -41,7 +44,17 @@ export interface Snapshot {
   property_values: Record<string, Record<string, string | number | boolean>>
   signals: Record<string, Signal>
   connections: Record<string, { source_id: string; online: boolean | null }>
-  rules: Record<string, { node_id: string; name: string }>
+  rules: Record<
+    string,
+    {
+      node_id: string
+      name: string
+      enabled: boolean
+      operator: string
+      threshold: string | number | boolean
+    }
+  >
+  source_errors: Record<string, string | null>
   latest: Record<string, Reading>
 }
 

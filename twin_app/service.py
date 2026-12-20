@@ -19,6 +19,7 @@ from .events import (
 )
 from .ontology import EntityType, TwinSchema
 from .store import TwinStore
+from .monitor_queries import MonitorQueries
 
 
 class TwinService:
@@ -26,6 +27,7 @@ class TwinService:
         """恢复结构与实时读数，具体订阅关系由启动入口装配。"""
         self.store = store
         self._lock = threading.RLock()
+        self.monitor_queries = MonitorQueries(store.path, store.db, self._lock)
         self._state = store.restore(default)
         self._latest = {}
         for key, config in self._state.signals.items():

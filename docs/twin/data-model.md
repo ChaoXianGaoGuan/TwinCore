@@ -90,6 +90,18 @@ capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两�
 {"source_id":"lab","samples":{"p":{"value":0,"quality":"good","collected_at":1797470000}}}
 ```
 
+## 监控只读查询
+
+时间参数 start、end 使用 Unix 秒，可带小数，范围包含起点、不含终点。起止颠倒或相等返回 422。旧历史和告警列表接口保持原有行为。
+
+| GET 路径 | 响应 |
+|---|---|
+| `/api/signals/{key}/history/range?start=...&end=...&limit=10000` | 按 collected_at、写入序号升序返回 items，附带 late。limit 为 1 到 10000，超限保留最近 limit 条并标记 truncated。缺少历史时返回空数组 |
+| `/api/alerts/active` | 所有活动告警的 items 与总数 total，包含已确认但尚未恢复的事件 |
+| `/api/alerts/range?start=...&end=...` | 按 created 查询区间内触发的事件，最多返回最新 10000 条。total 为本次返回条数，超限标记 truncated |
+
+告警摘要含 id、topic、message、created、acknowledged、可空的 node_id 与 rule_id。规则告警按触发快照关联测点，质量告警由 value/ 主题定位。系统告警不映射到测点。区间统计仅覆盖实际返回的有效数值，超限时应缩小时间范围。
+
 ## 告警规则
 
 GET /api/rules 返回规则字典。PUT /api/rules/r1 创建或替换下列规则，路径和正文的 rule_id 必须一致，已有规则不能换节点。DELETE /api/rules/r1 删除规则。

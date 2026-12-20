@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { Box, RefreshCw, ExternalLink } from 'lucide-vue-next'
+import { Box, RefreshCw, ExternalLink, MonitorDot } from 'lucide-vue-next'
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+const route = useRoute()
+const monitoring = computed(() => route.name === 'live' || route.name === 'history')
 import { storeToRefs } from 'pinia'
 import { useTwin } from './useTwin'
 declare const __WORKBENCH__: string
@@ -18,7 +22,16 @@ start()
       >TwinCore
     </div>
     <span class="model-name">{{ data?.template.name }}</span>
-    <span class="header-tab"><Box />模型</span>
+    <button
+      class="section-link"
+      :class="{ active: !monitoring }"
+      @click="$router.push({ name: 'instances', query: { id: twin.selected || undefined } })"
+    >
+      <Box />模型
+    </button>
+    <button class="section-link" :class="{ active: monitoring }" @click="$router.push('/live')">
+      <MonitorDot />监控
+    </button>
     <div class="spacer" />
     <span class="status" :class="{ offline: !connected || error }">{{
       error ? '读取失败' : connected ? '实时同步' : '正在重连'

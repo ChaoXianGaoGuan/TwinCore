@@ -24,6 +24,7 @@ class TwinStore:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
+        self.path = path
         self.db.executescript(
             """
             CREATE TABLE IF NOT EXISTS model(id INTEGER PRIMARY KEY CHECK(id=1), uid TEXT NOT NULL);
@@ -41,11 +42,13 @@ class TwinStore:
                 seq INTEGER PRIMARY KEY, node TEXT, body TEXT, late INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS by_node ON samples(node,seq DESC);
+            CREATE INDEX IF NOT EXISTS by_capture ON samples(node,json_extract(body,'$.collected_at'),seq);
             CREATE TABLE IF NOT EXISTS incidents(
               id INTEGER PRIMARY KEY, topic TEXT, message TEXT, created REAL,
               active INTEGER DEFAULT 1, acknowledged INTEGER DEFAULT 0
             );
             CREATE UNIQUE INDEX IF NOT EXISTS active_topic ON incidents(topic) WHERE active=1;
+            CREATE INDEX IF NOT EXISTS by_alarm_time ON incidents(created);
         """
         )
 

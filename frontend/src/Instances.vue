@@ -178,6 +178,13 @@ function attribute(id: string, unit: string) {
             </div>
           </section>
           <div class="meta-row" v-if="!graph">
+            <button
+              v-if="signal || children.length"
+              class="text"
+              @click="router.push({ name: 'live', query: { id: selected } })"
+            >
+              <Activity />实时监控
+            </button>
             <small>ID　{{ focus.node_id }}</small>
             <small v-if="Object.hasOwn(data.connections, selected)"
               >连接状态　{{
@@ -354,10 +361,8 @@ function attribute(id: string, unit: string) {
               <div>
                 <button class="text" @click="open(e)">
                   {{ index.kinds.get(e.relation_type_id)?.name }} ·
-                  {{
-                    index.nodes.get(e.source_id === selected ? e.target_id : e.source_id)?.name
-                  }}</button
-                >
+                  {{ index.nodes.get(e.source_id === selected ? e.target_id : e.source_id)?.name }}
+                </button>
               </div>
               <button class="remove" @click="open(e, true)">解除</button>
             </div>

@@ -226,6 +226,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return service().snapshot()["latest"]
 
     # 查询指定测点最近的历史记录，单次最多返回 1000 条。
+    @app.get("/api/signals/{key}/history/range")
+    def history_range(key: str, start: float = Query(allow_inf_nan=False),
+                      end: float = Query(allow_inf_nan=False), limit: int = Query(10000, ge=1, le=10000)):
+        return service().monitor_queries.history(key, start, end, limit)
+
+    @app.get("/api/alerts/active")
+    def active_alerts():
+        return service().monitor_queries.alerts()
+
+    @app.get("/api/alerts/range")
+    def alarm_range(start: float = Query(allow_inf_nan=False), end: float = Query(allow_inf_nan=False)):
+        return service().monitor_queries.alerts(start, end)
+
     @app.get("/api/signals/{key}/history")
     def history(key: str, limit: int = Query(100, ge=1, le=1000)):
         return service().history(key, limit, include_late=True)
