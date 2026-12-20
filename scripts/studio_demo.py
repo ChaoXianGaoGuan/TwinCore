@@ -8,10 +8,10 @@ import uvicorn
 
 from twin_app.bootstrap import build_service
 from twin_app.config import Settings
-from twin_app.core import Relation
-from twin_app.ontology import TwinSchema
+from twin_app.domain.core import Relation
+from twin_app.domain.ontology import TwinSchema
 from twin_app.server import create_app
-from twin_app.store import TwinStore
+from twin_app.persistence.store import TwinStore
 
 
 def populate(db: str):

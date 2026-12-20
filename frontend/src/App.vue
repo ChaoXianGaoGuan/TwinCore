@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useAlarms } from './useAlarms'
+import { useAlarms } from './modules/alarms/useAlarms'
 import { Bell, Box, RefreshCw, ExternalLink, MonitorDot } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
@@ -8,7 +8,7 @@ const alarmPage = computed(() => route.name === 'alerts' || route.name === 'rule
 const alarms = useAlarms()
 const monitoring = computed(() => route.name === 'live' || route.name === 'history')
 import { storeToRefs } from 'pinia'
-import { useTwin } from './useTwin'
+import { useTwin } from './shared/stores/useTwin'
 declare const __WORKBENCH__: string
 const originalUrl = __WORKBENCH__
 const twin = useTwin()

@@ -1,13 +1,13 @@
 """单进程应用的装配入口。业务服务无需了解具体有哪些消费者。"""
 
-from .alerts import AlertEngine
-from .events import (
+from .domain.alerts import AlertEngine
+from .events.bus import (
     Change, EventBus, ModelChanged, SamplesUpdated, StorageStatusUpdated, UpstreamStatusChanged,
 )
-from .history import HistoryRecorder
-from .ontology import TwinSchema
-from .service import TwinService
-from .store import TwinStore
+from .runtime.history import HistoryRecorder
+from .domain.ontology import TwinSchema
+from .application.service import TwinService
+from .persistence.store import TwinStore
 
 
 def build_service(store: TwinStore, default: TwinSchema, gateway=None) -> TwinService:

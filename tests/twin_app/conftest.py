@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from twin_app.config import Settings
-from twin_app.ontology import TwinSchema
+from twin_app.domain.ontology import TwinSchema
 from twin_app.server import create_app
 from twin_app.bootstrap import build_service
-from twin_app.store import TwinStore
+from twin_app.persistence.store import TwinStore
 
 
 @pytest.fixture(autouse=True)
@@ -16,7 +16,7 @@ def disk_space(monkeypatch):
     """只隔离监控模块的容量探测，保留实际临时库大小、阈值判断和告警订阅。"""
     usage = SimpleNamespace(total=100 * 1024**3, free=64 * 1024**3)
     # 替换模块内引用，避免改动 pytest 和其他库共用的 shutil。
-    monkeypatch.setattr("twin_app.monitor.shutil", SimpleNamespace(disk_usage=lambda directory: usage))
+    monkeypatch.setattr("twin_app.runtime.monitor.shutil", SimpleNamespace(disk_usage=lambda directory: usage))
     return usage
 
 

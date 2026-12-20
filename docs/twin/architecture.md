@@ -4,23 +4,25 @@
 
 TwinCore 在一个进程内运行。浏览器通过 REST 读取平铺快照，通过 WebSocket 接收带版本的增量帧。FastAPI 生命周期创建数据库、服务和磁盘监控任务，退出时先停监控再关数据库。连接器是独立 HTTP 客户端。
 
+下表路径相对于 `twin_app/`。启动入口仍为 `server.py`。测试位于 `tests/twin_app/`，按职责归档，跨模块流程放在 `integration/`，共用夹具保留在根目录的 `conftest.py`。
+
 | 修改目标 | 入口 | 约束 |
 |---|---|---|
-| 实体与关系类型 | ontology.py | 属性归类型所有，能力按策略配置，类型与深度解耦 |
-| 节点校验、子树与冲突 | core.py | 不访问外部资源 |
-| 能力配置、连接状态与规则索引 | state.py | State 将拓扑和各类索引组成同一份候选状态，按模板能力补齐和校验 |
-| 测点类型、观测值 | signals.py | 类型校验区分布尔和数值，波形仅发现 |
-| 写入、来源、删除预览 | service.py | 同一把锁保护所有读写 |
-| 历史筛选 | history.py | HistoryRecorder 逐实例筛选，成功提交后才更新比较基准，节点编辑或删除时清除对应缓存 |
-| 只读连接 | query_reader.py | 文件库每次查询独立只读连接，私有内存库在服务锁内复制行 |
-| 告警查询 | alarm_queries.py | 以事件身份和触发快照独立筛选和翻页，不咨询实时引擎或当前规则 |
-| 监控查询 | monitor_queries.py | 采集区间、活动告警及触发标记。文件库按请求单独打开只读连接，内存库用服务锁复制行。首次启动会创建采集时间表达式索引和告警时间索引，旧库无需改写样本 |
-| 表结构、历史、活动告警 | store.py | 一个公开写方法对应一次 SQLite 事务 |
-| 告警条件 | alerts.py | AlertEngine 按批评估质量和有效读数，事件与规则快照同事务落盘 |
+| 实体与关系类型 | domain/ontology.py | 属性归类型所有，能力按策略配置，类型与深度解耦 |
+| 节点校验、子树与冲突 | domain/core.py | 不访问外部资源 |
+| 能力配置、连接状态与规则索引 | domain/state.py | State 将拓扑和各类索引组成同一份候选状态，按模板能力补齐和校验 |
+| 测点类型、观测值 | domain/signals.py | 类型校验区分布尔和数值，波形仅发现 |
+| 写入、来源、删除预览 | application/service.py | 同一把锁保护所有读写 |
+| 历史筛选 | runtime/history.py | HistoryRecorder 逐实例筛选，成功提交后才更新比较基准，节点编辑或删除时清除对应缓存 |
+| 只读连接 | queries/base.py | 文件库每次查询独立只读连接，私有内存库在服务锁内复制行 |
+| 告警查询 | queries/alarms.py | 以事件身份和触发快照独立筛选和翻页，不咨询实时引擎或当前规则 |
+| 监控查询 | queries/monitor.py | 采集区间、活动告警及触发标记。文件库按请求单独打开只读连接，内存库用服务锁复制行。首次启动会创建采集时间表达式索引和告警时间索引，旧库无需改写样本 |
+| 表结构、历史、活动告警 | persistence/store.py | 一个公开写方法对应一次 SQLite 事务 |
+| 告警条件 | domain/alerts.py | AlertEngine 按批评估质量和有效读数，事件与规则快照同事务落盘 |
 | 应用装配 | bootstrap.py | 每次启动创建一个 EventBus，组装服务、告警、历史和可选的 WebSocket 网关 |
-| 实时推送 | gateway.py | 每连接独立的有界队列，网络发送在业务锁外 |
-| 进程内订阅 | events.py | 按注册顺序同步调用，独立记录每个订阅者的处理结果 |
-| 磁盘空间 | monitor.py | 通过应用生命周期任务检查数据库所在分区，文件系统探测不占服务锁 |
+| 实时推送 | runtime/gateway.py | 每连接独立的有界队列，网络发送在业务锁外 |
+| 进程内订阅 | events/bus.py | 按注册顺序同步调用，独立记录每个订阅者的处理结果 |
+| 磁盘空间 | runtime/monitor.py | 通过应用生命周期任务检查数据库所在分区，文件系统探测不占服务锁 |
 | 上游协议 | connectors/kuyuan/client.py、mapping.py | 仅连接器持有外部标识与地址 |
 | 手动导入与持续采集 | connectors/kuyuan/import_model.py、collect.py | 只通过标准 HTTP API 访问工作台 |
 | 路由、生命周期 | server.py | 请求验证、错误映射和静态页面 |

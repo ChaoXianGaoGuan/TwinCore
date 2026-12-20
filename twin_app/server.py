@@ -15,15 +15,15 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .bootstrap import build_service
-from .gateway import LiveGateway
-from .monitor import StorageMonitor
-from .core import Conflict, Missing, Relation
-from .alerts import AlarmRule
-from .signals import HistoryPolicy, LatestValue
-from .ontology import EntityType, Key, Name, Record, Scalar, TwinSchema
-from .state import NewNode
-from .service import TwinService
-from .store import TwinStore
+from .runtime.gateway import LiveGateway
+from .runtime.monitor import StorageMonitor
+from .domain.core import Conflict, Missing, Relation
+from .domain.alerts import AlarmRule
+from .domain.signals import HistoryPolicy, LatestValue
+from .domain.ontology import EntityType, Key, Name, Record, Scalar, TwinSchema
+from .domain.state import NewNode
+from .application.service import TwinService
+from .persistence.store import TwinStore
 
 
 class ManualSignal(Record):

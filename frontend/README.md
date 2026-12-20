@@ -46,11 +46,17 @@ npm.cmd --prefix frontend run build
 
 开发时保持后端运行，另开终端执行 `npm.cmd --prefix frontend run dev`。打开终端输出的 `/studio/` 地址。开发代理把 `/api` 和 `/ws` 转发给同一个后端，默认是 127.0.0.1 的 8000 端口。用示例库开发时先在该终端设置 `$env:TWIN_API = "http://127.0.0.1:8011"`。构建版本始终使用同源 API。
 
+## 源码目录
+
+- `src/main.ts` 和 `src/App.vue` 负责路由注册与工作台入口，`src/styles/` 保存全局样式。
+- `src/modules/` 按 `model`、`monitor`、`alarms` 划分业务页面、组件和样式，`tests/` 使用相同的模块名。
+- `src/shared/` 存放跨模块使用的数据类型、索引、请求、状态和组件。
+
 ## 同步与边界
 
 - `Instances.vue` 组合实体树、详情和局部拓扑，`Types.vue` 组合两种类型的列表和详情。`NodePanel.vue` 与 `SchemaEditor.vue` 保留独立草稿。模板变更使用后端预检确认值，子树删除使用预览时的结构版本。普通实例编辑提交前会复查模型和结构版本，仍存在复查后并发写入的时间窗口。
 
-- `src/useTwin.ts` 读取 `GET /api/tree` 并监听 `/ws/live`。重连、版本缺口和结构事件触发快照刷新，采样事件只更新读数。树和图共用 `src/model.ts` 中的索引，显示名称不参与身份判断。
+- `src/shared/stores/useTwin.ts` 读取 `GET /api/tree` 并监听 `/ws/live`。重连、版本缺口和结构事件触发快照刷新，采样事件只更新读数。树和图共用 `src/shared/model.ts` 中的索引，显示名称不参与身份判断。
 - `RelationEditor.vue` 根据关系类型限制列出端点，提交 `PUT /api/relations/{rid}` 或 `DELETE /api/relations/{rid}`。编辑时保留 ID 和原工作台写入的附加信息。解除不改变实体归属。
 - 编辑期间若远端变更同一关系，保留草稿并阻止覆盖。提交前再次读取快照核对。现有接口没有关系版本条件写入，核对和写入之间极短时间内的并发仍可能覆盖。多人强一致编辑需要后端在写锁内校验版本。
 - 只在可信本机环境中使用。工作台显示实际连接到的模型，示例数据只由独立启动脚本生成。
