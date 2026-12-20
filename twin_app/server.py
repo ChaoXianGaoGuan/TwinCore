@@ -231,6 +231,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                       end: float = Query(allow_inf_nan=False), limit: int = Query(10000, ge=1, le=10000)):
         return service().monitor_queries.history(key, start, end, limit)
 
+    @app.get("/api/alerts/history")
+    def alarm_history(start: float | None = Query(None, allow_inf_nan=False),
+                      end: float | None = Query(None, allow_inf_nan=False),
+                      active: bool | None = None, acknowledged: bool | None = None,
+                      node_id: Name | None = None, rule_id: Key | None = None,
+                      limit: int = Query(30, ge=1, le=100), cursor: str | None = Query(None, max_length=1000)):
+        return service().alarm_queries.page(start, end, active, acknowledged, node_id, rule_id, limit, cursor)
+
     @app.get("/api/alerts/active")
     def active_alerts():
         return service().monitor_queries.alerts()

@@ -1,24 +1,11 @@
 """监控只读查询。文件库不占用业务写锁，内存库只在提取行时持锁。"""
 
 import json
-import sqlite3
-from contextlib import closing
-from pathlib import Path
+
+from .query_reader import ReadOnlyQueries
 
 
-class MonitorQueries:
-    def __init__(self, path, db, lock):
-        self._uri = None if str(path) == ":memory:" else Path(path).resolve().as_uri() + "?mode=ro"
-        self._memory = db if not self._uri else None
-        self._lock = lock
-
-    def _read(self, sql, args):
-        if self._memory is not None:
-            with self._lock:
-                return self._memory.execute(sql, args).fetchall()
-        with closing(sqlite3.connect(self._uri, uri=True, timeout=3)) as reader:
-            return reader.execute(sql, args).fetchall()
-
+class MonitorQueries(ReadOnlyQueries):
     def history(self, key, start, end, limit):
         if start >= end:
             raise ValueError("结束时间必须晚于开始时间")

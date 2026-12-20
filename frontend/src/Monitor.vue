@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { storeToRefs } from 'pinia'
+import { useAlarms } from './useAlarms'
 import { computed, ref, shallowRef, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -36,6 +38,9 @@ const twin = useTwin(),
   route = useRoute(),
   router = useRouter()
 const history = computed(() => route.name === 'history')
+const archived = computed(() =>
+  history.value && route.query.event && typeof route.query.id === 'string' ? route.query.id : null,
+)
 const index = computed(() => twin.index!),
   data = computed(() => twin.data!)
 const nodes = computed(() => [...index.value.nodes.values()])
@@ -77,25 +82,7 @@ const view = ref(-1),
   problem = ref('')
 const confirmDelete = ref(false)
 const custom = computed(() => views.value[view.value])
-const active = shallowRef<Alarm[]>([]),
-  alarmError = ref('')
-let generation = 0
-watch(
-  [data, () => twin.alarmVersion],
-  async () => {
-    const g = ++generation
-    try {
-      const res = await request<Page<Alarm>>('alerts/active')
-      if (g === generation) {
-        active.value = res.items
-        alarmError.value = ''
-      }
-    } catch {
-      if (g === generation) alarmError.value = '活动告警读取失败，请刷新重试'
-    }
-  },
-  { immediate: true },
-)
+const { active, alarmError } = storeToRefs(useAlarms())
 const alarms = computed(() => {
   const map = new Map<string, Alarm[]>()
   for (const a of active.value) if (a.node_id) map.set(a.node_id, [...(map.get(a.node_id) ?? []), a])
@@ -200,8 +187,8 @@ watch(
       pin.value = false
       curve.value = selected.value
     }
-    if (compare.value.some((id) => !list.includes(id)))
-      compare.value = compare.value.filter((id) => list.includes(id))
+    if (compare.value.some((id) => id !== archived.value && !list.includes(id)))
+      compare.value = compare.value.filter((id) => id === archived.value || list.includes(id))
   },
   { immediate: true },
 )
@@ -223,6 +210,23 @@ watch(
   { immediate: true },
 )
 const analysisKey = ref(0)
+
+watch(
+  () => route.query.event,
+  (event) => {
+    if (!event) {
+      analysisKey.value++
+      compare.value = compare.value.filter((id) => ids.value.includes(id))
+      return
+    }
+    const key = route.query.id
+    if (history.value && typeof event === 'string' && typeof key === 'string' && key) {
+      compare.value = [key]
+      analysisKey.value++
+    }
+  },
+  { immediate: true },
+)
 function analyze(list: string[]) {
   analysisKey.value++
   compare.value = [...list]
@@ -422,14 +426,14 @@ function state(id: string) {
         <button :class="{ active: !history }" @click="router.push('/live')"><Activity />实时监控</button>
         <button :class="{ active: history }" @click="router.push('/history')"><Clock3 />历史分析</button>
       </div>
-      <section class="welcome" v-if="!ids.length">
+      <section class="welcome" v-if="!ids.length && !archived">
         <Activity />
         <h1>暂无测点</h1>
         <button class="btn primary" @click="router.push('/instances')">前往实例管理</button>
       </section>
       <History
         v-show="history"
-        v-if="ids.length && (history || compare.length)"
+        v-if="(ids.length || archived) && (history || compare.length)"
         :key="analysisKey"
         :visible="history"
         :ids="compare"
@@ -529,10 +533,7 @@ function state(id: string) {
               <button class="text" @click="pin = !pin"><Pin />{{ pin ? '已固定' : '固定' }}</button
               ><button class="text" @click="expanded = !expanded">
                 <Maximize2 />{{ expanded ? '还原' : '展开' }}</button
-              ><button
-                aria-label="关闭曲线"
-                @click="setCurve('')"
-              >
+              ><button aria-label="关闭曲线" @click="setCurve('')">
                 <X />
               </button>
             </div>
@@ -588,15 +589,16 @@ function state(id: string) {
             >
               录入观测值
             </button>
-            <button
-              class="btn"
-              @click="setCurve(selected)"
-            >
-              查看实时曲线
-            </button>
+            <button class="btn" @click="setCurve(selected)">查看实时曲线</button>
             <button class="btn" @click="analyze([selected])">分析当前测点</button>
             <button class="text" @click="router.push({ name: 'instances', query: { id: selected } })">
               查看实例
+            </button>
+            <button class="text" @click="router.push({ name: 'rules', query: { node: selected } })">
+              告警规则
+            </button>
+            <button class="text" @click="router.push({ name: 'alerts', query: { node: selected } })">
+              告警记录
             </button>
           </section>
         </aside>

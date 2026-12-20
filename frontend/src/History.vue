@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
+import { useAlarms } from './useAlarms'
+import { condition } from './alerts'
+import { useRoute } from 'vue-router'
 import Trend from './Trend.vue'
 import { useTwin } from './useTwin'
 import { request } from './api'
@@ -21,6 +24,26 @@ const from = ref(local(start.value)),
   to = ref(local(end.value))
 const version = ref(0)
 let rolling = 15
+const route = useRoute()
+const eventTime = Number(route.query.at)
+const eventId = route.query.event
+const alarmStore = useAlarms()
+const snapshot =
+  String(alarmStore.replay?.id) === eventId && alarmStore.replay?.created === eventTime
+    ? alarmStore.replay
+    : undefined
+function around() {
+  rolling = 0
+  start.value = eventTime - 300
+  end.value = eventTime + 300
+  stamp.value = eventTime
+  from.value = local(start.value)
+  to.value = local(end.value)
+  problem.value = ''
+  version.value++
+}
+const replay = !!eventId && Number.isFinite(eventTime) && eventTime > 0 && eventTime < 253402300000
+if (replay) around()
 watch(
   () => props.visible,
   (visible) => {
@@ -50,7 +73,7 @@ const points = shallowRef(new Map<string, Page<Reading>>()),
 const id = computed(() => (props.ids.includes(selected.value) ? selected.value : props.ids[0]))
 const rows = computed(() => points.value.get(id.value)?.items ?? [])
 const summary = computed(() => stats(rows.value))
-const name = (k: string) => twin.index?.nodes.get(k)?.name ?? k
+const name = (k: string) => twin.index?.nodes.get(k)?.name ?? '已删除 · ' + k
 const signal = (k: string) => twin.data!.signals[k]
 const ruleValues = (k: string) =>
   limits.value
@@ -117,6 +140,10 @@ watch(
     <div class="pad">
       <div class="lineup">
         <h1>历史分析</h1>
+        <button class="btn" v-if="replay" @click="around">触发前后 5 分钟</button>
+        <button class="text" v-if="replay" @click="$router.push(alarmStore.origin || '/alerts')">
+          返回告警记录
+        </button>
         <b>{{ ids.length }} 个测点</b><span class="spacer" /><button class="btn" @click="apply(15)">
           最近 15 分钟</button
         ><button class="btn" @click="apply(60)">最近 60 分钟</button>
@@ -205,6 +232,18 @@ watch(
     </div>
     <aside class="inspection">
       <div class="bar"><h2>分析检查器</h2></div>
+      <section v-if="replay">
+        <h2>首次触发快照 · #{{ eventId }}</h2>
+        <p>{{ dateTime(eventTime) }}</p>
+        <template v-if="snapshot"
+          ><p>{{ snapshot.message }}</p>
+          <p v-if="snapshot.rule">{{ condition(snapshot.rule) }}</p>
+          <p v-if="snapshot.sample">
+            触发值 {{ value(snapshot.sample) }} · {{ qualities[snapshot.sample.quality] }}
+          </p>
+        </template>
+        <small>快照独立于历史保存策略，不计入曲线统计。</small>
+      </section>
       <section v-if="id && signal(id)">
         <h2>{{ name(id) }}</h2>
         <dl>

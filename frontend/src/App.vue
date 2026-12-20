@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { Box, RefreshCw, ExternalLink, MonitorDot } from 'lucide-vue-next'
+import { useAlarms } from './useAlarms'
+import { Bell, Box, RefreshCw, ExternalLink, MonitorDot } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 const route = useRoute()
+const alarmPage = computed(() => route.name === 'alerts' || route.name === 'rules')
+const alarms = useAlarms()
 const monitoring = computed(() => route.name === 'live' || route.name === 'history')
 import { storeToRefs } from 'pinia'
 import { useTwin } from './useTwin'
@@ -24,13 +27,19 @@ start()
     <span class="model-name">{{ data?.template.name }}</span>
     <button
       class="section-link"
-      :class="{ active: !monitoring }"
+      :class="{ active: !monitoring && !alarmPage }"
       @click="$router.push({ name: 'instances', query: { id: twin.selected || undefined } })"
     >
       <Box />模型
     </button>
     <button class="section-link" :class="{ active: monitoring }" @click="$router.push('/live')">
       <MonitorDot />监控
+    </button>
+    <button class="section-link" :class="{ active: alarmPage }" @click="$router.push('/alerts')">
+      <Bell />告警
+      <span class="alarm-count" v-if="alarms.active.length || alarms.alarmError">{{
+        alarms.alarmError ? '?' : alarms.active.length
+      }}</span>
     </button>
     <div class="spacer" />
     <span class="status" :class="{ offline: !connected || error }">{{

@@ -1,5 +1,6 @@
 import type { Reading } from './model'
 export interface Alarm {
+  rule_id: string|null
   id: number
   node_id: string | null
   created: number

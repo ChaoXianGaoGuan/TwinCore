@@ -54,6 +54,11 @@ class TwinStore:
 
         # 区分不同测试库，防止脚本对另一个工作台误用同一份映射。
         with self.db:
+            # 原库只有状态位，旧记录的确认和恢复时间不可从发生时间推算。
+            columns = {row["name"] for row in self.db.execute("PRAGMA table_info(incidents)")}
+            for name, kind in (("acknowledged_at", "REAL"), ("recovered_at", "REAL"), ("close_reason", "TEXT")):
+                if name not in columns:
+                    self.db.execute(f"ALTER TABLE incidents ADD COLUMN {name} {kind}")
             self.db.execute("INSERT OR IGNORE INTO model VALUES(1,?)", (uuid4().hex,))
         self.model_id = self.db.execute("SELECT uid FROM model").fetchone()[0]
 
@@ -97,12 +102,13 @@ class TwinStore:
             self.commit(state, state, (), schema=True)
         return state
 
-    def _condition(self, topic: str, message: str | None, changes: list[AlarmChanged]):
+    def _condition(self, topic: str, message: str | None, changes: list[AlarmChanged], reason="recovered"):
         """仅在状态转换时追加事件，交给调用方在事务提交成功后发布。"""
         if not message:
             row = self.db.execute(
-                "UPDATE incidents SET active=0 WHERE topic=? AND active=1 RETURNING id,message",
-                (topic,),
+                "UPDATE incidents SET active=0,recovered_at=?,close_reason=? "
+                "WHERE topic=? AND active=1 RETURNING id,message",
+                (time.time(), reason, topic),
             ).fetchone()
             if row:
                 changes.append(AlarmChanged("alarm_recovered", row["id"], topic, row["message"]))
@@ -161,15 +167,20 @@ class TwinStore:
                 self._put("connection_states", key, new.connections.get(key))
                 if not node:
                     self.db.execute("INSERT INTO retired VALUES(?)", (key,))
-                    self._condition("value/" + key, None, changes)
-                self._condition("connection/" + key, connection_issue(new, key), changes)
+                    self._condition("value/" + key, None, changes, "node_deleted")
+                reason = "node_deleted" if not node else "connection_removed" if key not in new.connections else "recovered"
+                self._condition("connection/" + key, connection_issue(new, key), changes, reason)
 
             for rid in old.rules.keys() | new.rules.keys():
                 rule = new.rules.get(rid)
                 if old.rules.get(rid) == rule:
                     continue
                 self._put("alarm_rules", rid, rule)
-                self._condition("rule/" + rid, None, changes)
+                if rule is None:
+                    reason = "rule_deleted" if old.rules[rid].node_id in new.core.nodes else "node_deleted"
+                else:
+                    reason = "rule_changed" if rule.enabled else "rule_disabled"
+                self._condition("rule/" + rid, None, changes, reason)
         return changes
 
     def save_samples(self, samples: dict[str, LatestValue], late: frozenset[str]):
@@ -224,8 +235,8 @@ class TwinStore:
         """首次确认返回告警事件，重复确认返回空列表，找不到事件返回 None。"""
         with self.db:
             row = self.db.execute(
-                "UPDATE incidents SET acknowledged=1 WHERE id=? AND acknowledged=0 RETURNING *",
-                (alert_id,),
+                "UPDATE incidents SET acknowledged=1,acknowledged_at=? WHERE id=? AND acknowledged=0 RETURNING *",
+                (time.time(), alert_id),
             ).fetchone()
             if row:
                 return [AlarmChanged("alarm_acknowledged", alert_id, row["topic"], row["message"])]

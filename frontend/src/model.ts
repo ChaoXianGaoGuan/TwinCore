@@ -34,6 +34,14 @@ export interface Reading {
   quality: string
   collected_at: number
 }
+export interface Rule {
+  rule_id: string
+  node_id: string
+  name: string
+  enabled: boolean
+  operator: 'lt' | 'lte' | 'gt' | 'gte' | 'eq' | 'ne'
+  threshold: string | number | boolean
+}
 export interface Snapshot {
   model_id: string
   revision: number
@@ -44,16 +52,7 @@ export interface Snapshot {
   property_values: Record<string, Record<string, string | number | boolean>>
   signals: Record<string, Signal>
   connections: Record<string, { source_id: string; online: boolean | null }>
-  rules: Record<
-    string,
-    {
-      node_id: string
-      name: string
-      enabled: boolean
-      operator: string
-      threshold: string | number | boolean
-    }
-  >
+  rules: Record<string, Rule>
   source_errors: Record<string, string | null>
   latest: Record<string, Reading>
 }

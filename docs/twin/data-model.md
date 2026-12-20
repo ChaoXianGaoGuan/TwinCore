@@ -116,6 +116,20 @@ GET /api/rules 返回规则字典。PUT /api/rules/r1 创建或替换下列规�
 
 GET /api/alerts 的 sample 字段保存质量或规则告警首次触发时的完整观测，包括 value、quality、source_id、collected_at 和 source_at。无触发观测时为 null。关闭历史保存仍保留这份快照，确认、持续命中和恢复不覆盖快照。
 
+## 告警生命周期与历史查询
+
+`POST /api/alerts/{id}/ack` 在首次确认时保存 acknowledged_at。确认与恢复独立，已恢复的事件仍可确认。重复确认不改时间、不重复发事件。关闭时写入 recovered_at 和 close_reason。三列随旧库启动补齐，既有事件缺失的时间和原因保持 null，时间用 UTC Unix 秒。
+
+| close_reason | 含义 |
+| --- | --- |
+| recovered | 告警条件恢复 |
+| rule_changed / rule_disabled / rule_deleted | 规则修改、停用或删除 |
+| node_deleted / connection_removed | 实例删除或移除连接能力 |
+
+`GET /api/alerts/history` 返回 items 与 next_cursor，末页为 null。支持 start、end（按 created 左闭右开，可单独传）、active、acknowledged、node_id、rule_id 和 limit（1 至 100，默认 30）。所有条件取交集。下一页原样带回筛选条件和 cursor。事件按 created、id 倒序，首屏固定最大事件编号。确认和恢复状态按每次读取时的实际值过滤，不冻结状态。旧 `GET /api/alerts` 仍返回最近 100 条列表。
+
+响应含事件 ID、主题、消息、发生和处理时间、活动和确认标志、关闭原因、node_id、rule_id、rule 与 sample。按历史规则快照或质量、连接主题定位节点。系统事件不强行关联测点。删除规则或节点不回写历史快照。回溯使用事件发生时间前后 300 秒的实存采样，首次触发快照单独展示。
+
 ## 采样与健康状态
 
 POST /api/nodes/{key}/property 成功表示读数已被实时模型接收，历史和告警订阅者的执行结果需另查 GET /api/status。未通过校验的批次不会发布。订阅失败不撤销实时值，也不自动补写。

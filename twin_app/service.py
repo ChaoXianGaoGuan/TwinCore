@@ -20,6 +20,7 @@ from .events import (
 from .ontology import EntityType, TwinSchema
 from .store import TwinStore
 from .monitor_queries import MonitorQueries
+from .alarm_queries import AlarmQueries
 
 
 class TwinService:
@@ -28,6 +29,7 @@ class TwinService:
         self.store = store
         self._lock = threading.RLock()
         self.monitor_queries = MonitorQueries(store.path, store.db, self._lock)
+        self.alarm_queries = AlarmQueries(store.path, store.db, self._lock)
         self._state = store.restore(default)
         self._latest = {}
         for key, config in self._state.signals.items():

@@ -8,6 +8,8 @@ import Monitor from './Monitor.vue'
 import './style.css'
 import './management.css'
 import './monitor.css'
+import './alerts.css'
+import Alerts from './Alerts.vue'
 
 // 兼容首版分享链接 /studio/#m1，并保留 FastAPI 原有的静态文件挂载。
 if (location.hash.length > 1 && !location.hash.startsWith('#/')) {
@@ -16,6 +18,8 @@ if (location.hash.length > 1 && !location.hash.startsWith('#/')) {
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
+    { path: '/alerts', name: 'alerts', component: Alerts },
+    { path: '/rules', name: 'rules', component: Alerts },
     { path: '/live', name: 'live', component: Monitor },
     { path: '/history', name: 'history', component: Monitor },
     { path: '/instances', name: 'instances', component: Instances },
