@@ -2,7 +2,7 @@
 
 TwinCore 包含一个可离线运行的数字孪生工作台和一个独立的酷原 v2.1 本地模拟器。工作台支持独立实体类型、灵活归属树和跨节点关系，独立测点支持手工采样、曲线和告警。
 
-正式前端设计基线为 [V2.1](docs/twin/prototypes/TwinCore-V2.1.html)。用浏览器打开 `docs/twin/prototypes/index.html` 可对比各版原型。当前运行的工作台仍使用原生 ES 模块，原型中的模拟功能见[版本记录与复测方法](docs/twin/prototypes/README.md)。
+正式前端设计基线为 [V2.1](docs/twin/prototypes/TwinCore-V2.1.html)。原生工作台保留在根路径。独立的 [Vue 模型工作台](frontend/README.md) 通过同一后端提供实体树、实例详情、直接关系编辑和关系图。离线原型见[版本记录与复测方法](docs/twin/prototypes/README.md)。
 
 [后端架构演进设计文档](docs/twin/backend-evolution.md) · [V2.1 后端开发需求](docs/twin/v2.1-backend-requirements.md)
 
@@ -15,6 +15,19 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt
 .\scripts\start-twin.ps1
 ```
+
+### 可选的 Vue 模型工作台
+
+在仓库根目录使用 Node.js 24 安装并构建。已启动的工作台无需切换数据库。构建后打开 [Vue 模型工作台](http://127.0.0.1:8000/studio/)，对关系的修改会保存到当前工作台的数据库。
+
+```powershell
+npm.cmd --prefix frontend ci --registry=https://registry.npmmirror.com
+npm.cmd --prefix frontend run build
+```
+
+如需安全试用，在构建后运行 `.\.venv\Scripts\python.exe -m scripts.studio_demo`，打开 [独立示例库](http://127.0.0.1:8011/studio/#m1)。关闭示例服务后临时库随之清理。
+
+### 原工作台
 
 打开 [工作台](http://127.0.0.1:8000/) 或 [应用 API](http://127.0.0.1:8000/docs)。首次打开新库时模型为空。先在「结构模板」创建或复制实体类型，编辑属性、能力和关系类型，保存后在「实例管理」添加根实例与子节点。选中有时序能力的手工节点后可录入数据，在「运行监控」查看曲线。
 

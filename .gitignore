@@ -8,3 +8,6 @@ runtime_data/
 .env.*
 *.log
 .vscode/
+frontend/node_modules/
+frontend/coverage/
+twin_app/web/studio/
