@@ -1,0 +1,147 @@
+.relations {
+  min-width: 670px;
+}
+.relations th:nth-child(3) {
+  width: 106px;
+}
+.relations th:last-child {
+  width: 164px;
+}
+.ops {
+  gap: 18px;
+}
+.ops svg {
+  width: 14px;
+}
+.empty {
+  text-align: center;
+  padding: 25px 15px;
+}
+.sample {
+  padding: 17px 20px;
+  font-size: 17px;
+}
+.inspector {
+  border-left: 1px solid var(--line);
+  border-right: none;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.inspector section {
+  padding: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.inspector .identity {
+  max-width: 100%;
+  min-width: 0;
+}
+.inspector p,
+.edge-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+.edge-item button {
+  text-align: left;
+}
+.edge-item .remove {
+  flex: none;
+}
+.graph-tools {
+  justify-content: flex-end;
+  gap: 10px;
+}
+.canvas {
+  background: radial-gradient(#d3e0e7 1px, transparent 1px) 0 0/17px 17px;
+  max-height: calc(100dvh - 315px);
+  min-height: 225px;
+}
+.network {
+  position: relative;
+  min-width: 560px;
+}
+.wires {
+  width: 100%;
+  height: 100%;
+  stroke: #77a6ab;
+  stroke-width: 2;
+  fill: none;
+}
+.vertex,
+.edge-label,
+.graph-row,
+.flow-arrow {
+  position: absolute;
+  transform: translateY(-50%);
+  top: 50%;
+}
+.vertex {
+  width: 22%;
+  right: 2.5%;
+  padding: 9px;
+  background: white;
+  border: 1px solid #b6ccd6;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  text-align: center;
+  box-shadow: 0 2px 5px #314c5909;
+}
+.vertex span,
+.edge-label span,
+.center-node {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.vertex:not(.center-node):hover {
+  border-color: var(--teal);
+}
+.center-node {
+  left: 2.5%;
+  color: var(--teal);
+  background: var(--soft);
+  border: 2px solid var(--teal);
+  font-weight: 600;
+  display: block;
+}
+.center-node svg {
+  width: 18px;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.graph-row {
+  width: 100%;
+  height: 0;
+}
+.flow-arrow {
+  width: 19px;
+  color: #467c83;
+  left: 66%;
+  background: white;
+}
+.edge-label {
+  left: 55%;
+  transform: translate(-50%, -50%);
+  max-width: 24%;
+  border: 1px solid #bededc;
+  background: white;
+  color: var(--teal);
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-weight: 500;
+}
+.edge-label.muted {
+  color: var(--muted);
+  border-color: var(--line);
+}
+.edge-label svg {
+  width: 13px;
+}
+.edge-label:hover {
+  background: #edf8f6;
+}

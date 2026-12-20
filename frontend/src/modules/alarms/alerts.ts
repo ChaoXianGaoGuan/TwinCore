@@ -1,22 +1,6 @@
 import type { Rule, Reading } from '../../shared/model'
-import type { Alarm } from '../monitor/monitor'
-export interface Incident extends Alarm {
-  topic: string
-  active: boolean
-  acknowledged_at: number | null
-  recovered_at: number | null
-  close_reason: string | null
-  rule: Rule | null
-  sample: Reading | null
-}
-export const operations = {
-  gt: '大于',
-  gte: '大于等于',
-  lt: '小于',
-  lte: '小于等于',
-  eq: '等于',
-  ne: '不等于',
-}
+import type { Incident } from '../../shared/alarms'
+
 export const reasons: Record<string, string> = {
   recovered: '条件恢复',
   node_deleted: '实例已删除',
@@ -25,14 +9,7 @@ export const reasons: Record<string, string> = {
   rule_disabled: '规则已停用',
   connection_removed: '连接能力已移除',
 }
-export function condition(rule: Rule) {
-  const v = rule.threshold
-  return (
-    operations[rule.operator] +
-    ' ' +
-    (typeof v === 'boolean' ? (v ? '真' : '假') : typeof v === 'string' ? JSON.stringify(v) : v)
-  )
-}
+
 export function trial(rule: Rule, r?: Reading) {
   if (!rule.enabled) return '已停用'
   if (!r) return '尚未采样'

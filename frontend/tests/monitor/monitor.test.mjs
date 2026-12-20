@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { stats, atTime, value, readViews, local } from '../../src/modules/monitor/monitor.ts'
+import { value, local } from '../../src/shared/format.ts'
+import { stats, atTime, readViews } from '../../src/modules/monitor/monitor.ts'
 const rows = [
   { value: 0, quality: 'good', collected_at: 1 },
   { value: 2, quality: 'good', late: true, collected_at: 1 },

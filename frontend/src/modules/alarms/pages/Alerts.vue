@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Bell, SlidersHorizontal, PanelLeft, Activity, ChevronRight, Search } from 'lucide-vue-next'
 import { useTwin } from '../../../shared/stores/useTwin'
-import { useAlarms } from '../useAlarms'
+import { useAlarms } from '../../../shared/stores/useAlarms'
 import Records from './Records.vue'
 import Rules from './Rules.vue'
 const route = useRoute(),

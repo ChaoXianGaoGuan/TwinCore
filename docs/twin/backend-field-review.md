@@ -16,7 +16,7 @@
 
 | 项目 | 当前行为与证据 | 建议与验证条件 |
 | --- | --- | --- |
-| 批量采样的双重来源 | [Samples](../../twin_app/server.py#L70) 复用 [LatestValue](../../twin_app/domain/signals.py#L10)，请求可同时带批次和单条 `source_id`。[ingest](../../twin_app/application/service.py#L360) 对照测点配置检查批次来源，再覆盖单条来源。[采集器](../../connectors/kuyuan/collect.py#L12) 已经只填批次来源。 | 先在请求说明和示例中明确批次为准。兼容期允许单条省略或同值，显式冲突先统计，再考虑整批拒绝。区分省略与默认的 manual，避免误拒外部采集。保留历史和告警样本中的真实来源，切换配置不能改写过去。 |
+| 批量采样的双重来源 | [Samples](../../twin_app/api/ingestion.py) 复用 [LatestValue](../../twin_app/domain/signals.py#L10)，请求可同时带批次和单条 `source_id`。[ingest](../../twin_app/application/service.py#L360) 对照测点配置检查批次来源，再覆盖单条来源。[采集器](../../connectors/kuyuan/collect.py#L12) 已经只填批次来源。 | 先在请求说明和示例中明确批次为准。兼容期允许单条省略或同值，显式冲突先统计，再考虑整批拒绝。区分省略与默认的 manual，避免误拒外部采集。保留历史和告警样本中的真实来源，切换配置不能改写过去。 |
 | 无向关系的 `inverse_name` | [RelationType.accepts](../../twin_app/domain/ontology.py#L90) 由 directed 和两端类型决定能否连线。原工作台 [instances.js](../../twin_app/web/js/instances.js#L198) 仅在有向入边使用反向名。Vue [SchemaEditor](../../frontend/src/SchemaEditor.vue) 对两种方向都允许填写。 | 下一轮只对有向关系展示反向名。切换方向时先保留旧值，验证再次切回有向可以恢复。不要把反向名称解释成第二条关系。 |
 | 单条创建隐式开启时序能力 | [create_node](../../twin_app/application/service.py#L159) 收到非空单位、指定数据类型、非默认来源、历史策略中任意一种就创建信号。编辑用独立 signal，批量创建用 [NewNode](../../twin_app/domain/state.py) 的嵌套配置。 | 这些参数都会生效。风险是客户端只想指定来源却意外创建数值测点。短期补齐接口示例与组合测试。以后如统一请求结构，在 HTTP 入口转换，沿用现有服务事务，不为此增加服务或表。 |
 | 模拟器任务的 `RunInput.reason` | [tasks.py](../../tools/kuyuan_simulator/tasks.py#L285) 用完整请求计算幂等指纹。原因影响重复请求判定，但创建的运行记录及公开摘要均未单列原因。与 [设备命令的必填原因](../../tools/kuyuan_simulator/partner_policy.py#L163) 是不同接口。 | 若需审计，先明确保留期限及可见范围。否则将任务原因标为可选兼容参数，避免宣称已留痕。保持现有幂等语义，复测同键同内容与同键不同原因。 |

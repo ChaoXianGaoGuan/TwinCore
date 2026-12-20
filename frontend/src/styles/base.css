@@ -1,0 +1,122 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --ink: #193347;
+  --muted: #60768a;
+  --line: #dde6ec;
+  --teal: #007c73;
+  --soft: #e0f4f0;
+  --bg: #f3f6f9;
+  color: var(--ink);
+  background: var(--bg);
+  font:
+    14px/1.55 'Segoe UI',
+    'Microsoft YaHei',
+    system-ui,
+    sans-serif;
+}
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 20px;
+  line-height: 1.4;
+}
+h2,
+strong {
+  font-weight: 600;
+}
+h2,
+.bar > strong {
+  font-size: 15px;
+}
+small,
+.hint,
+.empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+button,
+a {
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+button:not(:disabled):hover,
+a:hover {
+  color: var(--teal);
+}
+:focus-visible {
+  outline: 2px solid #079589;
+  outline-offset: 2px;
+}
+button svg,
+a svg,
+.search svg,
+.entry svg,
+.header-tab svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke-width: 1.8;
+}
+a,
+.text {
+  color: var(--teal);
+  font-weight: 500;
+}
+.text:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.btn {
+  border: 1px solid #cedce3;
+  border-radius: 6px;
+  padding: 7px 13px;
+  background: white;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.btn:not(:disabled):hover {
+  background: #f1faf9;
+  border-color: #83beb7;
+}
+.primary,
+.primary:not(:disabled):hover {
+  background: var(--teal);
+  color: white;
+  border-color: var(--teal);
+}
+.primary:not(:disabled):hover {
+  background: #00655d;
+}
+.remove,
+.error,
+[role='alert'] {
+  color: #b44133;
+}
+.danger,
+.danger:not(:disabled):hover {
+  background: #b44133;
+  border-color: #b44133;
+}

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue'
-import { request } from '../../../shared/api/api'
-import { useTwin } from '../../../shared/stores/useTwin'
-import { histories, parents, propertyPayload, type Entity, type Signal } from '../../../shared/model.ts'
-import Panel from '../../../shared/components/Panel.vue'
+import { request } from '../api/api'
+import { useTwin } from '../stores/useTwin'
+import { histories, parents, propertyPayload, type Entity, type Signal } from '../model.ts'
+import Panel from './Panel.vue'
 const props = defineProps<{
   mode: 'new' | 'edit' | 'sample' | 'delete'
   focus?: Entity

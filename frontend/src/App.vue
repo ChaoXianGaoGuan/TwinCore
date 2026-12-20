@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useAlarms } from './modules/alarms/useAlarms'
+import { useAlarms } from './shared/stores/useAlarms'
 import { Bell, Box, RefreshCw, ExternalLink, MonitorDot } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'

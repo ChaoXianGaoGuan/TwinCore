@@ -2,20 +2,15 @@
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
-import { Box, Plus, Pencil, ChevronRight, Network, Activity, Boxes } from 'lucide-vue-next'
+import { Box, Plus, Pencil, ChevronRight, Activity, Boxes } from 'lucide-vue-next'
 import EntityTree from '../components/EntityTree.vue'
 import RelationEditor from '../components/RelationEditor.vue'
 import RelationGraph from '../components/RelationGraph.vue'
-import NodePanel from '../components/NodePanel.vue'
+import NodePanel from '../../../shared/components/NodePanel.vue'
+import DirectRelations from '../components/DirectRelations.vue'
+import SignalSnapshot from '../components/SignalSnapshot.vue'
 import ModelTabs from '../components/ModelTabs.vue'
-import { histories, type EdgeDraft, type Edge } from '../../../shared/model'
-const signalTypes = { number: '数值', boolean: '布尔', string: '文本', waveform: '波形' }
-const qualities: Record<string, string> = {
-  good: '有效',
-  stale: '过期',
-  bad: '异常',
-  unavailable: '不可用',
-}
+import type { EdgeDraft, Edge } from '../../../shared/model'
 import { useTwin } from '../../../shared/stores/useTwin'
 const twin = useTwin()
 const { data, index, selected, readings, busy } = storeToRefs(twin)
@@ -247,91 +242,21 @@ function attribute(id: string, unit: string) {
             </section>
           </div>
           <RelationGraph v-if="graph" :focus="focus" :index="index" @pick="pick" @edit="open" />
-          <section v-else class="card">
-            <div class="bar">
-              <h2>
-                直接关系 <b>{{ direct.length }}</b>
-              </h2>
-              <button class="btn" @click="graph = true"><Network />关系图</button>
-              <button class="btn primary" @click="open()"><Plus />新增关系</button>
-            </div>
-            <div v-if="direct.length" class="scroll">
-              <table class="relations">
-                <thead>
-                  <tr>
-                    <th>关系类型</th>
-                    <th>起点 / 实体 A</th>
-                    <th>方向</th>
-                    <th>终点 / 实体 B</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="e in direct" :key="e.relation_id">
-                    <td>
-                      <button
-                        class="text"
-                        @click="router.push({ name: 'relations', query: { id: e.relation_type_id } })"
-                      >
-                        {{ index.kinds.get(e.relation_type_id)?.name }}
-                      </button>
-                    </td>
-                    <td>
-                      <button :class="{ text: e.source_id !== selected }" @click="pick(e.source_id)">
-                        {{ index.nodes.get(e.source_id)?.name }}
-                      </button>
-                    </td>
-                    <td>{{ index.kinds.get(e.relation_type_id)?.directed ? '→ 有向' : '— 无向' }}</td>
-                    <td>
-                      <button :class="{ text: e.target_id !== selected }" @click="pick(e.target_id)">
-                        {{ index.nodes.get(e.target_id)?.name }}
-                      </button>
-                    </td>
-                    <td>
-                      <div class="ops">
-                        <button class="text" @click="open(e)"><Pencil />编辑</button>
-                        <button class="remove" @click="open(e, true)">解除</button>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p class="empty" v-else>
-              {{
-                index.kinds.size
-                  ? '暂无直接关系，可新增关系连接实例。'
-                  : '请先在「关系类型」中定义关系。'
-              }}
-            </p>
-          </section>
-          <section class="card" v-if="!graph && signal">
-            <div class="bar">
-              <h2>测点快照</h2>
-              <small
-                >{{ signalTypes[signal.value_type] }} ·
-                {{ signal.source_id === 'manual' ? '手工' : signal.source_id }} ·
-                {{ histories[signal.history.mode]
-                }}{{
-                  signal.history.mode === 'interval' ? ' ' + signal.history.interval_seconds + ' 秒' : ''
-                }}</small
-              >
-              <button
-                v-if="signal.source_id === 'manual' && signal.value_type !== 'waveform'"
-                class="btn primary"
-                @click="panel = 'sample'"
-              >
-                录入观测值
-              </button>
-            </div>
-            <div class="sample" v-if="reading">
-              {{ reading.value ?? '—' }} {{ signal.unit }}　<small
-                >{{ qualities[reading.quality] ?? reading.quality }} ·
-                {{ new Date(reading.collected_at * 1000).toLocaleString() }}</small
-              >
-            </div>
-            <p class="empty" v-else>尚未采样</p>
-          </section>
+          <DirectRelations
+            v-else
+            :index="index"
+            :direct="direct"
+            :selected="selected"
+            @graph="graph = true"
+            @pick="pick"
+            @edit="open"
+          />
+          <SignalSnapshot
+            v-if="!graph && signal"
+            :signal="signal"
+            :reading="reading"
+            @sample="panel = 'sample'"
+          />
         </div>
         <aside v-if="graph" class="inspector">
           <div class="bar"><h2>实体检查器</h2></div>

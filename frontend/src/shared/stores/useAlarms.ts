@@ -1,9 +1,10 @@
 import { ref, shallowRef, watch } from 'vue'
-import type { Incident } from './alerts'
+import type { Alarm, Incident } from '../alarms'
 import { defineStore } from 'pinia'
-import { useTwin } from '../../shared/stores/useTwin'
-import { request } from '../../shared/api/api'
-import type { Alarm, Page } from '../monitor/monitor'
+import { useTwin } from './useTwin'
+import { request } from '../api/api'
+import type { Page } from '../api/page'
+
 export const useAlarms = defineStore('alarms', () => {
   const twin = useTwin()
   const active = shallowRef<Alarm[]>([]),

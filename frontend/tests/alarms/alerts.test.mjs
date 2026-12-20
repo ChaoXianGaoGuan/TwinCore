@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { trial, condition, status } from '../../src/modules/alarms/alerts.ts'
+import { condition } from '../../src/shared/alarms.ts'
+import { trial, status } from '../../src/modules/alarms/alerts.ts'
 test('数值边界、零、布尔和文本均按类型试算', () => {
   const testValue = (operator, threshold, value) =>
     trial({ enabled: true, operator, threshold }, { value, quality: 'good' })

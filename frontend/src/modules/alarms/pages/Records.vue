@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAlarms } from '../useAlarms'
+import { useAlarms } from '../../../shared/stores/useAlarms'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { request } from '../../../shared/api/api'
-import { dateTime, value, qualities } from '../../monitor/monitor'
-import { condition, reasons, status, type Incident } from '../alerts'
+import { dateTime, value, qualities } from '../../../shared/format'
+import { reasons, status } from '../alerts'
+import { condition, type Incident } from '../../../shared/alarms'
 const route = useRoute(),
   router = useRouter(),
   twin = useTwin()

@@ -1,0 +1,45 @@
+from collections.abc import Callable
+
+from fastapi import APIRouter
+
+from ..domain.ontology import Key, Name, Record
+from ..domain.signals import LatestValue
+from ..application.service import TwinService
+
+
+class Samples(Record):
+    source_id: Key
+    samples: dict[Name, LatestValue]
+
+
+class Connections(Record):
+    source_id: Key
+    states: dict[Name, bool | None]
+
+
+class SourceReport(Record):
+    error: Name | None
+
+
+def build_router(service: Callable[[], TwinService]) -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/api/sources/{source_id}/targets")
+    def targets(source_id: Key):
+        return service().targets(source_id)
+
+    @router.put("/api/sources/{source_id}/status")
+    def report(source_id: Key, status: SourceReport):
+        service().report(source_id, status.error)
+        return {"ok": True}
+
+    @router.post("/api/connections/batch")
+    def connections(batch: Connections):
+        return service().update_connections(batch.source_id, batch.states)
+
+    @router.post("/api/samples/batch")
+    def samples(batch: Samples):
+        skipped = service().ingest(batch.source_id, batch.samples)
+        return {"accepted": len(batch.samples) - skipped, "skipped": skipped}
+
+    return router

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { useAlarms } from '../../alarms/useAlarms'
-import { computed, ref, shallowRef, watch, onUnmounted } from 'vue'
+import { useAlarms } from '../../../shared/stores/useAlarms'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Activity,
@@ -11,27 +11,18 @@ import {
   Plus,
   PanelLeft,
   Search,
-  Pin,
-  Maximize2,
-  X,
   ChevronRight,
 } from 'lucide-vue-next'
 import { useTwin } from '../../../shared/stores/useTwin'
-import { request } from '../../../shared/api/api'
-import { histories, type Reading } from '../../../shared/model'
-import {
-  readViews,
-  dateTime,
-  clock,
-  atTime,
-  kinds,
-  value,
-  qualities,
-  type Page,
-  type Alarm,
-} from '../monitor'
+import { histories } from '../../../shared/model'
+import { dateTime, clock, value, qualities } from '../../../shared/format'
+import type { Alarm } from '../../../shared/alarms'
+import { readViews } from '../monitor'
+import { useLiveSeries } from '../useLiveSeries'
+import LiveChart from '../components/LiveChart.vue'
+import SignalInspector from '../components/SignalInspector.vue'
 import Panel from '../../../shared/components/Panel.vue'
-import NodePanel from '../../model/components/NodePanel.vue'
+import NodePanel from '../../../shared/components/NodePanel.vue'
 import Trend from '../components/Trend.vue'
 import History from './History.vue'
 const twin = useTwin(),
@@ -235,113 +226,7 @@ function analyze(list: string[]) {
 const current = computed(() => index.value.nodes.get(selected.value))
 const signal = computed(() => data.value.signals[selected.value])
 const reading = computed(() => twin.readings.get(selected.value))
-const now = ref(Date.now() / 1000)
-const timer = setInterval(() => {
-  if (!history.value) now.value = Date.now() / 1000
-}, 3000)
-onUnmounted(() => clearInterval(timer))
-// 实时缓冲独立于历史策略。仅缓存本次页面收到的实际观测。
-const live = shallowRef(new Map<string, Reading[]>())
-watch(
-  () => twin.readings,
-  (readings) => {
-    const next = new Map(live.value)
-    for (const id of next.keys()) if (!readings.has(id)) next.delete(id)
-    for (const [id, r] of readings) {
-      const last = next.get(id) ?? []
-      if (
-        last.at(-1)?.collected_at === r.collected_at &&
-        last.at(-1)?.value === r.value &&
-        last.at(-1)?.quality === r.quality
-      )
-        continue
-      next.set(id, [...last.filter((v) => v.collected_at >= Date.now() / 1000 - 900), r].slice(-1000))
-    }
-    live.value = next
-    now.value = Date.now() / 1000
-  },
-  { immediate: true },
-)
-const saved = shallowRef<Reading[]>([]),
-  loadError = ref('')
-watch(
-  [curve, history, data],
-  async ([id, h], _, clean) => {
-    let stale = false
-    clean(() => (stale = true))
-    saved.value = []
-    loadError.value = ''
-    if (!id || h) return
-    try {
-      const res = await request<Page<Reading>>(
-        'signals/' +
-          encodeURIComponent(id) +
-          '/history/range?start=' +
-          (now.value - 900) +
-          '&end=' +
-          (now.value + 1),
-      )
-      if (!stale) {
-        saved.value = res.items
-        if (res.truncated) loadError.value = '历史仅显示最近 10000 条'
-      }
-    } catch {
-      if (!stale) loadError.value = '历史读取失败，仅显示实时观测'
-    }
-  },
-  { immediate: true },
-)
-const recent = (id: string) =>
-  (live.value.get(id) ?? []).filter(
-    (r) => r.collected_at >= now.value - 900 && r.collected_at <= now.value,
-  )
-// 卡片仅预取少量近期历史，避免一次展示大模型时逐点拉取整段曲线。
-const previews = shallowRef(new Map<string, Reading[]>())
-watch(
-  [group, history],
-  async ([keys, h], _, clean) => {
-    let cancelled = false
-    clean(() => (cancelled = true))
-    if (h) return
-    const jobs = keys.slice(0, 12)
-    const result = new Map<string, Reading[]>()
-    async function work() {
-      while (jobs.length && !cancelled) {
-        const key = jobs.shift()!
-        try {
-          const samples = await request<Reading[]>(
-            'signals/' + encodeURIComponent(key) + '/history?limit=120',
-          )
-          result.set(key, samples)
-        } catch {
-          /* 缩略图失败时仍可查看实时值和主图。 */
-        }
-      }
-    }
-    await Promise.all([work(), work()])
-    if (!cancelled) previews.value = result
-  },
-  { immediate: true },
-)
-function spark(id: string) {
-  const current = recent(id)
-  const previous = (previews.value.get(id) ?? []).filter(
-    (r) => r.collected_at >= now.value - 900 && r.collected_at < (current[0]?.collected_at ?? now.value),
-  )
-  return [...previous, ...current].sort((a, b) => a.collected_at - b.collected_at)
-}
-const series = computed(() => {
-  const rows = saved.value.filter(
-    (r) => r.collected_at >= now.value - 900 && r.collected_at <= now.value,
-  )
-  const seen = new Set(rows.map((r) => JSON.stringify([r.collected_at, r.value, r.quality])))
-  return rows
-    .concat(
-      recent(curve.value).filter((r) => !seen.has(JSON.stringify([r.collected_at, r.value, r.quality]))),
-    )
-    .sort((a, b) => a.collected_at - b.collected_at)
-})
-watch(history, () => (now.value = Date.now() / 1000))
+const { now, spark, series, loadError } = useLiveSeries(curve, history, group)
 function setCurve(id: string) {
   curve.value = id
   pin.value = false
@@ -527,81 +412,30 @@ function state(id: string) {
               分析整个范围
             </button>
           </div>
-          <section v-if="curve && data.signals[curve]" class="card chartbox" :class="{ expanded }">
-            <div class="bar">
-              <h2>{{ name(curve) }} · 最近 15 分钟</h2>
-              <button class="text" @click="pin = !pin"><Pin />{{ pin ? '已固定' : '固定' }}</button
-              ><button class="text" @click="expanded = !expanded">
-                <Maximize2 />{{ expanded ? '还原' : '展开' }}</button
-              ><button aria-label="关闭曲线" @click="setCurve('')">
-                <X />
-              </button>
-            </div>
-            <div class="inset">
-              <Trend
-                :rows="series"
-                :start="now - 900"
-                :end="now"
-                :label="name(curve)"
-                :stamp="stamp"
-                @locate="stamp = $event"
-              />
-              <small
-                >{{ loadError || '历史记录与本页实时观测' }} · {{ series.length }} 条
-                {{ stamp ? clock(stamp) + ' ' + value(atTime(series, stamp)) : '' }}</small
-              >
-            </div>
-          </section>
+          <LiveChart
+            v-if="curve && data.signals[curve]"
+            v-model:pin="pin"
+            v-model:expanded="expanded"
+            v-model:stamp="stamp"
+            :label="name(curve)"
+            :series="series"
+            :now="now"
+            :load-error="loadError"
+            @close="setCurve('')"
+          />
         </div>
-        <aside class="inspection" v-if="current && signal">
-          <div class="bar"><h2>测点检查器</h2></div>
-          <section>
-            <h2>{{ current.name }}</h2>
-            <small>{{ parent(selected) }}</small>
-            <div class="metric">
-              {{ value(reading) }} <small>{{ signal.unit }}</small>
-            </div>
-            <div v-if="signal.value_type === 'waveform'" class="hint">波形仅支持目录发现</div>
-            <div class="warning" v-if="data.source_errors[signal.source_id]">
-              {{ data.source_errors[signal.source_id] }}
-            </div>
-            <div v-for="a in alarms.get(selected)" :key="a.id" class="warning">
-              {{ a.message }} · {{ a.acknowledged ? '已确认' : '待确认' }}
-            </div>
-          </section>
-          <section>
-            <dl>
-              <dt>数据类型</dt>
-              <dd>{{ kinds[signal.value_type] }}</dd>
-              <dt>采样来源</dt>
-              <dd>{{ signal.source_id === 'manual' ? '手工录入' : signal.source_id }}</dd>
-              <dt>数据质量</dt>
-              <dd>{{ reading ? qualities[reading.quality] : '—' }}</dd>
-              <dt>采集时间</dt>
-              <dd>{{ reading ? dateTime(reading.collected_at) : '—' }}</dd>
-              <dt>历史保存</dt>
-              <dd>{{ histories[signal.history.mode] }}</dd>
-            </dl>
-            <button
-              v-if="signal.source_id === 'manual' && signal.value_type !== 'waveform'"
-              class="btn primary"
-              @click="sample = selected"
-            >
-              录入观测值
-            </button>
-            <button class="btn" @click="setCurve(selected)">查看实时曲线</button>
-            <button class="btn" @click="analyze([selected])">分析当前测点</button>
-            <button class="text" @click="router.push({ name: 'instances', query: { id: selected } })">
-              查看实例
-            </button>
-            <button class="text" @click="router.push({ name: 'rules', query: { node: selected } })">
-              告警规则
-            </button>
-            <button class="text" @click="router.push({ name: 'alerts', query: { node: selected } })">
-              告警记录
-            </button>
-          </section>
-        </aside>
+        <SignalInspector
+          v-if="current && signal"
+          :current="current"
+          :parent-name="parent(selected)"
+          :reading="reading"
+          :signal="signal"
+          :source-error="data.source_errors[signal.source_id]"
+          :alarms="alarms.get(selected)"
+          @sample="sample = selected"
+          @curve="setCurve(selected)"
+          @analyze="analyze([selected])"
+        />
       </div>
     </div>
     <NodePanel

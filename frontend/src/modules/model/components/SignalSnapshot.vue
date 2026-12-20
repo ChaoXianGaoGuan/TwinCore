@@ -1,0 +1,37 @@
+<script setup lang="ts">
+import { histories, type Signal, type Reading } from '../../../shared/model'
+import { kinds, qualities } from '../../../shared/format'
+
+defineProps<{ signal: Signal; reading?: Reading }>()
+const emit = defineEmits<{ sample: [] }>()
+</script>
+
+<template>
+  <section class="card">
+    <div class="bar">
+      <h2>测点快照</h2>
+      <small
+        >{{ kinds[signal.value_type] }} ·
+        {{ signal.source_id === 'manual' ? '手工' : signal.source_id }} ·
+        {{ histories[signal.history.mode]
+        }}{{
+          signal.history.mode === 'interval' ? ' ' + signal.history.interval_seconds + ' 秒' : ''
+        }}</small
+      >
+      <button
+        v-if="signal.source_id === 'manual' && signal.value_type !== 'waveform'"
+        class="btn primary"
+        @click="emit('sample')"
+      >
+        录入观测值
+      </button>
+    </div>
+    <div class="sample" v-if="reading">
+      {{ reading.value ?? '—' }} {{ signal.unit }}　<small
+        >{{ qualities[reading.quality] ?? reading.quality }} ·
+        {{ new Date(reading.collected_at * 1000).toLocaleString() }}</small
+      >
+    </div>
+    <p class="empty" v-else>尚未采样</p>
+  </section>
+</template>

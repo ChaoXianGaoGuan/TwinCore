@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Reading } from '../../../shared/model'
-import { clock, dateTime, type Alarm } from '../monitor'
+import { clock, dateTime } from '../../../shared/format'
+import type { Alarm } from '../../../shared/alarms'
 const props = defineProps<{
   rows: Reading[]
   start: number

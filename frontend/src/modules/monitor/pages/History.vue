@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
-import { useAlarms } from '../../alarms/useAlarms'
-import { condition } from '../../alarms/alerts'
+import { useAlarms } from '../../../shared/stores/useAlarms'
+import { condition, type Alarm } from '../../../shared/alarms'
 import { useRoute } from 'vue-router'
 import Trend from '../components/Trend.vue'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { request } from '../../../shared/api/api'
 import type { Reading } from '../../../shared/model'
 import { histories } from '../../../shared/model'
-import { atTime, dateTime, local, qualities, stats, value, type Alarm, type Page } from '../monitor'
+import { atTime, stats } from '../monitor'
+import { dateTime, local, qualities, value } from '../../../shared/format'
+import type { Page } from '../../../shared/api/page'
 const props = defineProps<{ ids: string[]; visible: boolean }>()
 defineEmits<{ live: [id: string] }>()
 const twin = useTwin()

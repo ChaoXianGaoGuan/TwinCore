@@ -48,9 +48,10 @@ npm.cmd --prefix frontend run build
 
 ## 源码目录
 
-- `src/main.ts` 和 `src/App.vue` 负责路由注册与工作台入口，`src/styles/` 保存全局样式。
+- `src/main.ts` 和 `src/App.vue` 负责路由注册与工作台入口，`src/styles/style.css` 按原有层叠顺序引入基础样式、布局、卡片、关系图、弹窗和响应式规则。
 - `src/modules/` 按 `model`、`monitor`、`alarms` 划分业务页面、组件和样式，`tests/` 使用相同的模块名。
-- `src/shared/` 存放跨模块使用的数据类型、索引、请求、状态和组件。
+- `src/shared/` 存放跨模块使用的数据类型、索引、请求、状态和组件。告警与监控共用 `alarms.ts`、`format.ts` 和 `stores/useAlarms.ts`。模型与监控共用 `components/NodePanel.vue`。
+- 实例页通过 `DirectRelations.vue` 和 `SignalSnapshot.vue` 展示直接关系与测点快照。监控页使用 `useLiveSeries.ts` 管理缓冲、预取和时间窗口，`LiveChart.vue` 与 `SignalInspector.vue` 分别负责曲线和测点检查器。
 
 ## 同步与边界
 

@@ -25,7 +25,12 @@ TwinCore 在一个进程内运行。浏览器通过 REST 读取平铺快照，�
 | 磁盘空间 | runtime/monitor.py | 通过应用生命周期任务检查数据库所在分区，文件系统探测不占服务锁 |
 | 上游协议 | connectors/kuyuan/client.py、mapping.py | 仅连接器持有外部标识与地址 |
 | 手动导入与持续采集 | connectors/kuyuan/import_model.py、collect.py | 只通过标准 HTTP API 访问工作台 |
-| 路由、生命周期 | server.py | 请求验证、错误映射和静态页面 |
+| 应用入口 | server.py | 组装路由、生命周期、错误映射、WebSocket 和静态页面 |
+| 模板、实例、关系与模型批量导入 | api/model.py | 请求校验与业务服务调用 |
+| 采集来源、连接和批量观测 | api/ingestion.py | 校验批次并转交服务 |
+| 手工观测、最新值与历史 | api/monitor.py | 采样写入经过服务，历史使用已有查询接口 |
+| 告警与规则 | api/alarms.py | 查询告警、确认事件、维护规则 |
+| 系统状态 | api/system.py | 读取服务状态 |
 | 展示 | web/js | app 协调刷新，api 处理网络，其他文件各负责一个页面 |
 
 ## 写入顺序
