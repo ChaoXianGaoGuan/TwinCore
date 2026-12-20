@@ -7,17 +7,24 @@ export interface Entity {
 export interface Kind {
   relation_type_id: string
   name: string
+  inverse_name: string
   directed: boolean
   source_types: string[]
   target_types: string[]
 }
-export interface Edge {
+export interface EdgeDraft {
   relation_id: string
   relation_type_id: string
   source_id: string
   target_id: string
+}
+export interface Edge extends EdgeDraft {
   evidence: string
   verification: 'unverified' | 'observed' | 'confirmed'
+}
+// PUT 整体替换关系。新增使用后端默认值，编辑保留原工作台写入的附加信息。
+export function relationPayload(draft: EdgeDraft, original?: Edge): EdgeDraft {
+  return original ? { ...original, ...draft } : draft
 }
 export interface Reading {
   value: string | number | boolean | null
@@ -28,19 +35,13 @@ export interface Snapshot {
   model_id: string
   revision: number
   structure_revision: number
-  template: {
-    name: string
-    entity_types: {
-      type_id: string
-      name: string
-      properties: { property_id: string; name: string; unit: string }[]
-    }[]
-    relation_types: Kind[]
-  }
+  template: Schema
   nodes: Entity[]
   relations: Record<string, Edge>
   property_values: Record<string, Record<string, string | number | boolean>>
-  signals: Record<string, { unit: string; value_type: string }>
+  signals: Record<string, Signal>
+  connections: Record<string, { source_id: string; online: boolean | null }>
+  rules: Record<string, { node_id: string; name: string }>
   latest: Record<string, Reading>
 }
 
@@ -73,7 +74,7 @@ export function fits(kind: Kind, source: Entity, target: Entity) {
     (!kind.target_types.length || kind.target_types.includes(b.type_id))
   return matches(source, target) || (!kind.directed && matches(target, source))
 }
-export function duplicate(edges: Edge[], draft: Edge, kind: Kind) {
+export function duplicate(edges: Edge[], draft: EdgeDraft, kind: Kind) {
   return edges.some(
     (e) =>
       e.relation_id !== draft.relation_id &&
@@ -143,4 +144,65 @@ export function layout(links: ReturnType<typeof neighborhood>) {
       center: r.center + (height - offset) / 2,
     })),
   }
+}
+export type Policy = 'disabled' | 'optional' | 'required'
+export interface Property {
+  property_id: string
+  name: string
+  value_type: 'text' | 'boolean' | 'number' | 'enum' | 'date'
+  required: boolean
+  choices: string[]
+  unit: string
+}
+export interface EntityType {
+  type_id: string
+  name: string
+  description: string
+  properties: Property[]
+  capabilities: { timeseries_signal: Policy; connection_status: Policy }
+  allowed_children: string[] | null
+}
+export interface Schema {
+  name: string
+  entity_types: EntityType[]
+  relation_types: Kind[]
+}
+export interface Signal {
+  unit: string
+  value_type: 'number' | 'boolean' | 'string' | 'waveform'
+  source_id: string
+  history: { mode: 'all' | 'disabled' | 'interval' | 'on_change'; interval_seconds: number | null }
+}
+export const policies = { disabled: '禁用', optional: '可选', required: '必需' }
+export const formats = { text: '文本', number: '数值', boolean: '布尔', date: '日期', enum: '枚举' }
+export const histories = {
+  all: '全部保存',
+  on_change: '变化保存',
+  interval: '最小间隔',
+  disabled: '不保存',
+}
+export function parents(index: Index, typeId: string, editing?: Entity) {
+  const excluded = new Set<string>()
+  if (editing) {
+    excluded.add(editing.node_id)
+    for (const id of excluded)
+      for (const child of index.children.get(id) ?? []) excluded.add(child.node_id)
+  }
+  return [...index.nodes.values()].filter((n) => {
+    const allowed = index.types.get(n.type_id)?.allowed_children
+    return !excluded.has(n.node_id) && (!allowed || allowed.includes(typeId))
+  })
+}
+export function propertyPayload(type: EntityType, values: Record<string, unknown>) {
+  const pairs = []
+  for (const p of type.properties) {
+    const v = values[p.property_id]
+    if (v == null || String(v).trim() === '') {
+      if (p.required) throw Error('请填写' + p.name)
+      continue
+    }
+    if (p.value_type === 'number' && !Number.isFinite(Number(v))) throw Error('请填写有效的数值')
+    pairs.push([p.property_id, p.value_type === 'number' ? Number(v) : v])
+  }
+  return Object.fromEntries(pairs)
 }

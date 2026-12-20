@@ -1,23 +1,17 @@
-import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { sameEdge, type Edge, type Reading, type Snapshot } from './model.ts'
-
-async function request<T>(path: string, method = 'GET', body?: Edge): Promise<T> {
-  const res = await fetch('/api/' + path, {
-    method,
-    cache: 'no-store',
-    signal: AbortSignal.timeout(12000),
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body && JSON.stringify(body),
-  })
-  const data = await res.json()
-  if (!res.ok) {
-    const reason = data.detail
-    throw Error(Array.isArray(reason) ? reason.map((e) => e.msg).join('；') : reason || '请求失败')
+import { computed, onScopeDispose, ref, shallowRef } from 'vue'
+import { defineStore } from 'pinia'
+import { indexModel, sameEdge, relationPayload, type EdgeDraft, type Edge, type Reading, type Snapshot } from './model.ts'
+import { request } from './api'
+export const useTwin = defineStore('twin', () => {
+  const index = computed(() => data.value && indexModel(data.value))
+  const selected = ref('')
+  const notice = ref('')
+  let timer = 0
+  function tell(message: string) {
+    notice.value = message
+    clearTimeout(timer)
+    timer = window.setTimeout(() => (notice.value = ''), 3500)
   }
-  return data
-}
-
-export function useTwin() {
   const data = shallowRef<Snapshot>()
   const readings = shallowRef(new Map<string, Reading>())
   const error = ref('')
@@ -101,7 +95,7 @@ export function useTwin() {
       if (!disposed) retry = window.setTimeout(connect, 1800)
     }
   }
-  async function save(edge: Edge, original: Edge | undefined, remove: boolean, modelId: string) {
+  async function save(edge: EdgeDraft, original: Edge | undefined, remove: boolean, modelId: string) {
     if (busy.value) throw Error('正在提交，请稍候。')
     busy.value = true
     try {
@@ -113,21 +107,56 @@ export function useTwin() {
       await request(
         'relations/' + encodeURIComponent(edge.relation_id),
         remove ? 'DELETE' : 'PUT',
-        remove ? undefined : edge,
+        remove ? undefined : relationPayload(edge, original),
       )
     } finally {
       await refresh()
       busy.value = false
     }
   }
-  onMounted(() => {
+
+  // 模板和节点编辑保留独立草稿。拒绝跨库或基于过期结构版本的提交。
+  async function mutate<T>(base: Snapshot, path: string, method: string, body?: unknown) {
+    if (busy.value) throw Error('正在提交，请稍候。')
+    busy.value = true
+    try {
+      const current = await fetchTree()
+      if (
+        current.model_id !== base.model_id ||
+        current.structure_revision !== base.structure_revision ||
+        JSON.stringify(current.template) !== JSON.stringify(base.template)
+      )
+        throw Error('模型已变化，请关闭面板后重新打开并核对。')
+      return await request<T>(path, method, body)
+    } finally {
+      await refresh()
+      busy.value = false
+    }
+  }
+  function start() {
+    if (ws) return
     void refresh()
     connect()
-  })
-  onUnmounted(() => {
+  }
+  onScopeDispose(() => {
     disposed = true
+    clearTimeout(timer)
     clearTimeout(retry)
     ws?.close()
   })
-  return { data, readings, error, connected, busy, refresh, save }
-}
+  return {
+    data,
+    index,
+    selected,
+    notice,
+    tell,
+    readings,
+    error,
+    connected,
+    busy,
+    start,
+    refresh,
+    save,
+    mutate,
+  }
+})

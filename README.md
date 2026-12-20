@@ -2,9 +2,9 @@
 
 TwinCore 包含一个可离线运行的数字孪生工作台和一个独立的酷原 v2.1 本地模拟器。工作台支持独立实体类型、灵活归属树和跨节点关系，独立测点支持手工采样、曲线和告警。
 
-正式前端设计基线为 [V2.1](docs/twin/prototypes/TwinCore-V2.1.html)。原生工作台保留在根路径。独立的 [Vue 模型工作台](frontend/README.md) 通过同一后端提供实体树、实例详情、直接关系编辑和关系图。离线原型见[版本记录与复测方法](docs/twin/prototypes/README.md)。
+正式前端设计基线为 [V2.1](docs/twin/prototypes/TwinCore-V2.1.html)。原生工作台保留在根路径。独立的 [Vue 模型工作台](frontend/README.md) 通过同一后端提供实例管理、实体类型、关系类型和关系建模。离线原型见[版本记录与复测方法](docs/twin/prototypes/README.md)。
 
-[后端架构演进设计文档](docs/twin/backend-evolution.md) · [V2.1 后端开发需求](docs/twin/v2.1-backend-requirements.md)
+[后端架构演进设计文档](docs/twin/backend-evolution.md) · [V2.1 后端开发需求](docs/twin/v2.1-backend-requirements.md) · [后端冗余字段与过度设计专项审查](docs/twin/backend-field-review.md)
 
 ## 启动孪生工作台
 
@@ -18,7 +18,7 @@ py -3.12 -m venv .venv
 
 ### 可选的 Vue 模型工作台
 
-在仓库根目录使用 Node.js 24 安装并构建。已启动的工作台无需切换数据库。构建后打开 [Vue 模型工作台](http://127.0.0.1:8000/studio/)，对关系的修改会保存到当前工作台的数据库。
+在仓库根目录使用 Node.js 24 安装并构建。已启动的工作台无需切换数据库。构建后打开 [Vue 模型工作台](http://127.0.0.1:8000/studio/)，类型、实例、关系和采样写入均作用于当前工作台的数据库。
 
 ```powershell
 npm.cmd --prefix frontend ci --registry=https://registry.npmmirror.com

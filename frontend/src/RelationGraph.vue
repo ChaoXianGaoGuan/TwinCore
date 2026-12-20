@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Box, ArrowRight, ArrowLeft, Pencil } from 'lucide-vue-next'
 import { layout, neighborhood, type Entity, type Index, type Edge } from './model.ts'
 const props = defineProps<{ index: Index; focus: Entity }>()
@@ -7,6 +7,8 @@ defineEmits<{ pick: [id: string]; edit: [edge: Edge] }>()
 const graph = computed(() => layout(neighborhood(props.index, props.focus)))
 const links = computed(() => graph.value.rows)
 const height = computed(() => graph.value.height)
+const preferTable = ref<boolean>()
+const tableMode = computed(() => preferTable.value ?? links.value.length > 6)
 </script>
 
 <template>
@@ -15,9 +17,41 @@ const height = computed(() => graph.value.height)
       <h2>
         局部拓扑 <b>{{ links.length }}</b>
       </h2>
-      <small>虚线为归属，点击实线上的关系名称可编辑</small>
+      <small v-if="!tableMode">虚线为归属，点击实线上的关系名称可编辑</small>
+      <button v-if="links.length" class="text" @click="preferTable = !tableMode">
+        {{ tableMode ? '查看图形' : '查看列表' }}
+      </button>
     </div>
-    <div class="canvas" v-if="links.length">
+    <div v-if="links.length && tableMode" class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>当前实例</th>
+            <th>关系</th>
+            <th>方向</th>
+            <th>相邻实体</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="link in links" :key="link.edge?.relation_id ?? 'tree:' + link.peer.node_id">
+            <td>{{ focus.name }}</td>
+            <td>
+              <button v-if="link.edge" class="text" @click="$emit('edit', link.edge)">
+                {{ link.label }}<Pencil />
+              </button>
+              <span v-else>包含（归属）</span>
+            </td>
+            <td>{{ link.direction === 'in' ? '←' : link.direction === 'out' ? '→' : '无向' }}</td>
+            <td>
+              <button class="text" :title="link.peer.node_id" @click="$emit('pick', link.peer.node_id)">
+                {{ link.peer.name }}
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="canvas" v-else-if="links.length">
       <div class="network" :style="{ height: height + 'px' }">
         <div class="vertex center-node"><Box />{{ focus.name }}</div>
         <svg class="wires" :viewBox="'0 0 1000 ' + height" preserveAspectRatio="none" aria-hidden="true">

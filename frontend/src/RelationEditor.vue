@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { X, ArrowRight, ArrowLeft, Check, Trash2 } from 'lucide-vue-next'
-import { duplicate, fits, sameEdge, type Index, type Entity, type Edge, type Kind } from './model.ts'
+import { duplicate, fits, sameEdge, type Index, type Entity, type Edge, type EdgeDraft, type Kind } from './model.ts'
 const props = defineProps<{
   index: Index
   focus: Entity
@@ -10,7 +10,7 @@ const props = defineProps<{
   busy: boolean
   error: string
 }>()
-const emit = defineEmits<{ close: []; submit: [edge: Edge] }>()
+const emit = defineEmits<{ close: []; submit: [edge: EdgeDraft] }>()
 const dialog = ref<HTMLDialogElement>()
 onMounted(() => dialog.value?.showModal())
 const initial = props.original
@@ -43,13 +43,11 @@ function changeDirection(reverse: boolean) {
   incoming.value = reverse
   adjust()
 }
-const draft = computed<Edge>(() => ({
+const draft = computed<EdgeDraft>(() => ({
   relation_id: edgeId,
   relation_type_id: selected.value,
   source_id: incoming.value ? peer.value : id,
   target_id: incoming.value ? id : peer.value,
-  evidence: initial?.evidence ?? '',
-  verification: initial?.verification ?? 'unverified',
 }))
 const invalid = computed(() => {
   if (
@@ -60,7 +58,7 @@ const invalid = computed(() => {
   )
     return '这条关系已变更，请关闭后重新打开。'
   if (props.remove) return ''
-  if (!kind.value) return '请先在原工作台中定义可用的关系类型。'
+  if (!kind.value) return '请先在「关系类型」中定义适用于当前实例的关系。'
   if (!options.value.length) return '没有符合端点类型限制的实体，请更换关系类型。'
   if (!peer.value) return ''
   if (!options.value.some((n) => n.node_id === peer.value)) return '已选端点不再可用，请重新选择。'
