@@ -179,8 +179,16 @@ class TwinService:
                 parent_id=parent_id,
             )
             config = None
-            if unit or value_type is not None or source_id != "manual" or history is not None:
-                config = SignalConfig(unit=unit, value_type=value_type or "number", source_id=source_id,
+            # 只有类型策略能隐式启用测点。附加配置不能替用户决定启用可选能力。
+            if value_type is None and (unit or source_id != "manual" or history is not None):
+                policy = self._state.core.schema.get_type(type_id).capabilities.timeseries_signal
+                if policy == "optional":
+                    raise ValueError("配置可选时序数据时请显式指定 value_type（number、boolean 或 string）")
+                if policy == "disabled":
+                    raise ValueError("该类型没有时序数据能力")
+                value_type = "number"
+            if value_type is not None:
+                config = SignalConfig(unit=unit, value_type=value_type, source_id=source_id,
                                       history={} if history is None else history)
             entry = NewNode(node=node, signal=config, properties=properties or {},
                             connection=ConnectionState() if connection else None)
@@ -362,6 +370,9 @@ class TwinService:
         with self._writing():
             accepted = {}
             for key, sample in batch.items():
+                # 省略来源时 LatestValue 也有 manual 默认值，只有显式声明才参与一致性校验。
+                if "source_id" in sample.model_fields_set and sample.source_id != source:
+                    raise ValueError(f"测点 {key} 的 source_id 与批次来源不一致，请省略单条来源或填写相同值")
                 if source != "manual" and key not in self._state.core.nodes:
                     continue
                 self._state.core.get(key)

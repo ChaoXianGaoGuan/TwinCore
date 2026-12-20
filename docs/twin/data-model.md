@@ -56,7 +56,19 @@ GET /api/tree 的 nodes 数组和创建、改名响应只包含 node_id、type_i
 
 capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两者均支持 disabled、optional、required。
 
-必需时序或连接在创建、模板升级时自动补齐（默认 number、空单位、连接未知）。已配置的能力不能直接在模板禁用。人工实例创建时传 value_type 或非空 unit 启用可选时序，connection=true 启用可选连接。PATCH 时通过 signal 对象新增时序配置，signal=false 关闭，存在规则或观测时拒绝关闭。connection 可传布尔值。修改模板为可选不会清除已有配置。
+必需时序或连接在创建、模板升级时自动补齐（默认 number、空单位、连接未知）。已配置的能力不能直接在模板禁用。修改模板为可选不会清除已有配置。
+
+单条创建 `POST /api/nodes` 按实体类型的时序策略处理。
+
+| 策略 | 未指定 value_type 或值为 null | 指定 number、boolean 或 string |
+|---|---|---|
+| optional | 不开启。若附带非空 unit、非 manual 来源或非空历史配置，返回 422，实例不创建 | 按指定类型开启 |
+| required | 自动开启 number，可指定单位、来源和历史策略 | 按指定类型开启 |
+| disabled | 不开启，拒绝额外时序配置 | 返回 422 |
+
+旧客户端如果用单位、来源或历史策略隐式启用可选数值测点，请补传 `"value_type":"number"`。例如 `{"type_id":"device","name":"功率计","value_type":"number","unit":"mW"}`。空单位、默认来源 manual 和 history=null 不会触发开启。已存在实例无需迁移。
+
+创建时 connection=true 启用可选连接。PATCH 时通过 signal 对象新增时序配置，signal=false 关闭，存在规则或观测时拒绝关闭。connection 可传布尔值。批量建模仍用 entries 中的 signal 对象明确启用。
 
 ## 标准写入接口
 
@@ -69,6 +81,8 @@ capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两�
 | POST /api/samples/batch | 传 source_id、samples，按节点 ID 提交读数。服务按批次来源写入历史，跨来源拒绝，已删除的外部目标跳过，返回 accepted、skipped |
 | POST /api/connections/batch | 传 source_id、states（节点 ID 到布尔值或 null 的映射），仅变化时提交 |
 | PUT /api/sources/{source_id}/status | 传 error，非空文本表示异常，null 表示恢复，每个来源独立告警 |
+
+采样来源只需在批次顶层声明。兼容旧客户端在单条读数中重复传相同的 source_id。显式传入不同值（包括 manual）会导致整批返回 422，不再静默覆盖。此检查在跳过已删除的外部目标之前进行。批次来源与测点配置不符仍返回 409。失败批次不更新实时值、不保存历史、不触发采样告警。不同来源的读数请分批提交。
 
 例如下面的批次向配置为 lab 的测点 p 提交一条采样。
 
