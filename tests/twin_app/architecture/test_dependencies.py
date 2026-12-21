@@ -14,11 +14,11 @@ ALLOWED = {
     "queries": set(),
     "persistence": {"domain", "events"},
     "runtime": {"domain", "events"},
-    "application": {"domain", "events", "queries", "persistence"},
+    "application": {"domain", "events", "persistence"},
     "api": {"domain", "application"},
     "connectors": set(),
     "config": set(),
-    "bootstrap": {"application", "domain", "events", "persistence", "runtime"},
+    "bootstrap": {"application", "domain", "events", "persistence", "queries", "runtime"},
     "server": {"api", "application", "bootstrap", "config", "domain", "persistence", "runtime"},
     "twin_app": set(),
 }

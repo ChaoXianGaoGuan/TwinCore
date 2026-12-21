@@ -18,6 +18,7 @@ TwinCore 在一个进程内运行。浏览器通过 REST 读取平铺快照，�
 | 关系和规则 | application/relations.py、application/rules.py | 只在候选状态上替换关系或更新规则索引 |
 | 采集校验 | application/ingestion.py | 检查批次来源、信号类型、迟到读数及连接变化，返回整批结果 |
 | 历史筛选 | runtime/history.py | HistoryRecorder 逐实例筛选，成功提交后才更新比较基准，节点编辑或删除时清除对应缓存 |
+| 查询契约 | application/reads.py | ReadQueries 汇集监控、告警分页和两项兼容查询，路由无需持有数据库连接 |
 | 只读连接 | queries/base.py | 文件库每次查询独立只读连接，私有内存库在服务锁内复制行 |
 | 告警查询 | queries/alarms.py | 以事件身份和触发快照独立筛选和翻页，不咨询实时引擎或当前规则 |
 | 监控查询 | queries/monitor.py | 采集区间、活动告警及触发标记。文件库按请求单独打开只读连接，内存库用服务锁复制行。首次启动会创建采集时间表达式索引和告警时间索引，旧库无需改写样本 |
@@ -40,6 +41,16 @@ TwinCore 在一个进程内运行。浏览器通过 REST 读取平铺快照，�
 | 告警与规则 | api/alarms.py | 查询告警、确认事件、维护规则 |
 | 系统状态 | api/system.py | 读取服务状态 |
 | 展示 | web/js | app 协调刷新，api 处理网络，其他文件各负责一个页面 |
+
+## 查询与装配
+
+每次应用启动时，server.py 打开数据库并创建网关。bootstrap.build_runtime 创建本次运行独占的服务锁和事件总线，返回服务与只读查询两个入口。应用层和 HTTP 层都不能导入 queries 的具体实现。脚本仍可调用 build_service 取得服务。需要区间或分页查询的 Python 调用方使用 runtime.reads.monitor 和 runtime.reads.alarms，原服务对象上的 monitor_queries 和 alarm_queries 已移除。
+
+| 读取内容 | 数据来源 | 并发和顺序 |
+| --- | --- | --- |
+| 最新值、规则、模型快照 | TwinService 内存状态 | 在服务锁内读取，最新值不要求已写入历史 |
+| 最近样本、最近告警 | 装配时绑定的 service.history 和 service.incidents | 沿用服务锁和写连接。最近样本按写入顺序返回并携带迟到标记 |
+| 区间样本、活动告警、区间告警、告警分页 | queries 下的独立查询 | 文件库使用只读连接，内存库复用同一把服务锁复制行。区间样本按采集时间排序 |
 
 ## 自动化边界检查
 

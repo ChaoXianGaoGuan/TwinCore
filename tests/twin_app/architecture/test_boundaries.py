@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from twin_app.bootstrap import build_service
+from twin_app.bootstrap import build_runtime
 from twin_app.domain.alerts import AlarmRule
 from twin_app.domain.core import Relation
 from twin_app.domain.ontology import TwinSchema
@@ -94,7 +94,8 @@ def test_committed_change_is_visible_before_notification(service):
 def test_queries_are_read_only(tmp_path, memory):
     store = TwinStore(":memory:" if memory else str(tmp_path / "query.db"))
     try:
-        service = build_service(store, TwinSchema(name="读取验证"))
+        runtime = build_runtime(store, TwinSchema(name="读取验证"))
+        service = runtime.service
         populate(service)
         seen = []
         service.subscribe(Change, "observer", seen.append)
@@ -109,8 +110,11 @@ def test_queries_are_read_only(tmp_path, memory):
 
         if memory:
             store.db.set_authorizer(authorize)
-        monitor = service.monitor_queries
-        alarms = service.alarm_queries
+        monitor = runtime.reads.monitor
+        alarms = runtime.reads.alarms
+        assert monitor._lock is alarms._lock is service._lock
+        assert runtime.reads.recent_history("a", 1) == service.history("a", 1, include_late=True)
+        assert runtime.reads.recent_incidents() == service.incidents()
         assert monitor.history("a", 0, 2, 10)["items"]
         assert monitor.alerts()["items"] and monitor.alerts(0, 1e11)["items"]
         assert alarms.page(None, None, True, False, "a", "high", 10, None)["items"]
@@ -121,3 +125,23 @@ def test_queries_are_read_only(tmp_path, memory):
         assert service.snapshot() == before and not seen
     finally:
         store.close()
+
+
+def test_persisted_routes_use_current_read_dependencies(client, monkeypatch):
+    service = client.app.state.service
+    populate(service)
+    service.ingest("manual", {"a": LatestValue(value=55, collected_at=0.5)})
+    expected = service.incidents()
+
+    # 装配完成后，查询路由不再通过服务定位查询对象。
+    monkeypatch.setattr(client.app.state, "service", None)
+    path = "/api/signals/a/history"
+    recent = client.get(path).raise_for_status().json()
+    assert [(x["value"], x["late"]) for x in recent] == [(65, False), (55, True)]
+    assert client.get(path + "?limit=1").json() == recent[-1:]
+    interval = client.get(path + "/range?start=0&end=2").raise_for_status().json()
+    assert interval == {"items": recent[::-1], "truncated": False}
+    assert client.get("/api/alerts").raise_for_status().json() == expected
+    for suffix in ("active", "range?start=0&end=100000000000", "history"):
+        rows = client.get("/api/alerts/" + suffix).raise_for_status().json()["items"]
+        assert [row["id"] for row in rows] == [expected[0]["id"]]

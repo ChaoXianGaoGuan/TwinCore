@@ -13,7 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from .api import alarms, ingestion, model, system
 from .api import monitor as monitor_api
 from .config import Settings
-from .bootstrap import build_service
+from .application.reads import ReadQueries
+from .bootstrap import build_runtime
 from .runtime.gateway import LiveGateway
 from .runtime.monitor import StorageMonitor
 from .domain.core import Conflict, Missing
@@ -32,7 +33,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         store = TwinStore(config.db)
         try:
             gateway = app.state.gateway = LiveGateway()
-            service = app.state.service = build_service(store, TwinSchema(name="空白模型"), gateway)
+            runtime = build_runtime(store, TwinSchema(name="空白模型"), gateway)
+            service = app.state.service = runtime.service
+            app.state.reads = runtime.reads
             monitor = StorageMonitor(config.db, config.disk_thresholds)
             service.update_storage(await asyncio.to_thread(monitor.measure))
             stop = asyncio.Event()
@@ -70,8 +73,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"detail": "数据库操作失败，请检查本地存储"}, status_code=503
         )
 
-    for module in (system, model, ingestion, monitor_api, alarms):
+    def reads() -> ReadQueries:
+        return app.state.reads
+
+    for module in (system, model, ingestion):
         app.include_router(module.build_router(service))
+    for module in (monitor_api, alarms):
+        app.include_router(module.build_router(service, reads))
 
     @app.websocket("/ws/live")
     async def live(ws: WebSocket):

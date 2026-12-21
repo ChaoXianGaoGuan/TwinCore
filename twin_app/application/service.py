@@ -19,20 +19,16 @@ from ..events.contracts import (
 )
 from ..domain.ontology import EntityType, TwinSchema
 from ..persistence.store import TwinStore
-from ..queries.monitor import MonitorQueries
-from ..queries.alarms import AlarmQueries
 from . import ingestion, nodes, relations, rules
 from . import schema as templates
 from .changes import plan_changes
 
 
 class TwinService:
-    def __init__(self, store: TwinStore, default: TwinSchema, bus: EventBus):
+    def __init__(self, store: TwinStore, default: TwinSchema, bus: EventBus, *, lock=None):
         """恢复结构与实时读数，具体订阅关系由启动入口装配。"""
         self.store = store
-        self._lock = threading.RLock()
-        self.monitor_queries = MonitorQueries(store.path, store.db, self._lock)
-        self.alarm_queries = AlarmQueries(store.path, store.db, self._lock)
+        self._lock = threading.RLock() if lock is None else lock
         self._state = store.restore(default)
         self._latest = {}
         for key, config in self._state.signals.items():

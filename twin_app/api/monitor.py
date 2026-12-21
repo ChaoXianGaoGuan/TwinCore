@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 
 from ..domain.ontology import Record
 from ..domain.signals import LatestValue
+from ..application.reads import ReadQueries
 from ..application.service import TwinService
 
 
@@ -14,7 +15,7 @@ class Observation(Record):
     quality: Literal["good", "bad", "stale"] = "good"
 
 
-def build_router(service: Callable[[], TwinService]) -> APIRouter:
+def build_router(service: Callable[[], TwinService], reads: Callable[[], ReadQueries]) -> APIRouter:
     router = APIRouter()
 
     # 给手工观测补上采集时间并接收实时值，历史和告警结果另查订阅状态。
@@ -33,10 +34,10 @@ def build_router(service: Callable[[], TwinService]) -> APIRouter:
     @router.get("/api/signals/{key}/history/range")
     def history_range(key: str, start: float = Query(allow_inf_nan=False),
                       end: float = Query(allow_inf_nan=False), limit: int = Query(10000, ge=1, le=10000)):
-        return service().monitor_queries.history(key, start, end, limit)
+        return reads().monitor.history(key, start, end, limit)
 
     @router.get("/api/signals/{key}/history")
     def history(key: str, limit: int = Query(100, ge=1, le=1000)):
-        return service().history(key, limit, include_late=True)
+        return reads().recent_history(key, limit)
 
     return router

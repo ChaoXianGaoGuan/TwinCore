@@ -4,10 +4,11 @@ from fastapi import APIRouter, Query
 
 from ..domain.alerts import AlarmRule
 from ..domain.ontology import Key, Name
+from ..application.reads import ReadQueries
 from ..application.service import TwinService
 
 
-def build_router(service: Callable[[], TwinService]) -> APIRouter:
+def build_router(service: Callable[[], TwinService], reads: Callable[[], ReadQueries]) -> APIRouter:
     router = APIRouter()
 
     @router.get("/api/alerts/history")
@@ -16,15 +17,15 @@ def build_router(service: Callable[[], TwinService]) -> APIRouter:
                       active: bool | None = None, acknowledged: bool | None = None,
                       node_id: Name | None = None, rule_id: Key | None = None,
                       limit: int = Query(30, ge=1, le=100), cursor: str | None = Query(None, max_length=1000)):
-        return service().alarm_queries.page(start, end, active, acknowledged, node_id, rule_id, limit, cursor)
+        return reads().alarms.page(start, end, active, acknowledged, node_id, rule_id, limit, cursor)
 
     @router.get("/api/alerts/active")
     def active_alerts():
-        return service().monitor_queries.alerts()
+        return reads().monitor.alerts()
 
     @router.get("/api/alerts/range")
     def alarm_range(start: float = Query(allow_inf_nan=False), end: float = Query(allow_inf_nan=False)):
-        return service().monitor_queries.alerts(start, end)
+        return reads().monitor.alerts(start, end)
 
     # 返回按规则标识索引的全部告警配置。
     @router.get("/api/rules")
@@ -47,7 +48,7 @@ def build_router(service: Callable[[], TwinService]) -> APIRouter:
     # 查询近期告警及其触发条件、确认状态和活动状态。
     @router.get("/api/alerts")
     def incidents():
-        return service().incidents()
+        return reads().recent_incidents()
 
     # 将告警标为已确认，故障是否恢复由业务条件决定。
     @router.post("/api/alerts/{alert_id}/ack")
