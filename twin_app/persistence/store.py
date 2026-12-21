@@ -10,7 +10,8 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
-from ..domain.alerts import AlarmRule, Condition, connection_issue
+from ..domain.alerts import AlarmRule, Condition
+from ..domain.changes import ChangeSet
 from ..events.contracts import AlarmChanged
 from ..domain.core import Relation, TwinCore, TwinNode
 from ..domain.signals import LatestValue, SignalConfig
@@ -99,7 +100,7 @@ class TwinStore:
                 raise ValueError("规则索引与标识不一致")
             state.put_rule(rule)
         if not row:
-            self.commit(state, state, (), schema=True)
+            self.commit(ChangeSet(schema=schema))
         return state
 
     def _condition(self, topic: str, message: str | None, changes: list[AlarmChanged], reason="recovered"):
@@ -142,45 +143,33 @@ class TwinStore:
             self.db.execute(f"INSERT OR REPLACE INTO {table} VALUES(?,?)",
                             (key, record.model_dump_json()))
 
-    def commit(self, old: State, new: State, keys, *, schema=False):
-        """结构、能力、规则与故障状态共用一个事务。"""
+    def commit(self, plan: ChangeSet) -> list[AlarmChanged]:
+        """按计划顺序写入。结构、封存和关联告警共用事务，成功后才返回事件。"""
         changes = []
         with self.db:
-            if schema:
+            if plan.schema is not None:
                 self.db.execute("INSERT OR REPLACE INTO template VALUES(1,?)",
-                                (new.core.schema.model_dump_json(),))
-            if new.core.relations is not old.core.relations:
-                for rid in old.core.relations.keys() | new.core.relations.keys():
-                    relation = new.core.relations.get(rid)
-                    if old.core.relations.get(rid) != relation:
-                        self._put("relations", rid, relation)
-            for key in keys:
-                values = new.property_values.get(key)
-                if values:
-                    self.db.execute("INSERT OR REPLACE INTO property_values VALUES(?,?)",
-                                    (key, json.dumps(values, ensure_ascii=False, allow_nan=False)))
-                elif key in old.property_values:
+                                (plan.schema.model_dump_json(),))
+            for rid, relation in plan.relations:
+                self._put("relations", rid, relation)
+            for item in plan.nodes:
+                key = item.key
+                if item.properties:
+                    body = json.dumps(dict(item.properties), ensure_ascii=False, allow_nan=False)
+                    self.db.execute("INSERT OR REPLACE INTO property_values VALUES(?,?)", (key, body))
+                elif item.properties is not None:
                     self.db.execute("DELETE FROM property_values WHERE id=?", (key,))
-                node = new.core.nodes.get(key)
-                self._put("instances", key, node)
-                self._put("signal_configs", key, new.signals.get(key))
-                self._put("connection_states", key, new.connections.get(key))
-                if not node:
+                self._put("instances", key, item.node)
+                self._put("signal_configs", key, item.signal)
+                self._put("connection_states", key, item.connection)
+                if item.retire:
                     self.db.execute("INSERT INTO retired VALUES(?)", (key,))
-                    self._condition("value/" + key, None, changes, "node_deleted")
-                reason = "node_deleted" if not node else "connection_removed" if key not in new.connections else "recovered"
-                self._condition("connection/" + key, connection_issue(new, key), changes, reason)
-
-            for rid in old.rules.keys() | new.rules.keys():
-                rule = new.rules.get(rid)
-                if old.rules.get(rid) == rule:
-                    continue
-                self._put("alarm_rules", rid, rule)
-                if rule is None:
-                    reason = "rule_deleted" if old.rules[rid].node_id in new.core.nodes else "node_deleted"
-                else:
-                    reason = "rule_changed" if rule.enabled else "rule_disabled"
-                self._condition("rule/" + rid, None, changes, reason)
+                for update in item.incidents:
+                    self._condition(update.topic, update.message, changes, update.close_reason)
+            for change in plan.rules:
+                self._put("alarm_rules", change.key, change.rule)
+                update = change.incident
+                self._condition(update.topic, update.message, changes, update.close_reason)
         return changes
 
     def save_samples(self, samples: dict[str, LatestValue], late: frozenset[str]):

@@ -22,6 +22,7 @@ from ..domain.ontology import EntityType, TwinSchema
 from ..persistence.store import TwinStore
 from ..queries.monitor import MonitorQueries
 from ..queries.alarms import AlarmQueries
+from .changes import plan_changes
 
 
 class TwinService:
@@ -153,12 +154,13 @@ class TwinService:
     def _commit(self, candidate: State, keys, kind="nodes", *, event_key=None):
         """校验候选状态并持久化，提交成功后才替换内存状态和发布通知。"""
         candidate.validate()
-        alarms = self.store.commit(self._state, candidate, keys, schema=kind == "schema")
+        plan = plan_changes(self._state, candidate, keys, schema=kind == "schema")
+        alarms = self.store.commit(plan)
         self._state = candidate
-        for key in keys:
-            if key not in candidate.core.nodes:
-                self._latest.pop(key, None)
-        affected = (event_key,) if event_key else tuple(keys)
+        for item in plan.nodes:
+            if item.retire:
+                self._latest.pop(item.key, None)
+        affected = (event_key,) if event_key else tuple(item.key for item in plan.nodes)
         self._publish(kind, ModelChanged(kind, affected), *alarms)
 
     def create_node(

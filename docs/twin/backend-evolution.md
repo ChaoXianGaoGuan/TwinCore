@@ -8,12 +8,14 @@
 
 最重要的判断标准是故障影响范围。查询超时不应拖住实时写入，历史失败不能阻止告警，视图损坏不能阻止模型启动。反过来，模板与属性补值、规则与版本、事件与首次快照必须分别原子提交。把这些必须同时成功的步骤改成多个独立订阅，会破坏一致性。
 
-### 现有实现与风险
+### 评审基准时的实现与风险
+
+3C 已将结构变更决策移至 [plan_changes](../../twin_app/application/changes.py)。[ChangeSet](../../twin_app/domain/changes.py) 由应用层生成，存储层在原事务内执行。下表保留初次评审时的问题。
 
 | 优先级 | 代码证据 | 风险及处理 |
 |---|---|---|
 | 高 | [TwinService.history、incidents](../../twin_app/application/service.py#L384) 使用服务锁，[TwinStore](../../twin_app/persistence/store.py#L21) 只有一个连接。samples 仅按 node、seq 建索引，采集时间在 JSON 内 | B01、B06、B08 若直接放宽 limit，将扩大持锁扫描、解析和聚合开销。先建按时间检索的读取路径，再开放大区间。实际延迟需压测。 |
-| 高 | [TwinStore.commit](../../twin_app/persistence/store.py#L136) 同时比较状态、调用 connection_issue、拼装告警主题、关闭规则事件并写库 | B03、B10 继续在这里叠加判断，会让修改业务规则必须改 SQL 层。由写入用例准备变更和关闭原因，存储层保证一次提交。 |
+| 高 | [TwinStore.commit](../../twin_app/persistence/store.py#L146) 同时比较状态、调用 connection_issue、拼装告警主题、关闭规则事件并写库 | B03、B10 继续在这里叠加判断，会让修改业务规则必须改 SQL 层。由写入用例准备变更和关闭原因，存储层保证一次提交。 |
 | 高 | [State.candidate](../../twin_app/domain/state.py#L35) 只浅复制属性外层，当前按实例替换内层字典。[模板预检](../../twin_app/application/service.py#L121) 当前只为删除值准备确认依据 | B09 原地补值会泄漏到已发布状态。补值必须复制受影响字典，预览与提交使用同一个计划生成函数。 |
 | 中 | [事件分发](../../twin_app/events/bus.py#L38) 在服务写锁内同步执行。[网关](../../twin_app/runtime/gateway.py#L40) 通过排队把发送移出锁 | 历史和告警已有故障隔离，但慢订阅仍延长写锁时间。禁止把统计、跨库访问或网络调用注册成采样订阅者。 |
 | 中 | [状态快照](../../twin_app/application/service.py#L98) 在锁内复制完整模型，[/api/alerts](../../twin_app/persistence/store.py#L207) 仅取最近 100 条 | 把所有视图、历史和告警塞入树快照会增加每次重连的成本。活动集合独立查询，历史独立分页。 |
