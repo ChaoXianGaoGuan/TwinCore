@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from twin_app.domain.alerts import AlarmRule
 from twin_app.config import Settings
-from twin_app.events.bus import Change, SamplesUpdated
+from twin_app.events.contracts import Change, SamplesUpdated
 from twin_app.runtime.monitor import StorageMonitor
 from twin_app.domain.ontology import TwinSchema
 from twin_app.server import create_app

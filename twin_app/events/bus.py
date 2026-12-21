@@ -3,58 +3,11 @@
 import logging
 import time
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from typing import TypeVar
 
-from ..domain.signals import LatestValue
-
-
-@dataclass(frozen=True)
-class Change:
-    revision: int
-    kind: str
-    events: tuple = ()
-
-
-@dataclass(frozen=True)
-class ModelChanged:
-    """低频配置变更，keys 表示受影响的节点或规则标识。"""
-
-    kind: str
-    keys: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class SamplesUpdated:
-    source: str
-    samples: Mapping[str, LatestValue]
-    late: frozenset[str] = frozenset()
-
-
-@dataclass(frozen=True)
-class StorageStatusUpdated:
-    status: Mapping
-
-
-@dataclass(frozen=True)
-class UpstreamStatusChanged:
-    source_id: str
-    error: str | None
-
-
-@dataclass(frozen=True)
-class AlarmChanged:
-    kind: str
-    alarm_id: int
-    topic: str
-    message: str
-
-
-@dataclass(frozen=True)
-class SubscriberChanged:
-    name: str
-    healthy: bool
+from .contracts import SamplesUpdated, SubscriberChanged
 
 
 @dataclass

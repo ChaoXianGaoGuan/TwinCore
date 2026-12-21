@@ -4,7 +4,8 @@ import asyncio
 
 from twin_app.domain.alerts import AlarmRule
 from twin_app.bootstrap import build_service
-from twin_app.events.bus import AlarmChanged, Change, EventBus, SamplesUpdated, SubscriberChanged
+from twin_app.events.bus import EventBus
+from twin_app.events.contracts import AlarmChanged, Change, SamplesUpdated, SubscriberChanged
 from twin_app.runtime.gateway import LiveGateway
 from twin_app.domain.ontology import TwinSchema
 from twin_app.domain.signals import LatestValue, is_late

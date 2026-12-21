@@ -18,7 +18,9 @@ TwinCore 在一个进程内运行。浏览器通过 REST 读取平铺快照，�
 | 告警查询 | queries/alarms.py | 以事件身份和触发快照独立筛选和翻页，不咨询实时引擎或当前规则 |
 | 监控查询 | queries/monitor.py | 采集区间、活动告警及触发标记。文件库按请求单独打开只读连接，内存库用服务锁复制行。首次启动会创建采集时间表达式索引和告警时间索引，旧库无需改写样本 |
 | 表结构、历史、活动告警 | persistence/store.py | 一个公开写方法对应一次 SQLite 事务 |
-| 告警条件 | domain/alerts.py | AlertEngine 按批评估质量和有效读数，事件与规则快照同事务落盘 |
+| 告警条件 | domain/alerts.py | 按观测、规则、磁盘分级或上游状态计算条件，不依赖事件总线 |
+| 告警订阅 | runtime/alerts.py | AlertEngine 跳过迟到值，整批保存条件，成功后发布告警变化 |
+| 事件契约 | events/contracts.py | 共享不可变事件定义，存储层只返回事件，不调用总线 |
 | 应用装配 | bootstrap.py | 每次启动创建一个 EventBus，组装服务、告警、历史和可选的 WebSocket 网关 |
 | 实时推送 | runtime/gateway.py | 每连接独立的有界队列，网络发送在业务锁外 |
 | 进程内订阅 | events/bus.py | 按注册顺序同步调用，独立记录每个订阅者的处理结果 |
@@ -32,6 +34,14 @@ TwinCore 在一个进程内运行。浏览器通过 REST 读取平铺快照，�
 | 告警与规则 | api/alarms.py | 查询告警、确认事件、维护规则 |
 | 系统状态 | api/system.py | 读取服务状态 |
 | 展示 | web/js | app 协调刷新，api 处理网络，其他文件各负责一个页面 |
+
+## 自动化边界检查
+
+运行完整 pytest 套件会包含 `tests/twin_app/architecture/`。单独检查可用 `.\.venv\Scripts\python.exe -m pytest tests/twin_app/architecture -q -p no:cacheprovider`。
+
+- 静态扫描 `twin_app/` 和 `connectors/` 的 Python 导入，按模块与目录分别检查运行时环。类型检查分支仍须遵守依赖方向，动态加载不在静态扫描范围内。
+- 事务测试在临时库注入故障，核对数据库、快照、版本与通知。查询测试核对文件库只读连接，内存库仅在测试中通过 SQLite 授权回调拒绝写入。
+- 事件测试使用真实订阅顺序，验证批次回滚、告警恢复、迟到值和诊断事件。同步分发期间的网络探测覆盖示例流程的 DNS 与套接字连接。
 
 ## 写入顺序
 

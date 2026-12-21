@@ -1,6 +1,6 @@
 """按实例选择历史样本。实时值和告警始终使用原始事件。"""
 
-from ..events.bus import ModelChanged, SamplesUpdated
+from ..events.contracts import ModelChanged, SamplesUpdated
 from ..domain.signals import LatestValue
 
 

@@ -2,7 +2,7 @@
 
 import asyncio
 
-from ..events.bus import (
+from ..events.contracts import (
     AlarmChanged, Change, ModelChanged, SamplesUpdated, StorageStatusUpdated,
     SubscriberChanged, UpstreamStatusChanged,
 )

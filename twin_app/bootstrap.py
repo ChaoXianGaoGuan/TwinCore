@@ -1,8 +1,9 @@
 """单进程应用的装配入口。业务服务无需了解具体有哪些消费者。"""
 
-from .domain.alerts import AlertEngine
-from .events.bus import (
-    Change, EventBus, ModelChanged, SamplesUpdated, StorageStatusUpdated, UpstreamStatusChanged,
+from .runtime.alerts import AlertEngine
+from .events.bus import EventBus
+from .events.contracts import (
+    Change, ModelChanged, SamplesUpdated, StorageStatusUpdated, UpstreamStatusChanged,
 )
 from .runtime.history import HistoryRecorder
 from .domain.ontology import TwinSchema

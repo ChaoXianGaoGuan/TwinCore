@@ -14,8 +14,9 @@ from ..domain.alerts import AlarmRule
 from ..domain.core import Conflict, Missing, Relation, TwinCore, TwinNode
 from ..domain.signals import LatestValue, SignalConfig, is_late
 from ..domain.state import ConnectionState, NewNode, State
-from ..events.bus import (
-    Change, EventBus, ModelChanged, SamplesUpdated, StorageStatusUpdated, UpstreamStatusChanged,
+from ..events.bus import EventBus
+from ..events.contracts import (
+    Change, ModelChanged, SamplesUpdated, StorageStatusUpdated, UpstreamStatusChanged,
 )
 from ..domain.ontology import EntityType, TwinSchema
 from ..persistence.store import TwinStore

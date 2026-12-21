@@ -11,7 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..domain.alerts import AlarmRule, Condition, connection_issue
-from ..events.bus import AlarmChanged
+from ..events.contracts import AlarmChanged
 from ..domain.core import Relation, TwinCore, TwinNode
 from ..domain.signals import LatestValue, SignalConfig
 from ..domain.state import ConnectionState, State
