@@ -113,6 +113,18 @@ def test_allowed_dependencies():
     assert not errors, "\n".join(errors)
 
 
+def test_candidate_builders_only_depend_on_domain():
+    """业务计算只读入参，服务协调层独占锁、提交和分发。"""
+    builders = {"schema", "nodes", "relations", "rules", "ingestion", "changes"}
+    errors = []
+    for source, target, _, location in edges():
+        if source.removeprefix("twin_app.application.") not in builders:
+            continue
+        if layer(target) not in {"domain", "collections", "hashlib", "typing"}:
+            errors.append(location)
+    assert not errors, "\n".join(errors)
+
+
 def test_no_runtime_cycles():
     modules, layers = TopologicalSorter(), TopologicalSorter()
     for source, target, types_only, _ in edges():
