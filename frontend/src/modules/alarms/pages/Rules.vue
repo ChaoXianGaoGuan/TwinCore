@@ -10,6 +10,8 @@ import { value, kinds } from '../../../shared/format'
 import type { Rule } from '../../../shared/model'
 import { request } from '../../../shared/api/api'
 import Panel from '../../../shared/components/Panel.vue'
+import { useHealth } from '../../../shared/stores/useHealth'
+const health = useHealth()
 const props = defineProps<{ ids: string[] }>()
 const emit = defineEmits<{ reset: [] }>()
 const twin = useTwin(),
@@ -38,6 +40,10 @@ const list = computed(() =>
   ),
 )
 const current = computed(() => list.value.find((r) => r.rule_id === picked.value) ?? list.value[0])
+function observationIssue(id: string) {
+  if (!twin.connected || twin.error) return '同步中断'
+  return health.sourceState(twin.data!.signals[id].source_id)
+}
 const formal = computed(() => alarms.active.some((a) => a.rule_id === current.value?.rule_id))
 const mode = ref<'new' | 'edit' | 'delete' | 'toggle'>()
 const draft = ref<Rule>(),
@@ -175,7 +181,7 @@ async function save() {
               <td :title="path(r.node_id)">{{ name(r.node_id) }}</td>
               <td>{{ condition(r) }}</td>
               <td>{{ r.enabled ? '已启用' : '已停用' }}</td>
-              <td>{{ trial(r, twin.readings.get(r.node_id)) }}</td>
+              <td>{{ observationIssue(r.node_id) || trial(r, twin.readings.get(r.node_id)) }}</td>
             </tr>
           </tbody>
         </table>
@@ -204,9 +210,9 @@ async function save() {
             {{ twin.data!.signals[current.node_id]?.unit }}
           </dd>
           <dt>当前试算</dt>
-          <dd>{{ trial(current, twin.readings.get(current.node_id)) }}</dd>
+          <dd>{{ observationIssue(current.node_id) || trial(current, twin.readings.get(current.node_id)) }}</dd>
           <dt>正式告警</dt>
-          <dd>{{ alarms.alarmError ? '读取失败' : formal ? '活动' : '无活动事件' }}</dd>
+          <dd>{{ alarms.alarmError ? '读取失败' : formal ? '活动' : observationIssue(current.node_id) || health.uncertain(current.node_id) ? '判定未知' : '无活动事件' }}</dd>
         </dl>
         <button class="btn primary" @click="open('edit')">编辑规则</button>
         <button class="btn" @click="open('toggle')">

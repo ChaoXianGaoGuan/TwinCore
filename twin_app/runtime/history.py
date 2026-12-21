@@ -40,6 +40,7 @@ class HistoryRecorder:
         """先批量提交再推进基准，写失败时下一批仍与上次成功保存的值比较。"""
         selected = {key: sample for key, sample in event.samples.items()
                     if self._keep(key, sample, key in event.late)}
-        if selected:
-            self._save(selected, event.late)
-            self._last.update((k, v) for k, v in selected.items() if k not in event.late)
+        if not selected:
+            return False  # 未执行写入，不能证明此前的存储故障已恢复。
+        self._save(selected, event.late)
+        self._last.update((k, v) for k, v in selected.items() if k not in event.late)

@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 
 from ..domain.alerts import AlarmRule
 from ..domain.ontology import Key, Name
@@ -26,6 +26,13 @@ def build_router(service: Callable[[], TwinService], reads: Callable[[], ReadQue
     @router.get("/api/alerts/range")
     def alarm_range(start: float = Query(allow_inf_nan=False), end: float = Query(allow_inf_nan=False)):
         return reads().monitor.alerts(start, end)
+
+    @router.get("/api/alerts/{alert_id}")
+    def detail(alert_id: int = Path(gt=0, lt=2**63)):
+        item = reads().alarms.detail(alert_id)
+        if item is None:
+            raise HTTPException(404, "未找到该告警记录")
+        return item
 
     # 返回按规则标识索引的全部告警配置。
     @router.get("/api/rules")

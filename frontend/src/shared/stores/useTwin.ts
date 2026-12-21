@@ -1,4 +1,6 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
+import { useHealth } from './useHealth'
+import type { Health, Source } from '../health'
 import { defineStore } from 'pinia'
 import {
   indexModel,
@@ -11,6 +13,7 @@ import {
 } from '../model.ts'
 import { request } from '../api/api'
 export const useTwin = defineStore('twin', () => {
+  const health = useHealth()
   const index = computed(() => data.value && indexModel(data.value))
   const selected = ref('')
   const notice = ref('')
@@ -33,16 +36,22 @@ export const useTwin = defineStore('twin', () => {
   let disposed = false
   const fetchTree = () => request<Snapshot>('tree')
   function apply(snapshot: Snapshot) {
+    health.apply(snapshot.health, [
+      ...Object.values(snapshot.signals).map(s => s.source_id),
+      ...Object.values(snapshot.connections).map(c => c.source_id),
+    ])
     data.value = snapshot
     readings.value = new Map(Object.entries(snapshot.latest))
     revision = snapshot.revision
+    connected.value = ws?.readyState === WebSocket.OPEN
     error.value = ''
   }
   // 读取期间若收到结构变化，合并成下一次读取。采样流只需回放尚未包含的增量。
   type Frame = {
     kind: string
     revision: number
-    events: { type: string; samples?: Record<string, Reading> }[]
+    subscribers: Health['subscribers']
+    events: { type: string; storage?: Health['storage']; source?: Source | string; samples?: Record<string, Reading> }[]
   }
   let loading = false
   let queued: Frame[] = []
@@ -64,12 +73,9 @@ export const useTwin = defineStore('twin', () => {
       void refresh()
       return
     }
+    health.update(frame.subscribers, frame.events)
     revision = frame.revision
     if (frame.events.some((e) => e.type.startsWith('alarm_'))) alarmVersion.value++
-    if (frame.events.some((e) => e.type === 'upstream_status')) {
-      void refresh()
-      return
-    }
     for (const e of frame.events)
       if (e.samples) {
         const next = new Map(readings.value)
@@ -101,8 +107,10 @@ export const useTwin = defineStore('twin', () => {
     )
     ws = socket
     socket.onmessage = (e) => {
-      connected.value = true
-      receive(JSON.parse(e.data))
+      const frame: Frame = JSON.parse(e.data)
+      // 重连握手仅要求重取快照，此时不能把上次连接的状态展示为已同步。
+      if (frame.kind === 'resync') connected.value = false
+      receive(frame)
     }
     socket.onclose = () => {
       connected.value = false

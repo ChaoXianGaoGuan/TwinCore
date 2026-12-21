@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PlatformHealth from './shared/components/PlatformHealth.vue'
 import { useAlarms } from './shared/stores/useAlarms'
 import { Bell, Box, RefreshCw, ExternalLink, MonitorDot } from 'lucide-vue-next'
 import { computed } from 'vue'
@@ -45,11 +46,13 @@ start()
     <span class="status" :class="{ offline: !connected || error }">{{
       error ? '读取失败' : connected ? '实时同步' : '正在重连'
     }}</span>
+    <PlatformHealth :online="connected && !error && !!data" />
     <button class="refresh" aria-label="刷新模型" title="刷新模型" @click="refresh">
       <RefreshCw />
     </button>
     <a :href="originalUrl" target="_blank" rel="noopener">原工作台 <ExternalLink /></a>
   </header>
+  <div id="health-messages" />
   <div v-if="error" class="error" role="alert">{{ error }} <button @click="refresh">重试</button></div>
 
   <RouterView v-if="data && index" :key="data.model_id" />

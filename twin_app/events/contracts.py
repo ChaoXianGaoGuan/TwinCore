@@ -34,6 +34,18 @@ class StorageStatusUpdated:
 
 
 @dataclass(frozen=True)
+class SourceReported:
+    """每轮报告更新面板时间，只有状态变化才触发来源告警。"""
+
+    source_id: str
+    last_report_at: float
+    last_success_at: float | None
+    timeout_seconds: float | None
+    error: str | None
+    timed_out: bool = False
+
+
+@dataclass(frozen=True)
 class UpstreamStatusChanged:
     source_id: str
     error: str | None

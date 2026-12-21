@@ -6,6 +6,7 @@ from functools import partial
 
 from .application.reads import ReadQueries
 from .queries.alarms import AlarmQueries
+from .queries.history import HistoryQueries
 from .queries.monitor import MonitorQueries
 from .runtime.alerts import AlertEngine
 from .events.bus import EventBus
@@ -24,12 +25,13 @@ class Runtime:
     reads: ReadQueries
 
 
-def build_runtime(store: TwinStore, default: TwinSchema, gateway=None) -> Runtime:
+def build_runtime(store: TwinStore, default: TwinSchema, gateway=None, *, diagnostics=None) -> Runtime:
     """为每次启动创建独立总线，按序注册本地消费者和可选的界面网关。"""
-    bus = EventBus()
+    bus = EventBus(diagnostics)
     lock = threading.RLock()
     service = TwinService(store, default, bus, lock=lock)
     reads = ReadQueries(
+        history=HistoryQueries(store.path, store.db, lock),
         monitor=MonitorQueries(store.path, store.db, lock),
         alarms=AlarmQueries(store.path, store.db, lock),
         # 旧接口依赖写连接和服务锁，不能用按采集时间排序的区间查询代替。
@@ -40,9 +42,16 @@ def build_runtime(store: TwinStore, default: TwinSchema, gateway=None) -> Runtim
     recorder = HistoryRecorder(service.history_policy, store.latest, store.save_samples)
     bus.subscribe(SamplesUpdated, "history", recorder.handle_samples)
     bus.subscribe(ModelChanged, "history_cache", recorder.handle_model)
-    bus.subscribe(SamplesUpdated, "alerts", engine.handle_samples)
+
+    def evaluated(event: SamplesUpdated, success: bool):
+        # 质量异常只能判定质量条件，原越限规则仍需下一条有效读数。
+        return (key for key, sample in event.samples.items()
+                if key not in event.late and (not success or sample.quality == "good"))
+
+    bus.subscribe(SamplesUpdated, "alerts", engine.handle_samples, affected=evaluated)
     bus.subscribe(StorageStatusUpdated, "disk_alerts", engine.handle_storage)
-    bus.subscribe(UpstreamStatusChanged, "upstream_alerts", engine.handle_upstream)
+    bus.subscribe(UpstreamStatusChanged, "upstream_alerts", engine.handle_upstream,
+                  affected=lambda event, success: (event.source_id,))
     if gateway:
         bus.subscribe(Change, "websocket", lambda event: gateway.enqueue(event, bus.health()))
     return Runtime(service, reads)

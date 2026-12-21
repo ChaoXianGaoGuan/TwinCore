@@ -5,7 +5,9 @@
 """
 
 import threading
+import time
 from contextlib import contextmanager
+from dataclasses import replace
 from types import MappingProxyType
 from uuid import uuid4
 
@@ -15,7 +17,7 @@ from ..domain.signals import LatestValue
 from ..domain.state import NewNode, State
 from ..events.bus import EventBus
 from ..events.contracts import (
-    Change, ModelChanged, SamplesUpdated, StorageStatusUpdated, UpstreamStatusChanged,
+    Change, SourceReported, ModelChanged, SamplesUpdated, StorageStatusUpdated, UpstreamStatusChanged,
 )
 from ..domain.ontology import EntityType, TwinSchema
 from ..persistence.store import TwinStore
@@ -38,7 +40,8 @@ class TwinService:
                 self._latest[key] = sample
         self.change = Change(0, "startup")
         self._structure_revision = 0
-        self._errors = {}
+        self._sources: dict[str, SourceReported] = {}
+        self._deadlines: dict[str, float] = {}
         self._bus = bus
         self._storage = {}
         self._dispatching = False
@@ -81,7 +84,7 @@ class TwinService:
         """返回当前版本和订阅者健康快照，读取时无需访问数据库。"""
         with self._lock:
             return dict(revision=self.change.revision, subscribers=self._bus.health(),
-                        storage=self._storage.copy())
+                        storage=self._storage.copy(), sources=self._sources.copy())
 
     def _publish(self, kind: str, *events):
         """递增全局版本并通知订阅者，模板、节点和关系变化使删除预览失效。"""
@@ -113,7 +116,7 @@ class TwinService:
                 latest=self._latest.copy(),
                 revision=self.change.revision,
                 structure_revision=self._structure_revision,
-                source_errors=self._errors.copy(),
+                source_errors={k: v.error for k, v in self._sources.items()},
             )
 
     def template(self) -> TwinSchema:
@@ -139,6 +142,8 @@ class TwinService:
         alarms = self.store.commit(plan)
         self._state = candidate
         for item in plan.nodes:
+            if item.key not in candidate.signals:
+                self._bus.forget("alerts", item.key)
             if item.retire:
                 self._latest.pop(item.key, None)
         affected = (event_key,) if event_key else tuple(item.key for item in plan.nodes)
@@ -270,12 +275,39 @@ class TwinService:
         with self._lock:
             return self.store.history(key, limit, include_late=include_late)
 
-    def report(self, source_id: str, error: str | None):
-        """各来源独立报告，避免一个脚本恢复时解除其他来源的故障。"""
+    def _source_update(self, status: SourceReported):
+        """普通心跳只推送时间。来源切换或此前未能写入时才重新评估告警。"""
+        key = status.source_id
+        old = self._sources.get(key)
+        self._sources[key] = status
+        events = [status]
+        if old is None or old.error != status.error or self._bus.pending("upstream_alerts", key):
+            events.append(UpstreamStatusChanged(key, status.error))
+        self._publish("status", *events)
+
+    def report(self, source_id: str, error: str | None, timeout_seconds: float | None = None):
+        """使用本机接收时间，单次报告不注册持续采集超时。"""
         with self._writing():
-            if source_id not in self._errors or self._errors[source_id] != error:
-                self._errors[source_id] = error
-                self._publish("status", UpstreamStatusChanged(source_id, error))
+            now = time.time()
+            previous = self._sources.get(source_id)
+            success = now if error is None else (previous.last_success_at if previous else None)
+            if timeout_seconds is None:
+                self._deadlines.pop(source_id, None)
+            else:
+                self._deadlines[source_id] = time.monotonic() + timeout_seconds
+            self._source_update(SourceReported(source_id, now, success, timeout_seconds, error))
+
+    def check_sources(self):
+        """在写锁内复核超时，避免监控线程覆盖刚刚收到的新报告。"""
+        with self._writing():
+            now = time.monotonic()
+            for key, status in list(self._sources.items()):
+                deadline = self._deadlines.get(key)
+                if deadline is not None and now >= deadline and not status.timed_out:
+                    self._source_update(replace(status, timed_out=True, error="采集报告超时"))
+                elif self._bus.pending("upstream_alerts", key):
+                    # 来源停止后不会再有报告，只复核当前状态，不重放样本。
+                    self._source_update(status)
 
     def incidents(self):
         """返回最近 100 条告警事件及可用的触发规则快照。"""

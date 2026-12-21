@@ -3,11 +3,13 @@ import { computed } from 'vue'
 import type { Reading } from '../../../shared/model'
 import { clock, dateTime } from '../../../shared/format'
 import type { Alarm } from '../../../shared/alarms'
+import { blocked, type Gap } from '../monitor'
 const props = defineProps<{
   rows: Reading[]
   start: number
   end: number
   stamp?: number
+  breaks?: Gap[]
   marks?: Alarm[]
   limits?: number[]
   mini?: boolean
@@ -16,7 +18,9 @@ const props = defineProps<{
 const emit = defineEmits<{ locate: [stamp: number] }>()
 const x = (s: number) => (1000 * (s - props.start)) / (props.end - props.start)
 const diagram = computed(() => {
-  const labels = [...new Set(props.rows.flatMap((r) => (typeof r.value === 'string' ? [r.value] : [])))]
+  const labels = [
+    ...new Set(props.rows.flatMap((r) => (typeof r.value === 'string' ? [r.value] : []))),
+  ]
   const levels = new Map(labels.map((label, i) => [label, i]))
   const val = (r: Reading) => (typeof r.value === 'string' ? levels.get(r.value)! : Number(r.value))
   const nums = props.rows
@@ -30,7 +34,18 @@ const diagram = computed(() => {
     dots = '',
     gaps = '',
     last = false
+  let previous = props.start,
+    i = 0
+  const breaks = props.breaks ?? []
   for (const r of props.rows) {
+    while (i < breaks.length && breaks[i].end <= previous) i++
+    if (
+      i < breaks.length &&
+      (breaks[i].start < r.collected_at ||
+        (breaks[i].kind === 'source' && breaks[i].start === r.collected_at))
+    )
+      last = false
+    previous = r.collected_at
     const px = x(r.collected_at)
     if (r.quality !== 'good' || r.value === null) {
       last = false
@@ -51,17 +66,43 @@ const diagram = computed(() => {
 function locate(e: MouseEvent) {
   const rect = (e.currentTarget as Element).getBoundingClientRect()
   const t = props.start + ((e.clientX - rect.left) / rect.width) * (props.end - props.start)
+  if (blocked(props.breaks ?? [], t)) return emit('locate', t)
   let nearest: Reading | undefined
   for (const row of props.rows)
-    if (!nearest || Math.abs(row.collected_at - t) < Math.abs(nearest.collected_at - t)) nearest = row
-  emit('locate', nearest?.collected_at ?? t)
+    if (!nearest || Math.abs(row.collected_at - t) < Math.abs(nearest.collected_at - t))
+      nearest = row
+  const n = nearest?.collected_at ?? t
+  emit('locate', blocked(props.breaks ?? [], Math.max(n, t), Math.min(n, t)) ? t : n)
 }
 </script>
 <template>
   <div class="trend" :class="{ mini }">
     <div class="plotarea" @click="locate">
-      <svg viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" :aria-label="label + '趋势'">
-        <path v-if="!mini" stroke="#dce7ee" stroke-dasharray="4 4" d="M0 15H1000M0 60H1000M0 105H1000" />
+      <svg
+        viewBox="0 0 1000 120"
+        preserveAspectRatio="none"
+        role="img"
+        :aria-label="label + '趋势'"
+      >
+        <rect
+          v-for="(g, i) in breaks"
+          :key="'gap' + i"
+          :x="x(g.start)"
+          :width="Math.max(1, x(g.end) - x(g.start))"
+          height="120"
+          :fill="g.kind === 'source' ? '#fbe2d3' : '#e2e9f1'"
+        >
+          <title>
+            {{ g.kind === 'source' ? '来源故障检测区间' : '疑似缺采' }} · {{ dateTime(g.start) }} 至
+            {{ dateTime(g.end) }}
+          </title>
+        </rect>
+        <path
+          v-if="!mini"
+          stroke="#dce7ee"
+          stroke-dasharray="4 4"
+          d="M0 15H1000M0 60H1000M0 105H1000"
+        />
         <path
           v-for="n in limits"
           :key="n"
@@ -89,7 +130,9 @@ function locate(e: MouseEvent) {
         <div v-else-if="!diagram.dots" class="no-plot">区间内没有有效读数</div>
         <template v-else
           ><small class="axis-hi">{{ diagram.high }}</small
-          ><small v-if="diagram.low !== diagram.high" class="axis-lo">{{ diagram.low }}</small></template
+          ><small v-if="diagram.low !== diagram.high" class="axis-lo">{{
+            diagram.low
+          }}</small></template
         >
         <button
           v-for="a in marks"

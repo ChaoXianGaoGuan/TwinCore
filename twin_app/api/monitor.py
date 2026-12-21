@@ -4,10 +4,27 @@ from typing import Literal
 
 from fastapi import APIRouter, Query
 
-from ..domain.ontology import Record
+from pydantic import Field
+
+from ..domain.ontology import Name, Record
 from ..domain.signals import LatestValue
 from ..application.reads import ReadQueries
 from ..application.service import TwinService
+
+
+class Window(Record):
+    start: float = Field(allow_inf_nan=False)
+    end: float = Field(allow_inf_nan=False)
+
+
+class Trends(Window):
+    node_ids: list[Name] = Field(min_length=1, max_length=6)
+
+
+class Records(Window):
+    node_id: Name
+    limit: int = Field(default=50, ge=1, le=100)
+    cursor: str | None = Field(default=None, max_length=2000)
 
 
 class Observation(Record):
@@ -29,6 +46,14 @@ def build_router(service: Callable[[], TwinService], reads: Callable[[], ReadQue
     @router.get("/api/signals/latest")
     def latest():
         return service().snapshot()["latest"]
+
+    @router.post("/api/history/trends")
+    def trends(payload: Trends):
+        return reads().history.trends(payload.node_ids, payload.start, payload.end)
+
+    @router.post("/api/history/records")
+    def records(payload: Records):
+        return reads().history.records(payload.node_id, payload.start, payload.end, payload.limit, payload.cursor)
 
     # 按采集时间范围读取历史，单次最多返回 10000 条。
     @router.get("/api/signals/{key}/history/range")

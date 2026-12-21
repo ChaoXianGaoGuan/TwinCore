@@ -1,82 +1,38 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, watch, nextTick, toRefs } from 'vue'
 import { useAlarms } from '../../../shared/stores/useAlarms'
-import { condition, type Alarm } from '../../../shared/alarms'
-import { useRoute } from 'vue-router'
+import { condition, type Incident } from '../../../shared/alarms'
 import Trend from '../components/Trend.vue'
+import HistoryDetails from '../components/HistoryDetails.vue'
 import { useTwin } from '../../../shared/stores/useTwin'
-import { request } from '../../../shared/api/api'
-import type { Reading } from '../../../shared/model'
 import { histories } from '../../../shared/model'
-import { atTime, stats } from '../monitor'
+import { readingAt } from '../monitor'
 import { dateTime, local, qualities, value } from '../../../shared/format'
-import type { Page } from '../../../shared/api/page'
-const props = defineProps<{ ids: string[]; visible: boolean }>()
+import type { Analysis } from '../useAnalysis'
+import { useTrends } from '../useTrends'
+
+const props = defineProps<{ state: Analysis; snapshot?: Incident }>()
 defineEmits<{ live: [id: string] }>()
-const twin = useTwin()
-const selected = ref(''),
-  limits = ref(true),
-  marks = ref(true),
-  problem = ref(''),
-  loading = ref(false)
-const end = ref(Math.ceil(Date.now() / 1000)),
-  start = ref(end.value - 900),
-  stamp = ref(end.value)
+const twin = useTwin(),
+  alarmStore = useAlarms()
+const { ids, start, end, selected: id, stamp, limits, marks } = toRefs(props.state)
+const { points, errors, alarms, warning, version, vObserve, focus } = useTrends(props.state)
 const from = ref(local(start.value)),
-  to = ref(local(end.value))
-const version = ref(0)
-let rolling = 15
-const route = useRoute()
-const eventTime = Number(route.query.at)
-const eventId = route.query.event
-const alarmStore = useAlarms()
-const snapshot =
-  String(alarmStore.replay?.id) === eventId && alarmStore.replay?.created === eventTime
-    ? alarmStore.replay
-    : undefined
-function around() {
-  rolling = 0
-  start.value = eventTime - 300
-  end.value = eventTime + 300
-  stamp.value = eventTime
-  from.value = local(start.value)
-  to.value = local(end.value)
-  problem.value = ''
-  version.value++
-}
-const replay = !!eventId && Number.isFinite(eventTime) && eventTime > 0 && eventTime < 253402300000
-if (replay) around()
-watch(
-  () => props.visible,
-  (visible) => {
-    if (visible && rolling) apply(rolling)
-  },
-)
-function apply(minutes?: number) {
-  const b = minutes ? Math.ceil(Date.now() / 1000) : Date.parse(to.value) / 1000
-  const a = minutes ? b - 60 * minutes : Date.parse(from.value) / 1000
-  if (!Number.isFinite(a) || !Number.isFinite(b) || a >= b) {
-    problem.value = '请填写有效区间，结束时间须晚于开始时间'
-    return
-  }
-  rolling = minutes ?? 0
-  start.value = a
-  end.value = b
-  stamp.value = b
-  from.value = local(a)
-  to.value = local(b)
-  problem.value = ''
-  version.value++
-}
-const points = shallowRef(new Map<string, Page<Reading>>()),
-  errors = ref(new Set<string>()),
-  alarms = shallowRef<Alarm[]>([]),
-  warning = ref('')
-const id = computed(() => (props.ids.includes(selected.value) ? selected.value : props.ids[0]))
-const rows = computed(() => points.value.get(id.value)?.items ?? [])
-const summary = computed(() => stats(rows.value))
+  to = ref(local(end.value)),
+  problem = ref('')
+const details = ref<HTMLElement>(),
+  show = ref(false)
+const summary = computed(() => points.get(id.value)?.stats)
 const name = (k: string) => twin.index?.nodes.get(k)?.name ?? '已删除 · ' + k
 const signal = (k: string) => twin.data!.signals[k]
+const readings = computed(
+  () => new Map(ids.value.map((k) => [k, readingAt(points.get(k), stamp.value)])),
+)
+const reading = (k: string) => readings.value.get(k)
+function display(k: string) {
+  const row = reading(k)
+  return !row ? '—' : row.quality === 'good' ? value(row) : qualities[row.quality]
+}
 const ruleValues = (k: string) =>
   limits.value
     ? [
@@ -87,197 +43,203 @@ const ruleValues = (k: string) =>
         ),
       ]
     : []
-function locate(key: string, time: number) {
-  stamp.value = time
-  selected.value = key
+function range(a: number, b: number, t = b) {
+  if (
+    !Number.isFinite(a) ||
+    !Number.isFinite(b) ||
+    a >= b ||
+    Math.max(Math.abs(a), Math.abs(b)) >= 253402300000
+  ) {
+    problem.value = '请填写有效区间，结束时间须晚于开始时间'
+    return
+  }
+  problem.value = ''
+  start.value = a
+  end.value = b
+  stamp.value = t
+  from.value = local(a)
+  to.value = local(b)
+  version.value++
 }
-const rowLimit = ref(50)
-watch(id, () => (rowLimit.value = 50))
-watch(
-  [() => props.ids.slice(), version],
-  async ([list], _, cleanup) => {
-    let stale = false
-    cleanup(() => (stale = true))
-    points.value = new Map()
-    errors.value.clear()
-    warning.value = ''
-    alarms.value = []
-    rowLimit.value = 50
-    loading.value = !!list.length
-    if (!list.length) return
-    const range = '?start=' + start.value + '&end=' + end.value
-    const queue = list.slice()
-    async function worker() {
-      while (queue.length && !stale) {
-        const key = queue.shift()!
-        try {
-          const result = await request<Page<Reading>>(
-            'signals/' + encodeURIComponent(key) + '/history/range' + range,
-          )
-          if (!stale) points.value = new Map(points.value).set(key, result)
-        } catch {
-          if (!stale) errors.value.add(key)
-        }
-      }
-    }
-    async function loadMarks() {
-      try {
-        const result = await request<Page<Alarm>>('alerts/range' + range)
-        if (!stale) {
-          alarms.value = result.items
-          if (result.truncated) warning.value = '仅显示区间内最近 10000 条告警标记'
-        }
-      } catch {
-        if (!stale) warning.value = '告警标记读取失败'
-      }
-    }
-    await Promise.all([loadMarks(), worker(), worker(), worker()])
-    if (!stale) loading.value = false
-  },
-  { immediate: true },
-)
+function apply(minutes?: number) {
+  const b = minutes ? Math.ceil(Date.now() / 1000) : Date.parse(to.value) / 1000
+  range(minutes ? b - minutes * 60 : Date.parse(from.value) / 1000, b)
+}
+function shift(direction: number) {
+  const delta = (end.value - start.value) * direction
+  range(start.value + delta, end.value + delta)
+}
+function zoom(t: number) {
+  const radius = Math.min(300, (end.value - start.value) / 4)
+  const a = Math.max(start.value, Math.min(t - radius, end.value - 2 * radius))
+  range(a, a + 2 * radius, t)
+  focus(id.value)
+}
+async function openDetails(k: string) {
+  id.value = k
+  show.value = true
+  await nextTick()
+  details.value?.scrollIntoView({ block: 'start' })
+}
+function selectTime(key: string, time: number) {
+  id.value = key
+  stamp.value = time
+}
+function locate(t: number) {
+  if (!points.has(id.value) || points.get(id.value)?.over_limit) zoom(t)
+  else {
+    stamp.value = t
+    focus(id.value)
+  }
+}
+watch(id, (k) => {
+  if (!k) show.value = false
+})
 </script>
 <template>
   <div class="monitor-body">
     <div class="pad">
       <div class="lineup">
         <h1>历史分析</h1>
-        <button class="btn" v-if="replay" @click="around">触发前后 5 分钟</button>
-        <button class="text" v-if="replay" @click="$router.push(alarmStore.origin || '/alerts')">
-          返回告警记录
-        </button>
-        <b>{{ ids.length }} 个测点</b><span class="spacer" /><button class="btn" @click="apply(15)">
-          最近 15 分钟</button
-        ><button class="btn" @click="apply(60)">最近 60 分钟</button>
+        <template v-if="snapshot">
+          <button
+            class="btn"
+            @click="range(snapshot.created - 300, snapshot.created + 300, snapshot.created)"
+          >
+            触发前后 5 分钟
+          </button>
+          <button class="text" @click="$router.push(alarmStore.origin || '/alerts')">
+            返回告警记录
+          </button>
+        </template>
+        <b>{{ ids.length }} 个测点</b><span class="spacer" />
+        <button class="btn" @click="apply(15)">最近 15 分钟</button>
+        <button class="btn" @click="apply(60)">最近 60 分钟</button>
       </div>
       <div class="lineup range">
-        <input aria-label="开始时间" type="datetime-local" step="1" v-model="from" />至<input
-          aria-label="结束时间"
-          type="datetime-local"
-          step="1"
-          v-model="to"
-        /><button class="btn primary" @click="apply()">应用</button>
+        <button class="btn" @click="shift(-1)">上一时段</button>
+        <input aria-label="开始时间" type="datetime-local" step="1" v-model="from" />至
+        <input aria-label="结束时间" type="datetime-local" step="1" v-model="to" />
+        <button class="btn primary" @click="apply()">应用</button>
+        <button class="btn" @click="shift(1)">下一时段</button>
       </div>
       <div v-if="problem || warning" class="warning">{{ problem || warning }}</div>
       <div class="card">
         <div class="bar">
           <h2>同步趋势</h2>
-          <small>{{ loading ? '读取中…' : dateTime(stamp) }}</small>
+          <small>{{ dateTime(stamp) }} · 本地时间</small>
+        </div>
+        <div class="inset">
+          <small
+            >橙色短线表示质量异常，浅橙色带表示来源故障检测区间，灰蓝色带表示疑似缺采。仅展示已保存记录。</small
+          >
         </div>
         <p class="empty" v-if="!ids.length">请在侧栏勾选对比测点</p>
         <section
           class="trace"
           v-for="k in ids"
           :key="k"
+          :data-key="k"
+          v-observe
           :class="{ focused: id === k }"
-          @click="selected = k"
+          @click="id = k"
         >
           <div class="lineup">
-            <button class="text" @click="selected = k">{{ name(k) }}</button
-            ><small>{{ signal(k)?.unit }}</small
-            ><span class="spacer" />
-            <small v-if="points.has(k)">{{ points.get(k)!.items.length }} 条</small>
-            <strong>{{ value(atTime(points.get(k)?.items ?? [], stamp)) }}</strong>
+            <button class="text" @click="id = k">{{ name(k) }}</button
+            ><small>{{ signal(k)?.unit }}</small>
+            <span class="spacer" />
+            <small v-if="points.has(k)">{{ points.get(k)!.stats.total }} 条</small>
+            <strong>{{ display(k) }}</strong>
+            <button class="text" @click.stop="openDetails(k)">查看明细</button>
           </div>
-          <p v-if="errors.has(k)" class="warning">读取失败，请重新应用时间范围</p>
+          <small v-if="signal(k)?.history.mode === 'disabled'"
+            >当前未保存历史，仍可查看以往记录。</small
+          >
+          <p v-if="errors.has(k)" class="warning">{{ errors.get(k) }}，请重新应用时间范围</p>
           <template v-else-if="points.has(k)">
-            <p v-if="points.get(k)!.truncated" class="warning">
-              仅显示最近 10000 条，统计和对照仅覆盖这些记录，请缩小区间。
+            <p v-if="points.get(k)!.over_limit" class="warning">
+              超过 10,000 条，未绘制曲线。可在检查器定位全区间极值，或分页查看明细。
+              <button class="btn" @click="zoom((start + end) / 2)">缩小区间</button>
             </p>
             <Trend
+              v-else
               :rows="points.get(k)!.items"
+              :breaks="points.get(k)!.gaps"
               :start="start"
               :end="end"
               :stamp="stamp"
               :label="name(k)"
               :marks="marks ? alarms.filter((a) => a.node_id === k) : []"
               :limits="ruleValues(k)"
-              @locate="locate(k, $event)"
+              @locate="selectTime(k, $event)"
             />
           </template>
+          <small v-else>等待读取…</small>
         </section>
-        <div class="inset">
-          <small>本地时间 · 单击曲线定位观测，橙色短线表示异常质量。只展示已保存记录。</small>
-        </div>
       </div>
-      <section class="card" v-if="rows.length">
-        <div class="bar">
-          <h2>{{ name(id) }} · 观测明细</h2>
-          <small>采集时间倒序</small>
-        </div>
-        <div class="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>采集时间</th>
-                <th>读数</th>
-                <th>质量</th>
-                <th>来源</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(r, i) in rows.slice(-rowLimit).reverse()" :key="i">
-                <td>
-                  <button class="text" @click="stamp = r.collected_at">
-                    {{ dateTime(r.collected_at) }}
-                  </button>
-                </td>
-                <td>{{ value(r) }} {{ signal(id)?.unit }}</td>
-                <td>{{ qualities[r.quality] }}{{ r.late ? ' · 迟到' : '' }}</td>
-                <td>{{ r.source_id }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <button class="btn" v-if="rows.length > rowLimit" @click="rowLimit += 50">显示更多</button>
-      </section>
+      <div v-if="show && id" ref="details">
+        <HistoryDetails
+          :id="id"
+          :name="name(id)"
+          :unit="signal(id)?.unit"
+          :start="start"
+          :end="end"
+          @locate="locate"
+        />
+      </div>
     </div>
     <aside class="inspection">
       <div class="bar"><h2>分析检查器</h2></div>
-      <section v-if="replay">
-        <h2>首次触发快照 · #{{ eventId }}</h2>
-        <p>{{ dateTime(eventTime) }}</p>
-        <template v-if="snapshot"
-          ><p>{{ snapshot.message }}</p>
-          <p v-if="snapshot.rule">{{ condition(snapshot.rule) }}</p>
-          <p v-if="snapshot.sample">
-            触发值 {{ value(snapshot.sample) }} · {{ qualities[snapshot.sample.quality] }}
-          </p>
-        </template>
+      <section v-if="snapshot">
+        <h2>首次触发快照 · #{{ snapshot.id }}</h2>
+        <p>{{ dateTime(snapshot.created) }}</p>
+        <p>{{ snapshot.message }}</p>
+        <p v-if="snapshot.rule">{{ condition(snapshot.rule) }}</p>
+        <p v-if="snapshot.sample">
+          触发值 {{ value(snapshot.sample) }} · {{ qualities[snapshot.sample.quality] }}
+        </p>
         <small>快照独立于历史保存策略，不计入曲线统计。</small>
       </section>
-      <section v-if="id && signal(id)">
+      <section v-if="id">
         <h2>{{ name(id) }}</h2>
-        <dl>
-          <dt>保存策略</dt>
-          <dd>{{ histories[signal(id).history.mode] }}</dd>
-          <template v-if="summary"
-            ><dt>有效数值</dt>
-            <dd>{{ summary.count }} 条</dd>
-            <dt>最小值</dt>
-            <dd>{{ summary.min }} {{ signal(id).unit }}</dd>
-            <dt>最大值</dt>
-            <dd>{{ summary.max }} {{ signal(id).unit }}</dd></template
-          >
-        </dl>
-        <button class="btn" @click="$emit('live', id)">返回实时监控</button>
+        <p v-if="signal(id)">保存策略 · {{ histories[signal(id).history.mode] }}</p>
+        <template v-if="summary">
+          <p>
+            全区间 {{ summary.total }} 条 · 有效 {{ summary.good }} · 异常 {{ summary.abnormal }}
+          </p>
+          <template v-for="key in ['min', 'max'] as const" :key="key">
+            <button class="timepick" v-if="summary[key]" @click="zoom(summary[key]!.at)">
+              {{ key === 'min' ? '最小值' : '最大值' }} {{ summary[key]!.value }}
+              {{ signal(id)?.unit }}
+              <small>{{ dateTime(summary[key]!.at) }} · 放大定位</small>
+            </button>
+          </template>
+        </template>
+        <button class="btn" @click="openDetails(id)">观测明细</button>
+        <button v-if="signal(id)" class="btn" @click="$emit('live', id)">返回实时监控</button>
       </section>
       <section>
         <h2>图表设置</h2>
-        <label class="check"><input type="checkbox" v-model="marks" />显示告警标记</label
-        ><label class="check"><input type="checkbox" v-model="limits" />显示当前规则阈值</label
-        ><small>阈值仅供参考，历史规则可能不同。</small>
+        <label class="check"><input type="checkbox" v-model="marks" />显示告警标记</label>
+        <label class="check"><input type="checkbox" v-model="limits" />显示当前规则阈值</label>
+        <small>阈值仅供参考，历史规则可能不同。</small>
       </section>
       <section>
         <h2>时间对照</h2>
-        <small>光标时刻及之前的最后一条记录</small>
-        <button class="timepick" v-for="k in ids" :key="k" @click="selected = k">
-          {{ name(k) }} · {{ value(atTime(points.get(k)?.items ?? [], stamp)) }} {{ signal(k)?.unit }}
-          <small v-if="atTime(points.get(k)?.items ?? [], stamp)">{{
-            dateTime(atTime(points.get(k)!.items, stamp)!.collected_at)
-          }}</small>
+        <small>点击测点加载并定位，缺口内不沿用旧读数。</small>
+        <button class="timepick" v-for="k in ids" :key="k" @click="focus(k)">
+          {{ name(k) }} · {{ display(k) }} {{ signal(k)?.unit }}
+          <small v-if="reading(k)">{{ dateTime(reading(k)!.collected_at) }}</small>
         </button>
       </section>
     </aside>
   </div>
 </template>
+<style scoped>
+.trace {
+  min-height: 210px;
+}
+.lineup {
+  flex-wrap: wrap;
+}
+</style>

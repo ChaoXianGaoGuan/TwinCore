@@ -4,7 +4,10 @@ import type { Alarm } from '../../../shared/alarms'
 import { histories, type Entity, type Reading, type Signal } from '../../../shared/model'
 import { dateTime, kinds, qualities, value } from '../../../shared/format'
 
+import { useHealth } from '../../../shared/stores/useHealth'
+const health = useHealth()
 defineProps<{
+  uncertain: boolean
   current: Entity
   parentName: string
   signal: Signal
@@ -29,6 +32,9 @@ const router = useRouter()
       <div class="warning" v-if="sourceError">
         {{ sourceError }}
       </div>
+      <div v-if="uncertain && signal.value_type !== 'waveform'" class="warning">
+        告警未知，等待有效判定
+      </div>
       <div v-for="a in alarms" :key="a.id" class="warning">
         {{ a.message }} · {{ a.acknowledged ? '已确认' : '待确认' }}
       </div>
@@ -45,6 +51,10 @@ const router = useRouter()
         <dd>{{ reading ? dateTime(reading.collected_at) : '—' }}</dd>
         <dt>历史保存</dt>
         <dd>{{ histories[signal.history.mode] }}</dd>
+        <template v-if="health.historyFailed && signal.history.mode !== 'disabled'">
+          <dt>保存服务</dt>
+          <dd>异常，历史可能缺失</dd>
+        </template>
       </dl>
       <button
         v-if="signal.source_id === 'manual' && signal.value_type !== 'waveform'"
@@ -54,14 +64,25 @@ const router = useRouter()
         录入观测值
       </button>
       <button class="btn" @click="emit('curve')">查看实时曲线</button>
-      <button class="btn" @click="emit('analyze')">分析当前测点</button>
-      <button class="text" @click="router.push({ name: 'instances', query: { id: current.node_id } })">
+      <button v-if="signal.value_type !== 'waveform'" class="btn" @click="emit('analyze')">
+        分析当前测点
+      </button>
+      <button
+        class="text"
+        @click="router.push({ name: 'instances', query: { id: current.node_id } })"
+      >
         查看实例
       </button>
-      <button class="text" @click="router.push({ name: 'rules', query: { node: current.node_id } })">
+      <button
+        class="text"
+        @click="router.push({ name: 'rules', query: { node: current.node_id } })"
+      >
         告警规则
       </button>
-      <button class="text" @click="router.push({ name: 'alerts', query: { node: current.node_id } })">
+      <button
+        class="text"
+        @click="router.push({ name: 'alerts', query: { node: current.node_id } })"
+      >
         告警记录
       </button>
     </section>

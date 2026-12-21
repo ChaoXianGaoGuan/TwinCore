@@ -13,6 +13,8 @@ import {
   Search,
   ChevronRight,
 } from 'lucide-vue-next'
+import { useHealth } from '../../../shared/stores/useHealth'
+import { pointState } from '../../../shared/health'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { histories } from '../../../shared/model'
 import { dateTime, clock, value, qualities } from '../../../shared/format'
@@ -24,18 +26,19 @@ import SignalInspector from '../components/SignalInspector.vue'
 import Panel from '../../../shared/components/Panel.vue'
 import NodePanel from '../../../shared/components/NodePanel.vue'
 import Trend from '../components/Trend.vue'
+import { useAnalysis } from '../useAnalysis'
 import History from './History.vue'
+const health = useHealth()
 const twin = useTwin(),
   route = useRoute(),
   router = useRouter()
 const history = computed(() => route.name === 'history')
-const archived = computed(() =>
-  history.value && route.query.event && typeof route.query.id === 'string' ? route.query.id : null,
-)
 const index = computed(() => twin.index!),
   data = computed(() => twin.data!)
 const nodes = computed(() => [...index.value.nodes.values()])
-const points = computed(() => nodes.value.filter((n) => Object.hasOwn(data.value.signals, n.node_id)))
+const points = computed(() =>
+  nodes.value.filter((n) => Object.hasOwn(data.value.signals, n.node_id)),
+)
 const ids = computed(() => points.value.map((p) => p.node_id))
 const name = (id: string) => index.value.nodes.get(id)?.name ?? id
 const parent = (id: string) => name(index.value.nodes.get(id)?.parent_id ?? '根实例')
@@ -51,8 +54,7 @@ const scope = ref(''),
   filter = ref(''),
   mobile = ref(false),
   only = ref(false)
-const compare = ref<string[]>([]),
-  sample = ref(''),
+const sample = ref(''),
   expanded = ref(false),
   pin = ref(false),
   curve = ref(''),
@@ -76,7 +78,8 @@ const custom = computed(() => views.value[view.value])
 const { active, alarmError } = storeToRefs(useAlarms())
 const alarms = computed(() => {
   const map = new Map<string, Alarm[]>()
-  for (const a of active.value) if (a.node_id) map.set(a.node_id, [...(map.get(a.node_id) ?? []), a])
+  for (const a of active.value)
+    if (a.node_id) map.set(a.node_id, [...(map.get(a.node_id) ?? []), a])
   return map
 })
 const branches = computed(() => {
@@ -98,7 +101,8 @@ const tree = computed(() => {
   while (stack.length) {
     const n = stack.pop()!
     if (!branches.value.has(n.node_id)) continue
-    if (n.name.includes(filter.value)) out.push({ id: n.node_id, depth: index.value.path(n).length - 1 })
+    if (n.name.includes(filter.value))
+      out.push({ id: n.node_id, depth: index.value.path(n).length - 1 })
     stack.push(...[...(index.value.children.get(n.node_id) ?? [])].reverse())
   }
   return out
@@ -178,8 +182,6 @@ watch(
       pin.value = false
       curve.value = selected.value
     }
-    if (compare.value.some((id) => id !== archived.value && !list.includes(id)))
-      compare.value = compare.value.filter((id) => id === archived.value || list.includes(id))
   },
   { immediate: true },
 )
@@ -196,33 +198,22 @@ watch(
     filter.value = ''
     mobile.value = false
     expanded.value = false
-    if (h && !compare.value.length && selected.value) compare.value = [selected.value]
   },
   { immediate: true },
 )
-const analysisKey = ref(0)
-
-watch(
-  () => route.query.event,
-  (event) => {
-    if (!event) {
-      analysisKey.value++
-      compare.value = compare.value.filter((id) => ids.value.includes(id))
-      return
-    }
-    const key = route.query.id
-    if (history.value && typeof event === 'string' && typeof key === 'string' && key) {
-      compare.value = [key]
-      analysisKey.value++
-    }
-  },
-  { immediate: true },
+const scalar = computed(() =>
+  ids.value.filter((k) => data.value.signals[k].value_type !== 'waveform'),
 )
-function analyze(list: string[]) {
-  analysisKey.value++
-  compare.value = [...list]
-  router.push('/history')
-}
+const {
+  state: analysis,
+  generation,
+  compare,
+  snapshot,
+  ready,
+  problem: analysisError,
+  analyze,
+  reset,
+} = useAnalysis(data.value.model_id, scalar, selected)
 const current = computed(() => index.value.nodes.get(selected.value))
 const signal = computed(() => data.value.signals[selected.value])
 const reading = computed(() => twin.readings.get(selected.value))
@@ -238,17 +229,16 @@ function show(id: string) {
   pin.value = false
   expanded.value = true
 }
+function unknown(id: string) {
+  return !twin.connected || !!twin.error || !!alarmError.value || health.uncertain(id)
+}
 function state(id: string) {
   const r = twin.readings.get(id)
-  return alarmError.value
-    ? '告警未知'
-    : alarms.value.has(id)
-      ? '活动告警'
-      : !r
-        ? '未采样'
-        : r.quality === 'good'
-          ? '正常'
-          : qualities[r.quality]
+  const signal = data.value.signals[id]
+  if (signal.value_type === 'waveform') return '波形目录'
+  const quality = !r ? '未采样' : r.quality === 'good' ? '' : qualities[r.quality]
+  const source = !twin.connected || twin.error ? '同步中断' : health.sourceState(signal.source_id)
+  return pointState(alarms.value.has(id), unknown(id), quality, source)
 }
 </script>
 <template>
@@ -266,7 +256,7 @@ function state(id: string) {
         <template v-if="history"
           ><label
             class="compare-row"
-            v-for="id in ids.filter((i) => path(i).includes(filter))"
+            v-for="id in scalar.filter((i) => path(i).includes(filter))"
             :key="id"
             :title="path(id) + ' · ' + id"
             ><input type="checkbox" v-model="compare" :value="id" /><span
@@ -296,7 +286,8 @@ function state(id: string) {
             :class="{ picked: i === view }"
             @click="selectGroup('', i)"
           >
-            <LayoutGrid />{{ v.name }}<small>{{ v.ids.filter((id) => ids.includes(id)).length }}</small>
+            <LayoutGrid />{{ v.name
+            }}<small>{{ v.ids.filter((id) => ids.includes(id)).length }}</small>
           </button>
         </template>
       </nav>
@@ -307,21 +298,29 @@ function state(id: string) {
     </aside>
     <div class="workspace">
       <div class="tabs">
-        <button class="toggle" aria-label="打开监控侧栏" @click="mobile = true"><PanelLeft /></button>
-        <button :class="{ active: !history }" @click="router.push('/live')"><Activity />实时监控</button>
-        <button :class="{ active: history }" @click="router.push('/history')"><Clock3 />历史分析</button>
+        <button class="toggle" aria-label="打开监控侧栏" @click="mobile = true">
+          <PanelLeft />
+        </button>
+        <button :class="{ active: !history }" @click="router.push('/live')">
+          <Activity />实时监控
+        </button>
+        <button :class="{ active: history }" @click="router.push('/history')">
+          <Clock3 />历史分析
+        </button>
       </div>
-      <section class="welcome" v-if="!ids.length && !archived">
+      <section class="welcome" v-if="!ids.length && !history">
         <Activity />
         <h1>暂无测点</h1>
         <button class="btn primary" @click="router.push('/instances')">前往实例管理</button>
       </section>
+      <div v-if="history && analysisError" class="warning">
+        {{ analysisError }} <button class="btn" @click="reset">新建分析</button>
+      </div>
       <History
-        v-show="history"
-        v-if="(ids.length || archived) && (history || compare.length)"
-        :key="analysisKey"
-        :visible="history"
-        :ids="compare"
+        v-if="history && ready"
+        :key="generation"
+        :state="analysis"
+        :snapshot="snapshot"
         @live="(id) => router.push({ name: 'live', query: { id } })"
       />
       <div v-if="!history && ids.length" class="monitor-body">
@@ -335,9 +334,13 @@ function state(id: string) {
           <div class="lineup">
             <div class="switcher">
               <button :class="{ on: !only }" @click="only = false">全部 {{ group.length }}</button
-              ><button :class="{ on: only }" @click="only = true">告警 {{ alertIds.length }}</button>
+              ><button :class="{ on: only }" @click="only = true">
+                告警 {{ alertIds.length }}
+              </button>
             </div>
-            <div class="search"><Search /><input placeholder="搜索测点或设备" v-model="search" /></div>
+            <div class="search">
+              <Search /><input placeholder="搜索测点或设备" v-model="search" />
+            </div>
             <span class="spacer" />
             <div class="switcher">
               <button :class="{ on: !table }" @click="table = false"><LayoutGrid />卡片</button
@@ -374,7 +377,9 @@ function state(id: string) {
                   <td>{{ value(twin.readings.get(id)) }} {{ data.signals[id].unit }}</td>
                   <td>{{ state(id) }}</td>
                   <td>{{ histories[data.signals[id].history.mode] }}</td>
-                  <td>{{ twin.readings.get(id) ? clock(twin.readings.get(id)!.collected_at) : '—' }}</td>
+                  <td>
+                    {{ twin.readings.get(id) ? clock(twin.readings.get(id)!.collected_at) : '—' }}
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -384,7 +389,11 @@ function state(id: string) {
               class="card meter-card"
               v-for="id in shown"
               :key="id"
-              :class="{ chosen: selected === id, hot: alarms.has(id) }"
+              :class="{
+                chosen: selected === id,
+                hot:
+                  alarms.has(id) || unknown(id) || health.sourceState(data.signals[id].source_id),
+              }"
               @click="choose(id)"
               @dblclick="show(id)"
               :title="path(id) + ' · ' + id"
@@ -399,14 +408,17 @@ function state(id: string) {
               </div>
               <Trend mini :rows="spark(id)" :start="now - 900" :end="now" :label="name(id)" />
               <small>{{
-                twin.readings.get(id) ? dateTime(twin.readings.get(id)!.collected_at) : '等待首次采样'
+                twin.readings.get(id)
+                  ? dateTime(twin.readings.get(id)!.collected_at)
+                  : '等待首次采样'
               }}</small>
             </button>
           </div>
           <div class="lineup">
             <small>单击查看详情 · 双击展开曲线</small><span class="spacer" /><button
               class="text"
-              :disabled="!group.length"
+              :disabled="!group.some((k) => scalar.includes(k))"
+              title="仅分析标量测点，跳过波形目录"
               @click="analyze(group)"
             >
               分析整个范围
@@ -430,7 +442,8 @@ function state(id: string) {
           :parent-name="parent(selected)"
           :reading="reading"
           :signal="signal"
-          :source-error="data.source_errors[signal.source_id]"
+          :source-error="health.sourceState(signal.source_id)"
+          :uncertain="unknown(selected)"
           :alarms="alarms.get(selected)"
           @sample="sample = selected"
           @curve="setCurve(selected)"

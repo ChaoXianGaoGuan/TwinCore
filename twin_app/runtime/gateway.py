@@ -1,10 +1,11 @@
 """把同一轮派生事件合并成一帧，浏览器只需按版本检测缺口。"""
 
 import asyncio
+from dataclasses import asdict
 
 from ..events.contracts import (
     AlarmChanged, Change, ModelChanged, SamplesUpdated, StorageStatusUpdated,
-    SubscriberChanged, UpstreamStatusChanged,
+    SourceReported, SubscriberChanged, UpstreamStatusChanged,
 )
 
 
@@ -18,6 +19,8 @@ def encode_change(change: Change, subscribers: dict):
                                  samples=samples, late=sorted(event.late)))
         elif isinstance(event, StorageStatusUpdated):
             messages.append(dict(type="storage_status", storage=dict(event.status)))
+        elif isinstance(event, SourceReported):
+            messages.append(dict(type="source_report", source=asdict(event)))
         elif isinstance(event, UpstreamStatusChanged):
             messages.append(dict(type="upstream_status", source_id=event.source_id, error=event.error))
         elif isinstance(event, AlarmChanged):

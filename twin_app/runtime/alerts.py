@@ -36,4 +36,6 @@ class AlertEngine:
                 continue
             name, rules = self._context(key)
             conditions.extend(sample_conditions(key, name, sample, rules))
+        if not conditions:
+            return False  # 纯迟到批次没有执行判定。
         self._apply(conditions)

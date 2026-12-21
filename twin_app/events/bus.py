@@ -26,19 +26,32 @@ Event = TypeVar("Event")
 class EventBus:
     """按注册顺序逐个调用；每个订阅独立计数，后续成功不抹去失败记录。"""
 
-    def __init__(self):
+    def __init__(self, diagnostics: logging.Logger | None = None):
         """分别建立按事件类型分组的处理器列表和按订阅名称查询的健康记录。"""
+        self._diagnostics = diagnostics or logging.getLogger(__name__)
+        self._unverified: dict[str, set[str]] = {}
         self._pending = deque()
         self._running = False
         self._handlers = {}
         self._status = {}
 
-    def subscribe(self, event_type: type[Event], name: str, handler: Callable[[Event], None]):
+    def subscribe(self, event_type: type[Event], name: str, handler: Callable[[Event], object], *, affected=None):
         """为指定事件类型注册处理器，订阅名称在总线内必须唯一。"""
         if name in self._status:
             raise ValueError(f"订阅名称重复：{name}")
-        self._handlers.setdefault(event_type, []).append((name, handler))
+        self._handlers.setdefault(event_type, []).append((name, handler, affected))
         self._status[name] = SubscriberStatus()
+        if affected:
+            self._unverified[name] = set()
+
+    def pending(self, name: str, key: str) -> bool:
+        """一次成功只能验证本轮实际处理过的对象。"""
+        return key in self._unverified.get(name, ())
+
+    def forget(self, name: str, key: str):
+        """已移除的测点不再等待新观测。"""
+        if name in self._unverified:
+            self._unverified[name].discard(key)
 
     def publish(self, *events) -> tuple:
         """派生事件排在当前批次之后。最外层调用返回本轮事件，供网关合并推送。"""
@@ -59,11 +72,13 @@ class EventBus:
 
     def _deliver(self, event):
         """按注册顺序同步调用处理器并记录结果，单个失败不阻断后续订阅者。"""
-        for name, handler in self._handlers.get(type(event), ()):
+        for name, handler, affected in self._handlers.get(type(event), ()):
             status = self._status[name]
             previous = status.healthy
             try:
-                handler(event)
+                # 显式 False 表示无需工作，其他处理器保持原有返回约定。
+                if handler(event) is False:
+                    continue
             except Exception as exc:
                 status.healthy = False
                 status.failure_count += 1
@@ -72,8 +87,16 @@ class EventBus:
                 status.last_error = getattr(exc, "sqlite_errorname", None) or type(exc).__name__
                 if isinstance(event, SamplesUpdated):
                     status.failed_samples += len(event.samples)
-                logging.exception("订阅者 %s 处理 %s 失败", name, type(event).__name__)
+                if affected:
+                    self._unverified[name].update(affected(event, False))
+                self._diagnostics.error("%s failed code=%s failures=%d affected_total=%d",
+                                        name, status.last_error, status.failure_count, status.failed_samples)
             else:
+                if affected and self._unverified[name]:
+                    self._unverified[name].difference_update(affected(event, True))
+                if previous is False:
+                    self._diagnostics.info("%s recovered failures=%d affected_total=%d",
+                                           name, status.failure_count, status.failed_samples)
                 status.healthy = True
                 status.last_success = time.time()
 
@@ -85,4 +108,7 @@ class EventBus:
 
     def health(self):
         """返回各订阅者的状态副本，累计失败次数仅覆盖本次运行。"""
-        return {name: asdict(status) for name, status in self._status.items()}
+        result = {name: asdict(status) for name, status in self._status.items()}
+        for name, keys in self._unverified.items():
+            result[name]["pending"] = sorted(keys)
+        return result

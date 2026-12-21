@@ -2,6 +2,8 @@ from collections.abc import Callable
 
 from fastapi import APIRouter
 
+from pydantic import Field
+
 from ..domain.ontology import Key, Name, Record
 from ..domain.signals import LatestValue
 from ..application.service import TwinService
@@ -19,6 +21,7 @@ class Connections(Record):
 
 class SourceReport(Record):
     error: Name | None
+    timeout_seconds: float | None = Field(None, gt=0, allow_inf_nan=False, strict=True)
 
 
 def build_router(service: Callable[[], TwinService]) -> APIRouter:
@@ -30,7 +33,7 @@ def build_router(service: Callable[[], TwinService]) -> APIRouter:
 
     @router.put("/api/sources/{source_id}/status")
     def report(source_id: Key, status: SourceReport):
-        service().report(source_id, status.error)
+        service().report(source_id, status.error, status.timeout_seconds)
         return {"ok": True}
 
     @router.post("/api/connections/batch")

@@ -43,6 +43,7 @@ export interface Rule {
   threshold: string | number | boolean
 }
 export interface Snapshot {
+  health: import('./health').Health
   model_id: string
   revision: number
   structure_revision: number

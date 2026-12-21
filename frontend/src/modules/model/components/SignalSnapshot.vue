@@ -2,6 +2,8 @@
 import { histories, type Signal, type Reading } from '../../../shared/model'
 import { kinds, qualities } from '../../../shared/format'
 
+import { useHealth } from '../../../shared/stores/useHealth'
+const health = useHealth()
 defineProps<{ signal: Signal; reading?: Reading }>()
 const emit = defineEmits<{ sample: [] }>()
 </script>
@@ -26,6 +28,7 @@ const emit = defineEmits<{ sample: [] }>()
         录入观测值
       </button>
     </div>
+    <p v-if="health.sourceState(signal.source_id)" class="warning">{{ health.sourceState(signal.source_id) }}</p>
     <div class="sample" v-if="reading">
       {{ reading.value ?? '—' }} {{ signal.unit }}　<small
         >{{ qualities[reading.quality] ?? reading.quality }} ·

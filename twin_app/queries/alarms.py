@@ -6,7 +6,12 @@ from .base import ReadOnlyQueries
 
 
 class AlarmQueries(ReadOnlyQueries):
-    def page(self, start, end, active, acknowledged, node_id, rule_id, limit, cursor):
+    def detail(self, alert_id):
+        """复用历史列表的快照解析，回溯无需依赖当前规则。"""
+        rows = self.page(None, None, None, None, None, None, 1, None, alert_id=alert_id)
+        return next(iter(rows["items"]), None)
+
+    def page(self, start, end, active, acknowledged, node_id, rule_id, limit, cursor, *, alert_id=None):
         if start is not None and end is not None and start >= end:
             raise ValueError("结束时间必须晚于开始时间")
         filters = [start, end, active, acknowledged, node_id, rule_id]
@@ -15,6 +20,9 @@ class AlarmQueries(ReadOnlyQueries):
             if value is not None:
                 conditions.append(clause)
                 args.append(value)
+        if alert_id is not None:
+            conditions.append("i.id=?")
+            args.append(alert_id)
         if node_id is not None:
             conditions.append("(i.topic IN (?,?) OR json_extract(r.body,'$.node_id')=?)")
             args.extend(("value/" + node_id, "connection/" + node_id, node_id))

@@ -38,3 +38,14 @@ class StorageMonitor:
             except TimeoutError:
                 status = await asyncio.to_thread(self.measure)
                 await asyncio.to_thread(publish, status)
+
+
+class SourceMonitor:
+    """只检查来源期限，不访问上游，也不改变测点的原始观测。"""
+
+    async def run(self, check, stop: asyncio.Event):
+        while not stop.is_set():
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=2)
+            except TimeoutError:
+                await asyncio.to_thread(check)

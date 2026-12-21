@@ -4,6 +4,7 @@ import asyncio
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -16,7 +17,7 @@ from .config import Settings
 from .application.reads import ReadQueries
 from .bootstrap import build_runtime
 from .runtime.gateway import LiveGateway
-from .runtime.monitor import StorageMonitor
+from .runtime.monitor import SourceMonitor, StorageMonitor
 from .domain.core import Conflict, Missing
 from .domain.ontology import TwinSchema
 from .application.service import TwinService
@@ -31,22 +32,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         """启动服务和磁盘监控，退出时先停止后台任务再关闭数据库。"""
         store = TwinStore(config.db)
+        # 日志与本次应用同寿命，独立库不互相记录。日志写入失败不阻塞事件分发。
+        diagnostics = logging.Logger("twin.platform", logging.INFO)
+        if config.db != ":memory:":
+            try:
+                path = Path(config.db).with_suffix(".platform.log")
+                handler = RotatingFileHandler(path, maxBytes=1024 * 1024, backupCount=3,
+                                              encoding="utf-8", delay=True)
+                handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+                diagnostics.addHandler(handler)
+            except OSError:
+                logging.warning("平台日志不可用")
         try:
             gateway = app.state.gateway = LiveGateway()
-            runtime = build_runtime(store, TwinSchema(name="空白模型"), gateway)
+            runtime = build_runtime(store, TwinSchema(name="空白模型"), gateway, diagnostics=diagnostics)
             service = app.state.service = runtime.service
             app.state.reads = runtime.reads
             monitor = StorageMonitor(config.db, config.disk_thresholds)
             service.update_storage(await asyncio.to_thread(monitor.measure))
             stop = asyncio.Event()
             task = asyncio.create_task(monitor.run(service.update_storage, stop))
+            sources = asyncio.create_task(SourceMonitor().run(service.check_sources, stop))
             try:
                 yield
             finally:
                 stop.set()
-                await task
+                await asyncio.gather(task, sources)
         finally:
             store.close()
+            for handler in diagnostics.handlers:
+                handler.close()
 
     app = FastAPI(title="TwinCore", lifespan=lifespan)
 

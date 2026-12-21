@@ -50,6 +50,8 @@ def test_closed_snapshot_and_late_ack(client, example, reason):
         client.put("/api/rules/high", json=rule | change).raise_for_status()
     params = dict(node_id="p", rule_id="high", active=False)
     event, = client.get(URL, params=params).json()["items"]
+    assert client.get(f"/api/alerts/{event['id']}").json() == event
+    assert client.get("/api/alerts/9999").status_code == 404
     assert event["close_reason"] == reason and event["acknowledged_at"] is None
     assert event["sample"]["value"] == 65 and event["rule"]["threshold"] == 60
     client.post(f"/api/alerts/{event['id']}/ack").raise_for_status()

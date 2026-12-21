@@ -17,7 +17,7 @@ function replay() {
   alarms.replay = a
   alarms.origin = route.fullPath
   alarms.pages = [...cursors.value]
-  router.push({ name: 'history', query: { event: a.id, at: a.created, id: a.node_id } })
+  router.push({ name: 'history', query: { event: a.id, model: twin.data!.model_id } })
 }
 const items = ref<Incident[]>([]),
   selected = ref(0),

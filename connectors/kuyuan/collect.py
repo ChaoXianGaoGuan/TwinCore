@@ -1,5 +1,6 @@
 """只写运行数据，发现目录变化时报告差异，不导入或重建模型。"""
 
+import math
 import time
 
 import httpx
@@ -78,7 +79,9 @@ class Collector:
             error = f"采集失败 · {type(exc).__name__}"
             result = None
         try:
-            request(self.http, "PUT", f"sources/{self.source}/status", {"error": error})
+            request(self.http, "PUT", f"sources/{self.source}/status", {
+                "error": error, "timeout_seconds": getattr(self.options, "heartbeat_timeout", None)
+            })
         except (httpx.HTTPError, ValueError) as exc:
             print("状态上报失败", exc)
         return result
@@ -90,8 +93,17 @@ def main():
     cli.add_argument("--once", action="store_true")
     cli.add_argument("--interval", type=float, default=2)
     cli.add_argument("--refresh", type=float, default=30)
+    cli.add_argument("--heartbeat-timeout", type=float, help="连续采集允许的最长报告间隔（秒）")
     options = cli.parse_args()
-    if not (options.interval > 0 and options.refresh >= 0):
+    if options.heartbeat_timeout is not None and not (
+        math.isfinite(options.heartbeat_timeout) and options.heartbeat_timeout > 0
+    ):
+        cli.error("心跳超时必须为正且有限")
+    # 一轮包括目录、多批上游请求和工作台写入，为慢请求留余量。
+    options.heartbeat_timeout = None if options.once else (
+        options.heartbeat_timeout or max(120, 3 * options.interval)
+    )
+    if not (math.isfinite(options.interval) and options.interval > 0 and options.refresh >= 0):
         cli.error("采集周期须为正，目录刷新周期不能为负")
     with httpx.Client(base_url=options.workbench, timeout=30) as http, KuyuanClient(options.upstream, token()) as upstream:
         collector = Collector(http, upstream, options)

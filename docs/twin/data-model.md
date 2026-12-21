@@ -80,7 +80,7 @@ capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两�
 | GET /api/sources/{source_id}/targets | 返回 model_id、可采集标量节点 ID 数组 signals 和连接节点 ID 数组 connections |
 | POST /api/samples/batch | 传 source_id、samples，按节点 ID 提交读数。服务按批次来源写入历史，跨来源拒绝，已删除的外部目标跳过，返回 accepted、skipped |
 | POST /api/connections/batch | 传 source_id、states（节点 ID 到布尔值或 null 的映射），仅变化时提交 |
-| PUT /api/sources/{source_id}/status | 传 error，非空文本表示异常，null 表示恢复，每个来源独立告警 |
+| PUT /api/sources/{source_id}/status | 传 error，非空文本表示异常，null 表示恢复，每个来源独立告警，可带正有限数 timeout_seconds |
 
 采样来源只需在批次顶层声明。兼容旧客户端在单条读数中重复传相同的 source_id。显式传入不同值（包括 manual）会导致整批返回 422，不再静默覆盖。此检查在跳过已删除的外部目标之前进行。批次来源与测点配置不符仍返回 409。失败批次不更新实时值、不保存历史、不触发采样告警。不同来源的读数请分批提交。
 
@@ -100,7 +100,12 @@ capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两�
 | `/api/alerts/active` | 所有活动告警的 items 与总数 total，包含已确认但尚未恢复的事件 |
 | `/api/alerts/range?start=...&end=...` | 按 created 查询区间内触发的事件，最多返回最新 10000 条。total 为本次返回条数，超限标记 truncated |
 
-告警摘要含 id、topic、message、created、acknowledged、可空的 node_id 与 rule_id。规则告警按触发快照关联测点，质量告警由 value/ 主题定位。系统告警不映射到测点。区间统计仅覆盖实际返回的有效数值，超限时应缩小时间范围。
+告警摘要含 id、topic、message、created、acknowledged、可空的 node_id 与 rule_id。规则告警按触发快照关联测点，质量告警由 value/ 主题定位。系统告警不映射到测点。实时范围接口只返回有限条记录。历史分析另用以下只读接口。
+
+- POST `/api/history/trends` 接收 node_ids（1 至 6 个）、start、end。结果按测点标识索引，每点含 items、over_limit、gaps 和 stats。按采集时间和写入序号升序返回原始样本，超过 10000 条时 items、gaps 均为空且 over_limit 为真。stats 总是覆盖查询成功的完整区间，含 total、good、abnormal 和 min、max。极值只统计质量 good 的数值，包含已保存的迟到样本，排除布尔值。极值为 {value, at}，并列取最早时刻，无数值时为 null。
+- gaps 含 start、end 和 kind。source 表示单一外部来源故障告警与区间的交集，起点是检测时间，实际断采可能更早。suspected 表示疑似缺采，仅对当前为全部或间隔保存的同源外部观测启用。至少五个正间隔，且至少四分之三落在中位数上下 25% 内时，标记超过中位数与保存间隔较大者三倍的空档。已知故障优先。当前保存策略不代表历史配置，推断只供参考。
+- POST `/api/history/records` 接收 node_id、start、end、可选 limit（默认 50，最多 100）和 cursor。返回 items、next_cursor，按采集时间和序号倒序。后续页须使用相同区间及测点，首屏固定最大写入序号。明细独立于趋势请求。
+- GET `/api/alerts/{alert_id}` 返回与告警历史列表单项一致的持久化事件，保留原始规则与采样快照。不存在时返回 404。
 
 ## 告警规则
 
@@ -136,8 +141,11 @@ POST /api/nodes/{key}/property 成功表示读数已被实时模型接收，历�
 
 GET /api/status 返回 revision，并返回以下内容。
 
+- sources 按 source_id 索引。last_report_at、last_success_at 是服务端接收的 Unix 秒，首次即失败时成功时间为 null。timeout_seconds 省略或为 null 表示本次报告取消该来源的持续超时检测，手工录入无需报告。timed_out 表示报告超时，error 为当前错误或 null。每次报告更新版本。上次成功、检测期限和订阅故障计数只在本次进程内有效。
+- subscribers.alerts.pending 是判定曾失败且尚未收到成功处理的非迟到有效观测的测点 ID 数组。其他测点处理成功后服务可恢复，但这些测点仍待判定。upstream_alerts.pending 同理记录待复核来源。
+
 - storage 每 15 秒更新。checked_at 为 Unix 秒，total_bytes 和 free_bytes 为数据库所在分区的总量和剩余量，database_bytes 仅统计主库文件。thresholds_gib 依次为严重、警告、提醒阈值。level 取 normal、notice、warning、critical、unknown 或 memory。探测失败和内存库不返回容量。
-- subscribers 以订阅名称为键。history 表示历史批次，history_cache 表示模型变更后的历史基准缓存维护，alerts 表示采样告警处理，websocket 表示通知调度成功与否，不保证客户端收到。healthy 初始为 null，之后为最近一次调用成功与否。last_success、last_failure 为 Unix 秒，last_error 为最近失败的错误类别。failure_count 统计失败次数，failed_samples 统计失败批次的总样本数。恢复后保留累计值，进程重启清零。各订阅者独立计数，同一批样本可能在多处受影响。
+- subscribers 以订阅名称为键。history 表示历史批次，history_cache 表示模型变更后的历史基准缓存维护，alerts 表示采样告警处理，websocket 表示通知调度成功与否，不保证客户端收到。healthy 初始为 null，之后为最近一次实际处理成功与否。历史无待写样本和告警纯迟到批次不更新成功时间。last_success、last_failure 为 Unix 秒，last_error 为最近失败的错误类别。failure_count 统计失败次数，failed_samples 统计失败批次的总样本数。恢复后保留累计值，进程重启清零。各订阅者独立计数，同一批样本可能在多处受影响。
 
 
 ## 迟到观测
@@ -159,5 +167,5 @@ GET /api/status 返回 revision，并返回以下内容。
 
 - samples_updated 中 samples 只含用于更新实时显示的读数。late 列出本轮迟到的测点标识，历史是否落盘取决于 history 订阅者。
 - alarm_raised、alarm_updated、alarm_recovered、alarm_acknowledged 分别表示产生、消息变化、恢复和确认。所有页面接收新告警提示，告警页按需查询记录。
-- storage_status 和 upstream_status 更新资源及上游状态。subscriber_failed、subscriber_recovered 表示订阅者故障和恢复。每帧附送订阅诊断信息，websocket 的调度状态反映上一次调用结果。
+- source_report 的 source 与 sources 中的单条状态一致，普通心跳不触发全树重载。storage_status 和 upstream_status 更新资源及上游状态。subscriber_failed、subscriber_recovered 表示订阅者故障和恢复。每帧附送订阅诊断信息，websocket 的调度状态反映上一次调用结果。
 - schema_changed、nodes_changed、relations_changed、connections_changed、rules_changed 通知浏览器重取模型。版本跳跃、重连或队列溢出也需要重取快照。消息不持久化，重连不会补发历史提醒。
