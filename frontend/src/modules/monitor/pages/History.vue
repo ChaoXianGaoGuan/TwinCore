@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import TechnicalInfo from '../../../shared/components/TechnicalInfo.vue'
+import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { computed, ref, watch, nextTick, toRefs } from 'vue'
 import { useAlarms } from '../../../shared/stores/useAlarms'
 import { condition, type Incident } from '../../../shared/alarms'
@@ -7,7 +9,7 @@ import HistoryDetails from '../components/HistoryDetails.vue'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { histories } from '../../../shared/model'
 import { readingAt } from '../monitor'
-import { dateTime, local, qualities, value } from '../../../shared/format'
+import { dateTime, local, qualities } from '../../../shared/format'
 import type { Analysis } from '../useAnalysis'
 import { useTrends } from '../useTrends'
 
@@ -17,22 +19,19 @@ const twin = useTwin(),
   alarmStore = useAlarms()
 const { ids, start, end, selected: id, stamp, limits, marks } = toRefs(props.state)
 const { points, errors, alarms, warning, version, vObserve, focus } = useTrends(props.state)
+defineExpose({ focus })
 const from = ref(local(start.value)),
   to = ref(local(end.value)),
   problem = ref('')
 const details = ref<HTMLElement>(),
   show = ref(false)
 const summary = computed(() => points.get(id.value)?.stats)
-const name = (k: string) => twin.index?.nodes.get(k)?.name ?? '已删除 · ' + k
+const name = (k: string) => twin.index!.label(k)
 const signal = (k: string) => twin.data!.signals[k]
 const readings = computed(
   () => new Map(ids.value.map((k) => [k, readingAt(points.get(k), stamp.value)])),
 )
 const reading = (k: string) => readings.value.get(k)
-function display(k: string) {
-  const row = reading(k)
-  return !row ? '—' : row.quality === 'good' ? value(row) : qualities[row.quality]
-}
 const ruleValues = (k: string) =>
   limits.value
     ? [
@@ -145,11 +144,16 @@ watch(id, (k) => {
           @click="id = k"
         >
           <div class="lineup">
-            <button class="text" @click="id = k">{{ name(k) }}</button
-            ><small>{{ signal(k)?.unit }}</small>
+            <button class="text" @click="id = k">{{ name(k) }}</button>
             <span class="spacer" />
             <small v-if="points.has(k)">{{ points.get(k)!.stats.total }} 条</small>
-            <strong>{{ display(k) }}</strong>
+            <strong
+              ><MeasurementValue
+                v-if="reading(k)?.quality === 'good'"
+                :reading="reading(k)"
+                :signal="signal(k)"
+              /><span v-else>{{ reading(k) ? qualities[reading(k)!.quality] : '—' }}</span></strong
+            >
             <button class="text" @click.stop="openDetails(k)">查看明细</button>
           </div>
           <small v-if="signal(k)?.history.mode === 'disabled'"
@@ -163,6 +167,7 @@ watch(id, (k) => {
             </p>
             <Trend
               v-else
+              :display="signal(k)?.display"
               :rows="points.get(k)!.items"
               :breaks="points.get(k)!.gaps"
               :start="start"
@@ -181,7 +186,7 @@ watch(id, (k) => {
         <HistoryDetails
           :id="id"
           :name="name(id)"
-          :unit="signal(id)?.unit"
+          :signal="signal(id)"
           :start="start"
           :end="end"
           @locate="locate"
@@ -191,12 +196,26 @@ watch(id, (k) => {
     <aside class="inspection">
       <div class="bar"><h2>分析检查器</h2></div>
       <section v-if="snapshot">
-        <h2>首次触发快照 · #{{ snapshot.id }}</h2>
+        <h2>首次触发快照</h2>
+        <TechnicalInfo
+          :fields="{
+            '事件 ID': String(snapshot.id),
+            '测点 ID': snapshot.node_id,
+            '规则 ID': snapshot.rule_id,
+          }"
+        />
         <p>{{ dateTime(snapshot.created) }}</p>
         <p>{{ snapshot.message }}</p>
         <p v-if="snapshot.rule">{{ condition(snapshot.rule) }}</p>
         <p v-if="snapshot.sample">
-          触发值 {{ value(snapshot.sample) }} · {{ qualities[snapshot.sample.quality] }}
+          触发值
+          <MeasurementValue
+            :reading="snapshot.sample"
+            :signal="signal(snapshot.node_id!)"
+            exact
+            expandable
+          />
+          · {{ qualities[snapshot.sample.quality] }}
         </p>
         <small>快照独立于历史保存策略，不计入曲线统计。</small>
       </section>
@@ -209,8 +228,8 @@ watch(id, (k) => {
           </p>
           <template v-for="key in ['min', 'max'] as const" :key="key">
             <button class="timepick" v-if="summary[key]" @click="zoom(summary[key]!.at)">
-              {{ key === 'min' ? '最小值' : '最大值' }} {{ summary[key]!.value }}
-              {{ signal(id)?.unit }}
+              {{ key === 'min' ? '最小值' : '最大值' }}
+              <MeasurementValue :reading="summary[key]" :signal="signal(id)" />
               <small>{{ dateTime(summary[key]!.at) }} · 放大定位</small>
             </button>
           </template>
@@ -228,7 +247,12 @@ watch(id, (k) => {
         <h2>时间对照</h2>
         <small>点击测点加载并定位，缺口内不沿用旧读数。</small>
         <button class="timepick" v-for="k in ids" :key="k" @click="focus(k)">
-          {{ name(k) }} · {{ display(k) }} {{ signal(k)?.unit }}
+          {{ name(k) }} ·
+          <MeasurementValue
+            v-if="reading(k)?.quality === 'good'"
+            :reading="reading(k)"
+            :signal="signal(k)"
+          /><span v-else>{{ reading(k) ? qualities[reading(k)!.quality] : '—' }}</span>
           <small v-if="reading(k)">{{ dateTime(reading(k)!.collected_at) }}</small>
         </button>
       </section>

@@ -28,11 +28,34 @@ class HistoryPolicy(Record):
         return self
 
 
+class NumberDisplay(Record):
+    """仅控制读数展示，科学计数法的位数包含首位有效数字。"""
+
+    mode: Literal["auto", "fixed", "significant", "scientific"] = "auto"
+    digits: int | None = Field(default=None, ge=0, le=15, strict=True)
+
+    @model_validator(mode="after")
+    def check_digits(self) -> Self:
+        if self.mode == "auto":
+            if self.digits is not None:
+                raise ValueError("自动显示无需指定精度")
+        elif self.digits is None or (self.mode != "fixed" and self.digits == 0):
+            raise ValueError("固定小数位需指定 0 至 15 位，有效数字需指定 1 至 15 位")
+        return self
+
+
 class SignalConfig(Record):
+    display: NumberDisplay | None = None
     history: HistoryPolicy = HistoryPolicy()
     source_id: Key = "manual"
     unit: str = ""
     value_type: Literal["number", "boolean", "string", "waveform"] = "number"
+
+    @model_validator(mode="after")
+    def check_display(self) -> Self:
+        if self.display is not None and self.value_type != "number":
+            raise ValueError("仅数值测点可设置显示精度")
+        return self
 
     def check(self, value: object):
         """验证观测值或告警阈值的类型，波形目录不接受标量输入。"""

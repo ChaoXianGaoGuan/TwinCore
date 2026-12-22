@@ -1,6 +1,10 @@
 """单条创建的能力意图和批量采样的来源一致性。"""
 
 import pytest
+from fastapi.testclient import TestClient
+
+from twin_app.config import Settings
+from twin_app.server import create_app
 
 
 @pytest.fixture
@@ -72,3 +76,53 @@ def test_batch_source_conflict_is_atomic(model, source, other):
     # 两处来源相同，仍然不能写入配置属于其他来源的测点。
     assert model.post("/api/samples/batch", json=dict(
         source_id=other, samples={"a": dict(sample, source_id=other)})).status_code == 409
+
+
+def test_display_rounding_does_not_change_alarms_or_history(model):
+    display = dict(mode="fixed", digits=2)
+    model.post("/api/nodes", json=dict(node_id="p", type_id="required", name="功率", display=display)).raise_for_status()
+    model.put("/api/rules/low", json=dict(rule_id="low", node_id="p", name="低功率",
+                                         operator="lt", threshold=80)).raise_for_status()
+    model.post("/api/nodes/p/property", json={"value": 79.9998}).raise_for_status()
+    assert model.get("/api/alerts/history").json()["items"][0]["sample"]["value"] == 79.9998
+    model.patch("/api/nodes/p", json={"name": "功率计"}).raise_for_status()
+    assert model.get("/api/tree").json()["signals"]["p"]["display"] == display
+    for config in (dict(mode="scientific", digits=5), dict(mode="significant", digits=3),
+                   dict(mode="fixed", digits=0), dict(mode="auto", digits=None), None):
+        model.patch("/api/nodes/p", json={"display": config}).raise_for_status()
+        assert model.get("/api/tree").json()["signals"]["p"]["display"] == config
+    assert model.get("/api/signals/p/history").json()[0]["value"] == 79.9998
+
+
+@pytest.mark.parametrize("invalid", [
+    dict(mode="auto", digits=1), dict(mode="fixed"), dict(mode="fixed", digits=True),
+    dict(mode="scientific", digits=0), dict(mode="significant", digits=16), dict(mode="wrong"),
+])
+def test_bad_display_is_atomic(model, invalid):
+    model.post("/api/nodes", json=dict(node_id="p", type_id="required", name="功率")).raise_for_status()
+    before = model.get("/api/tree").json()
+    assert model.patch("/api/nodes/p", json=dict(display=invalid, name="不应生效")).status_code == 422
+    assert model.get("/api/tree").json()["structure_revision"] == before["structure_revision"]
+
+
+def test_display_requires_numeric_signal(model):
+    display = dict(mode="fixed", digits=2)
+    for policy in ("optional", "disabled"):
+        assert model.post("/api/nodes", json=dict(type_id=policy, name="设备", display=display)).status_code == 422
+    node = dict(node_id="b", type_id="required", name="开关", value_type="boolean")
+    assert model.post("/api/nodes", json=node | dict(display=display)).status_code == 422
+    model.post("/api/nodes", json=node).raise_for_status()
+    assert model.patch("/api/nodes/b", json=dict(display=display)).status_code == 422
+
+
+def test_display_survives_restart_and_optional_enable(tmp_path):
+    config = Settings(db=str(tmp_path / "display.db"))
+    with TestClient(create_app(config)) as http:
+        kind = dict(type_id="device", name="设备", capabilities={"timeseries_signal": "optional"})
+        http.put("/api/schema", json=dict(name="实验室", entity_types=[kind])).raise_for_status()
+        http.post("/api/nodes", json=dict(type_id="device", name="计量仪", node_id="meter")).raise_for_status()
+        display = dict(mode="scientific", digits=4)
+        http.patch("/api/nodes/meter", json=dict(signal={"unit": "Pa"}, display=display)).raise_for_status()
+    with TestClient(create_app(config)) as http:
+        signal = http.get("/api/tree").json()["signals"]["meter"]
+        assert signal["display"] == display and signal["unit"] == "Pa"

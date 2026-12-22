@@ -39,14 +39,20 @@ const router = useRouter()
               </button>
             </td>
             <td>
-              <button :class="{ text: e.source_id !== selected }" @click="emit('pick', e.source_id)">
-                {{ index.nodes.get(e.source_id)?.name }}
+              <button
+                :class="{ text: e.source_id !== selected }"
+                @click="emit('pick', e.source_id)"
+              >
+                {{ index.label(e.source_id) }}
               </button>
             </td>
             <td>{{ index.kinds.get(e.relation_type_id)?.directed ? '→ 有向' : '— 无向' }}</td>
             <td>
-              <button :class="{ text: e.target_id !== selected }" @click="emit('pick', e.target_id)">
-                {{ index.nodes.get(e.target_id)?.name }}
+              <button
+                :class="{ text: e.target_id !== selected }"
+                @click="emit('pick', e.target_id)"
+              >
+                {{ index.label(e.target_id) }}
               </button>
             </td>
             <td>
@@ -61,9 +67,7 @@ const router = useRouter()
     </div>
     <p class="empty" v-else>
       {{
-        index.kinds.size
-          ? '暂无直接关系，可新增关系连接实例。'
-          : '请先在「关系类型」中定义关系。'
+        index.kinds.size ? '暂无直接关系，可新增关系连接实例。' : '请先在「关系类型」中定义关系。'
       }}
     </p>
   </section>

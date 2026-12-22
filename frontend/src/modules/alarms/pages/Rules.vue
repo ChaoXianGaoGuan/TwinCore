@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import TechnicalInfo from '../../../shared/components/TechnicalInfo.vue'
+import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, Plus } from 'lucide-vue-next'
@@ -6,7 +8,7 @@ import { useTwin } from '../../../shared/stores/useTwin'
 import { useAlarms } from '../../../shared/stores/useAlarms'
 import { trial } from '../alerts'
 import { condition, operations } from '../../../shared/alarms'
-import { value, kinds } from '../../../shared/format'
+import { kinds } from '../../../shared/format'
 import type { Rule } from '../../../shared/model'
 import { request } from '../../../shared/api/api'
 import Panel from '../../../shared/components/Panel.vue'
@@ -30,7 +32,7 @@ const path = (id: string) => {
         .join(' / ')
     : id
 }
-const name = (id: string) => twin.index!.nodes.get(id)?.name ?? id
+
 const list = computed(() =>
   Object.values(twin.data!.rules).filter(
     (r) =>
@@ -109,7 +111,11 @@ async function save() {
     }
     const type = signal.value.value_type
     r.threshold =
-      type === 'boolean' ? input.value === 'true' : type === 'number' ? Number(input.value) : input.value
+      type === 'boolean'
+        ? input.value === 'true'
+        : type === 'number'
+          ? Number(input.value)
+          : input.value
     if (type === 'number' && !Number.isFinite(r.threshold)) {
       error.value = '请输入有效数值'
       return
@@ -145,12 +151,18 @@ async function save() {
       <div class="lineup">
         <h1>告警规则</h1>
         <b>{{ list.length }}</b
-        ><span class="spacer" /><button class="btn primary" :disabled="!ids.length" @click="open('new')">
+        ><span class="spacer" /><button
+          class="btn primary"
+          :disabled="!ids.length"
+          @click="open('new')"
+        >
           <Plus />新建规则
         </button>
       </div>
       <div class="lineup">
-        <div class="search"><Search /><input placeholder="搜索规则、设备或测点" v-model="query" /></div>
+        <div class="search">
+          <Search /><input placeholder="搜索规则、设备或测点" v-model="query" />
+        </div>
         <select aria-label="启用状态" v-model="enabled">
           <option value="">全部状态</option>
           <option value="true">已启用</option>
@@ -178,7 +190,7 @@ async function save() {
               <td>
                 <button class="text">{{ r.name }}</button>
               </td>
-              <td :title="path(r.node_id)">{{ name(r.node_id) }}</td>
+              <td :title="path(r.node_id)">{{ twin.index!.label(r.node_id) }}</td>
               <td>{{ condition(r) }}</td>
               <td>{{ r.enabled ? '已启用' : '已停用' }}</td>
               <td>{{ observationIssue(r.node_id) || trial(r, twin.readings.get(r.node_id)) }}</td>
@@ -200,19 +212,38 @@ async function save() {
       </div>
       <section>
         <h2>{{ current.name }}</h2>
+        <TechnicalInfo :key="current.rule_id" :fields="{ '规则 ID': current.rule_id, '测点 ID': current.node_id }" />
         <small>{{ path(current.node_id) }}</small>
         <dl>
           <dt>触发条件</dt>
           <dd>{{ condition(current) }}</dd>
           <dt>最新读数</dt>
           <dd>
-            {{ value(twin.readings.get(current.node_id)) }}
-            {{ twin.data!.signals[current.node_id]?.unit }}
+            <MeasurementValue
+              :reading="twin.readings.get(current.node_id)"
+              :signal="twin.data!.signals[current.node_id]"
+              expandable
+            />
           </dd>
           <dt>当前试算</dt>
-          <dd>{{ observationIssue(current.node_id) || trial(current, twin.readings.get(current.node_id)) }}</dd>
+          <dd>
+            {{
+              observationIssue(current.node_id) ||
+              trial(current, twin.readings.get(current.node_id))
+            }}
+          </dd>
           <dt>正式告警</dt>
-          <dd>{{ alarms.alarmError ? '读取失败' : formal ? '活动' : observationIssue(current.node_id) || health.uncertain(current.node_id) ? '判定未知' : '无活动事件' }}</dd>
+          <dd>
+            {{
+              alarms.alarmError
+                ? '读取失败'
+                : formal
+                  ? '活动'
+                  : observationIssue(current.node_id) || health.uncertain(current.node_id)
+                    ? '判定未知'
+                    : '无活动事件'
+            }}
+          </dd>
         </dl>
         <button class="btn primary" @click="open('edit')">编辑规则</button>
         <button class="btn" @click="open('toggle')">
@@ -221,9 +252,15 @@ async function save() {
         <button class="btn remove" @click="open('delete')">删除规则</button>
       </section>
       <section>
-        <button class="text" @click="router.push({ name: 'alerts', query: { rule: current.rule_id } })">
+        <button
+          class="text"
+          @click="router.push({ name: 'alerts', query: { rule: current.rule_id } })"
+        >
           查看告警记录</button
-        ><button class="text" @click="router.push({ name: 'live', query: { id: current.node_id } })">
+        ><button
+          class="text"
+          @click="router.push({ name: 'live', query: { id: current.node_id } })"
+        >
           实时监控
         </button>
       </section>
@@ -243,12 +280,14 @@ async function save() {
         <label>规则名称<input v-model="draft.name" required maxlength="120" /></label>
         <label
           >监测对象<select v-model="draft.node_id" :disabled="!!original" @change="init">
-            <option v-for="id in ids" :value="id" :key="id">{{ path(id) }} · {{ id }}</option>
+            <option v-for="id in ids" :value="id" :key="id">
+              {{ twin.index!.label(id, true) }}
+            </option>
           </select></label
         >
         <p class="hint" v-if="signal">
-          {{ kinds[signal.value_type] }} · 最新读数 {{ value(twin.readings.get(draft.node_id)) }}
-          {{ signal.unit }}
+          {{ kinds[signal.value_type] }} · 最新读数
+          <MeasurementValue :reading="twin.readings.get(draft.node_id)" :signal="signal" />
         </p>
         <label
           >比较方式<select v-model="draft.operator">

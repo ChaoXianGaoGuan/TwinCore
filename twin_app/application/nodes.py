@@ -12,12 +12,12 @@ from ..domain.state import ConnectionState, NewNode, State
 def manual_entry(
     state: State, *, node_id: str, type_id: str, name: str, parent_id: str | None,
     unit: str, value_type: str | None, connection: bool,
-    properties, source_id: str, history,
+    properties, source_id: str, history, display=None,
 ) -> NewNode:
     node = TwinNode(node_id=node_id, type_id=type_id, name=name, parent_id=parent_id)
     config = None
     # 只有类型策略能隐式启用测点。附加配置不能替用户决定启用可选能力。
-    if value_type is None and (unit or source_id != "manual" or history is not None):
+    if value_type is None and (unit or source_id != "manual" or history is not None or display is not None):
         policy = state.core.schema.get_type(type_id).capabilities.timeseries_signal
         if policy == "optional":
             raise ValueError("配置可选时序数据时请显式指定 value_type（number、boolean 或 string）")
@@ -25,7 +25,7 @@ def manual_entry(
             raise ValueError("该类型没有时序数据能力")
         value_type = "number"
     if value_type is not None:
-        config = SignalConfig(unit=unit, value_type=value_type, source_id=source_id,
+        config = SignalConfig(display=display, unit=unit, value_type=value_type, source_id=source_id,
                               history={} if history is None else history)
     return NewNode(node=node, signal=config, properties=properties or {},
                    connection=ConnectionState() if connection else None)
@@ -65,6 +65,9 @@ def edit(
     node = old.core.get(key)
     properties = fields.pop("properties", None)
     updates = {}
+    # 显式 null 清除自定义精度，省略字段时保留原配置。
+    if "display" in fields:
+        updates["display"] = fields.pop("display")
     for field in ("source_id", "history"):
         value = fields.pop(field, None)
         if value is not None:
@@ -92,7 +95,7 @@ def edit(
         candidate.connections.pop(key, None)
     if updates:
         if key not in candidate.signals:
-            raise ValueError("仅测点可以配置采样来源和历史策略")
+            raise ValueError("仅测点可以配置采样来源、历史策略和显示精度")
         candidate.signals[key] = SignalConfig.model_validate(
             candidate.signals[key].model_dump() | updates
         )

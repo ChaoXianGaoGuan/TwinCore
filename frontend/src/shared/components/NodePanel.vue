@@ -3,6 +3,8 @@ import { computed, ref, watch, onMounted } from 'vue'
 import { request } from '../api/api'
 import { useTwin } from '../stores/useTwin'
 import { histories, parents, propertyPayload, type Entity, type Signal } from '../model.ts'
+import { formatNumber } from '../format'
+import type { NumberDisplay } from '../model'
 import Panel from './Panel.vue'
 const props = defineProps<{
   mode: 'new' | 'edit' | 'sample' | 'delete'
@@ -31,6 +33,28 @@ const enabled = ref(false),
   connection = ref(false)
 const kind = ref<Signal['value_type']>(signal?.value_type ?? 'number')
 const unit = ref(signal?.unit ?? '')
+const displayMode = ref<NumberDisplay['mode']>(signal?.display?.mode ?? 'auto')
+const digits = ref(signal?.display?.digits ?? 3)
+watch(displayMode, (mode) => {
+  if (mode !== 'fixed' && digits.value === 0) digits.value = 1
+})
+const display = computed<NumberDisplay>(() =>
+  displayMode.value === 'auto'
+    ? { mode: 'auto' }
+    : { mode: displayMode.value, digits: digits.value },
+)
+const previewNumber = computed(() => {
+  const raw = old ? store.readings.get(id)?.value : undefined
+  if (
+    displayMode.value !== 'auto' &&
+    (!Number.isInteger(digits.value) ||
+      digits.value > 15 ||
+      digits.value < (displayMode.value === 'fixed' ? 0 : 1))
+  )
+    return '请检查位数'
+  if (typeof raw === 'number') return formatNumber(raw, display.value)
+  return '示例 ' + formatNumber(99.28374619, display.value)
+})
 const historyMode = ref(signal?.history.mode ?? 'all')
 const seconds = ref(signal?.history.interval_seconds ?? 5)
 const reading = ref<string | number | boolean>(''),
@@ -43,7 +67,8 @@ const affectedRules = computed(() =>
 )
 const stale = computed(
   () =>
-    store.data?.model_id !== base.model_id || store.data.structure_revision !== base.structure_revision,
+    store.data?.model_id !== base.model_id ||
+    store.data.structure_revision !== base.structure_revision,
 )
 watch(
   type,
@@ -51,7 +76,8 @@ watch(
     if (prior) values.value = {}
     enabled.value = !!signal || t.capabilities.timeseries_signal === 'required'
     connection.value =
-      (!!old && Object.hasOwn(base.connections, id)) || t.capabilities.connection_status === 'required'
+      (!!old && Object.hasOwn(base.connections, id)) ||
+      t.capabilities.connection_status === 'required'
     if (!old) parent.value = candidates.value.some((x) => x.node_id === id) ? id : null
   },
   { immediate: true },
@@ -96,15 +122,24 @@ async function submit() {
     if (connection.value !== Boolean(old && Object.hasOwn(base.connections, id)))
       payload.connection = connection.value
     if (enabled.value) {
-      const config = { value_type: kind.value, unit: kind.value === 'number' ? unit.value.trim() : '' }
+      const config = {
+        value_type: kind.value,
+        unit: kind.value === 'number' ? unit.value.trim() : '',
+      }
       if (!old) Object.assign(payload, config)
       else if (!signal) payload.signal = config
+      if (kind.value === 'number') payload.display = display.value
       payload.history =
         historyMode.value === 'interval'
           ? { mode: 'interval', interval_seconds: seconds.value }
           : { mode: historyMode.value }
     } else if (signal) payload.signal = false
-    const saved = await store.mutate<Entity>(base, old ? path : 'nodes', old ? 'PATCH' : 'POST', payload)
+    const saved = await store.mutate<Entity>(
+      base,
+      old ? path : 'nodes',
+      old ? 'PATCH' : 'POST',
+      payload,
+    )
     store.tell(old ? '实例已保存' : '实例已创建')
     emit('done', saved.node_id)
   } catch (e) {
@@ -129,14 +164,14 @@ async function submit() {
       <template v-if="preview">
         <h3>实例 · {{ preview.ids.length }}</h3>
         <div v-for="key in preview.ids" :key="key">
-          {{ index.nodes.get(key)?.name }} <small>{{ key }}</small>
+          {{ index.label(key, true) }}
         </div>
         <h3>解除关系 · {{ preview.relations.length }}</h3>
         <template v-for="rid in preview.relations" :key="rid"
           ><div v-if="base.relations[rid]">
-            {{ index.nodes.get(base.relations[rid].source_id)?.name }} ·
+            {{ index.label(base.relations[rid].source_id) }} ·
             {{ index.kinds.get(base.relations[rid].relation_type_id)?.name }} ·
-            {{ index.nodes.get(base.relations[rid].target_id)?.name }}
+            {{ index.label(base.relations[rid].target_id) }}
           </div></template
         >
         <h3>删除规则 · {{ affectedRules.length }}</h3>
@@ -183,7 +218,7 @@ async function submit() {
           >所属实体<select v-model="parent">
             <option :value="null">无 · 根实例</option>
             <option v-for="n in candidates" :value="n.node_id" :key="n.node_id">
-              {{ n.name }} · {{ n.node_id }}
+              {{ index.label(n.node_id, true) }}
             </option>
           </select></label
         >
@@ -204,7 +239,9 @@ async function submit() {
             ><option :value="true">是</option>
             <option :value="false">否</option></template
           >
-          <option v-else v-for="choice in p.choices" :value="choice" :key="choice">{{ choice }}</option>
+          <option v-else v-for="choice in p.choices" :value="choice" :key="choice">
+            {{ choice }}
+          </option>
         </select>
         <input
           v-else
@@ -243,6 +280,30 @@ async function submit() {
             >单位<input v-model="unit" :disabled="!!signal" placeholder="可留空"
           /></label>
         </div>
+        <template v-if="kind === 'number'">
+          <div class="fields">
+            <label
+              >显示方式<select v-model="displayMode">
+                <option value="auto">自动</option>
+                <option value="fixed">固定小数位</option>
+                <option value="significant">有效数字</option>
+                <option value="scientific">科学计数法</option>
+              </select></label
+            >
+            <label v-if="displayMode !== 'auto'"
+              >{{ displayMode === 'fixed' ? '小数位数' : '有效数字位数' }}
+              <input
+                v-model.number="digits"
+                type="number"
+                required
+                :min="displayMode === 'fixed' ? 0 : 1"
+                max="15"
+                step="1"
+              />
+            </label>
+          </div>
+          <small>显示预览　{{ previewNumber }} {{ unit }} · 仅影响显示</small>
+        </template>
         <label
           >历史保存策略<select v-model="historyMode">
             <option v-for="(label, key) in histories" :value="key">{{ label }}</option>
@@ -257,7 +318,9 @@ async function submit() {
             required
         /></label>
         <p class="hint">
-          {{ signal ? '已有测点保留原数据类型、单位和来源。' : '保存后可在测点快照中录入第一条观测。' }}
+          {{
+            signal ? '已有测点保留原数据类型、单位和来源。' : '保存后可在测点快照中录入第一条观测。'
+          }}
         </p>
       </template>
     </template>

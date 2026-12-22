@@ -43,8 +43,12 @@ const tableMode = computed(() => preferTable.value ?? links.value.length > 6)
             </td>
             <td>{{ link.direction === 'in' ? '←' : link.direction === 'out' ? '→' : '无向' }}</td>
             <td>
-              <button class="text" :title="link.peer.node_id" @click="$emit('pick', link.peer.node_id)">
-                {{ link.peer.name }}
+              <button
+                class="text"
+                :title="link.peer.node_id"
+                @click="$emit('pick', link.peer.node_id)"
+              >
+                {{ index.label(link.peer.node_id) }}
               </button>
             </td>
           </tr>
@@ -54,7 +58,12 @@ const tableMode = computed(() => preferTable.value ?? links.value.length > 6)
     <div class="canvas" v-else-if="links.length">
       <div class="network" :style="{ height: height + 'px' }">
         <div class="vertex center-node"><Box />{{ focus.name }}</div>
-        <svg class="wires" :viewBox="'0 0 1000 ' + height" preserveAspectRatio="none" aria-hidden="true">
+        <svg
+          class="wires"
+          :viewBox="'0 0 1000 ' + height"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
           <path
             v-for="(link, i) in links"
             :key="i"
@@ -101,9 +110,9 @@ const tableMode = computed(() => preferTable.value ?? links.value.length > 6)
             :style="{ top: link.center - link.y + 'px' }"
             class="vertex"
             @click="$emit('pick', link.peer.node_id)"
-            :title="link.peer.name + ' · ' + link.peer.node_id"
+            :title="index.label(link.peer.node_id, true)"
           >
-            <span>{{ link.peer.name }}</span
+            <span>{{ index.label(link.peer.node_id) }}</span
             ><small>{{ index.types.get(link.peer.type_id)?.name }}</small>
           </button>
         </div>

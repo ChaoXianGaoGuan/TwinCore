@@ -48,7 +48,7 @@ GET /api/tree 的 nodes 数组和创建、改名响应只包含 node_id、type_i
 |---|---|
 | property_values | 按节点、属性 ID 查询静态值，未填省略，零与假保留 |
 | relations | 按关系 ID 保存跨节点关系 |
-| signals | 测点的 source_id、value_type 和 unit |
+| signals | 测点的 source_id、value_type、unit、history 和 display |
 | connections | 连接来源 source_id 和状态 online，null 表示未知 |
 | source_errors | 按来源 ID 保存最近一次主动报告的故障，null 表示正常 |
 | latest | 最新观测值，未采集时没有条目 |
@@ -71,6 +71,17 @@ capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两�
 创建时 connection=true 启用可选连接。PATCH 时通过 signal 对象新增时序配置，signal=false 关闭，存在规则或观测时拒绝关闭。connection 可传布尔值。批量建模仍用 entries 中的 signal 对象明确启用。
 
 ## 标准写入接口
+
+数值测点可设置可选的 `display`。POST /api/nodes 和 PATCH /api/nodes/{key} 使用顶层字段，与 history 并列。批量创建的配置位于 entries[].signal.display。GET /api/tree 从 signals[node_id].display 返回配置。旧记录没有此字段时按自动显示。PATCH 省略字段保留原配置，显式 null 清除配置。可选测点创建时仍须显式指定 value_type。布尔、文本、波形不接受非空显示配置。
+
+| 配置示例 | 含义 |
+| --- | --- |
+| `{"mode":"auto"}` | 自动保留至多 6 位有效数字，去掉末尾无效零。舍入后绝对值达到 10⁷ 或介于 0 与 10⁻⁴ 之间时显示科学计数法 |
+| `{"mode":"fixed","digits":3}` | 固定小数位，允许 0 至 15 位 |
+| `{"mode":"significant","digits":4}` | 保留有效数字，允许 1 至 15 位 |
+| `{"mode":"scientific","digits":4}` | 科学计数法，含首位共 1 至 15 位有效数字 |
+
+显示配置只影响读数文本。采集、变化判断、数据库原始值、告警判定、统计和曲线坐标都使用原始数值。告警触发快照保留原值。自定义显示精度可能使不同的相邻值看起来相同，必要时展开原始值。显示位数不代表仪器测量精度。
 
 创建或编辑测点可指定 source_id，缺省创建为 manual，切换来源只影响后续写入。手工录入只写 manual。来源标识使用与类型 ID 相同的格式。数据地址由外部脚本管理。
 

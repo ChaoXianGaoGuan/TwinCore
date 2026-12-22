@@ -77,7 +77,53 @@ export function indexModel(data: Snapshot) {
     }
     return result.reverse()
   }
-  return { nodes, types, children, kinds, edges, path }
+  // 只对同名项计算消歧信息，避免在每次读数刷新时重复遍历整棵树。
+  const names = new Map<string, Entity[]>()
+  for (const n of nodes.values()) {
+    if (!names.has(n.name)) names.set(n.name, [])
+    names.get(n.name)!.push(n)
+  }
+  const labels = new Map<string, string>()
+  const shortLabels = new Map<string, string>()
+  const fullPath = (n: Entity) =>
+    path(n)
+      .map((p) => p.name)
+      .join(' / ')
+  for (const [name, group] of names) {
+    if (group.length === 1) continue
+    const paths = new Map<string, Entity[]>()
+    for (const n of group) {
+      const label = fullPath(n)
+      if (!paths.has(label)) paths.set(label, [])
+      paths.get(label)!.push(n)
+    }
+    for (const [label, matches] of paths) {
+      if (matches.length === 1) {
+        labels.set(matches[0].node_id, label)
+        continue
+      }
+      const counts = new Map<string, number>()
+      for (const n of matches) {
+        const kind = types.get(n.type_id)?.name ?? name
+        counts.set(kind, (counts.get(kind) ?? 0) + 1)
+      }
+      const positions = new Map<string, number>()
+      for (const n of matches) {
+        const kind = types.get(n.type_id)?.name ?? name
+        const pos = (positions.get(kind) ?? 0) + 1
+        positions.set(kind, pos)
+        const suffix = ' · ' + kind + (counts.get(kind)! > 1 ? '（同名 ' + pos + '）' : '')
+        labels.set(n.node_id, label + suffix)
+        shortLabels.set(n.node_id, n.name + suffix)
+      }
+    }
+  }
+  function label(id: string, full = false) {
+    const n = nodes.get(id)
+    return labels.get(id) ?? (n ? (full ? fullPath(n) : n.name) : '已删除测点')
+  }
+  const shortLabel = (id: string) => shortLabels.get(id) ?? nodes.get(id)?.name
+  return { nodes, types, children, kinds, edges, path, label, shortLabel }
 }
 export type Index = ReturnType<typeof indexModel>
 
@@ -124,7 +170,8 @@ export function neighborhood(index: Index, focus: Entity) {
       direction: !kind.directed ? 'both' : out ? 'out' : 'in',
     })
   }
-  for (const peer of index.children.get(id) ?? []) links.push({ peer, label: '包含', direction: 'out' })
+  for (const peer of index.children.get(id) ?? [])
+    links.push({ peer, label: '包含', direction: 'out' })
   return links
 }
 
@@ -180,7 +227,12 @@ export interface Schema {
   entity_types: EntityType[]
   relation_types: Kind[]
 }
+export interface NumberDisplay {
+  mode: 'auto' | 'fixed' | 'significant' | 'scientific'
+  digits?: number | null
+}
 export interface Signal {
+  display?: NumberDisplay | null
   unit: string
   value_type: 'number' | 'boolean' | 'string' | 'waveform'
   source_id: string

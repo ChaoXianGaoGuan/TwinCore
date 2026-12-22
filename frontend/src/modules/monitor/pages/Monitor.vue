@@ -1,23 +1,17 @@
 <script setup lang="ts">
+import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { storeToRefs } from 'pinia'
 import { useAlarms } from '../../../shared/stores/useAlarms'
-import { computed, ref, watch } from 'vue'
+import EntityTree from '../../../shared/components/EntityTree.vue'
+import { branchPoints } from '../../../shared/entityTree'
+import { computed, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  Activity,
-  Clock3,
-  LayoutGrid,
-  List,
-  Plus,
-  PanelLeft,
-  Search,
-  ChevronRight,
-} from 'lucide-vue-next'
+import { Activity, Clock3, LayoutGrid, List, Plus, PanelLeft, Search } from 'lucide-vue-next'
 import { useHealth } from '../../../shared/stores/useHealth'
 import { pointState } from '../../../shared/health'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { histories } from '../../../shared/model'
-import { dateTime, clock, value, qualities } from '../../../shared/format'
+import { dateTime, clock, qualities } from '../../../shared/format'
 import type { Alarm } from '../../../shared/alarms'
 import { readViews } from '../monitor'
 import { useLiveSeries } from '../useLiveSeries'
@@ -40,18 +34,13 @@ const points = computed(() =>
   nodes.value.filter((n) => Object.hasOwn(data.value.signals, n.node_id)),
 )
 const ids = computed(() => points.value.map((p) => p.node_id))
-const name = (id: string) => index.value.nodes.get(id)?.name ?? id
+const name = (id: string) => (index.value.nodes.has(id) ? index.value.label(id) : id)
 const parent = (id: string) => name(index.value.nodes.get(id)?.parent_id ?? '根实例')
-const path = (id: string) =>
-  index.value
-    .path(index.value.nodes.get(id)!)
-    .map((n) => n.name)
-    .join(' / ')
+const path = (id: string) => index.value.label(id, true)
 const scope = ref(''),
   selected = ref(''),
   table = ref(false),
   search = ref(''),
-  filter = ref(''),
   mobile = ref(false),
   only = ref(false)
 const sample = ref(''),
@@ -82,31 +71,13 @@ const alarms = computed(() => {
     if (a.node_id) map.set(a.node_id, [...(map.get(a.node_id) ?? []), a])
   return map
 })
-const branches = computed(() => {
-  const result = new Map<string, string[]>()
-  for (const p of points.value)
-    for (const n of index.value.path(p)) {
-      let a = result.get(n.node_id)
-      if (!a) {
-        a = []
-        result.set(n.node_id, a)
-      }
-      a.push(p.node_id)
-    }
-  return result
-})
-const tree = computed(() => {
-  const stack = [...(index.value.children.get(null) ?? [])].reverse(),
-    out = []
-  while (stack.length) {
-    const n = stack.pop()!
-    if (!branches.value.has(n.node_id)) continue
-    if (n.name.includes(filter.value))
-      out.push({ id: n.node_id, depth: index.value.path(n).length - 1 })
-    stack.push(...[...(index.value.children.get(n.node_id) ?? [])].reverse())
-  }
-  return out
-})
+const branches = computed(() => branchPoints(index.value, ids.value))
+const historyPanel = ref<InstanceType<typeof History>>()
+async function locatePoint(id: string) {
+  mobile.value = false
+  await nextTick()
+  historyPanel.value?.focus(id)
+}
 const group = computed(() =>
   custom.value
     ? custom.value.ids.filter((id) => ids.value.includes(id))
@@ -195,7 +166,6 @@ watch(
 watch(
   history,
   (h) => {
-    filter.value = ''
     mobile.value = false
     expanded.value = false
   },
@@ -244,58 +214,42 @@ function state(id: string) {
 <template>
   <main class="monitor">
     <div v-if="mobile" class="shade" @click="mobile = false" />
-    <aside class="tree" :class="{ visible: mobile }">
-      <div class="bar">
-        <strong>{{ history ? '对比测点' : '监控范围' }}</strong
-        ><button class="text" @click="history ? (compare = []) : selectGroup()">
+    <EntityTree
+      :key="history ? 'history-' + generation : 'live'"
+      :class="{ visible: mobile }"
+      :index="index"
+      :signals="data.signals"
+      :focus="history ? analysis.selected : scope"
+      :candidates="history ? scalar : ids"
+      :compare="history"
+      v-model:checked="compare"
+      @pick="selectGroup"
+      @locate="locatePoint"
+    >
+      <template #header>
+        <strong>{{ history ? '对比测点' : '监控范围' }}</strong>
+        <button class="text" @click="history ? (compare = []) : selectGroup()">
           {{ history ? '清空' : '全部测点' }}
         </button>
-      </div>
-      <div class="search"><Search /><input v-model="filter" placeholder="搜索实体或测点" /></div>
-      <nav>
-        <template v-if="history"
-          ><label
-            class="compare-row"
-            v-for="id in scalar.filter((i) => path(i).includes(filter))"
-            :key="id"
-            :title="path(id) + ' · ' + id"
-            ><input type="checkbox" v-model="compare" :value="id" /><span
-              >{{ name(id) }}<small>{{ parent(id) }}</small></span
-            ></label
-          ></template
+      </template>
+      <template v-if="!history">
+        <h3>自定义视图</h3>
+        <button
+          class="type-choice"
+          v-for="(v, i) in views"
+          :key="i"
+          :class="{ picked: i === view }"
+          @click="selectGroup('', i)"
         >
-        <template v-else>
-          <h3>按实体浏览</h3>
-          <button
-            class="type-choice"
-            v-for="n in tree"
-            :key="n.id"
-            :style="{ paddingLeft: 8 + 12 * n.depth + 'px' }"
-            :class="{ picked: n.id === scope }"
-            :title="path(n.id)"
-            @click="selectGroup(n.id)"
-          >
-            <Activity v-if="ids.includes(n.id)" /><ChevronRight v-else />{{ name(n.id)
-            }}<small>{{ branches.get(n.id)?.length }}</small>
-          </button>
-          <h3>自定义视图</h3>
-          <button
-            class="type-choice"
-            v-for="(v, i) in views"
-            :key="i"
-            :class="{ picked: i === view }"
-            @click="selectGroup('', i)"
-          >
-            <LayoutGrid />{{ v.name
-            }}<small>{{ v.ids.filter((id) => ids.includes(id)).length }}</small>
-          </button>
-        </template>
-      </nav>
-      <div class="tree-foot">
-        {{ history ? '已选 ' + compare.length + ' 个测点' : '共 ' + ids.length + ' 个测点'
-        }}<button v-if="mobile" class="text" @click="mobile = false">完成</button>
-      </div>
-    </aside>
+          <LayoutGrid />{{ v.name
+          }}<small>{{ v.ids.filter((id) => ids.includes(id)).length }}</small>
+        </button>
+      </template>
+      <template #footer>
+        {{ history ? '已选 ' + compare.length + ' 个测点' : '共 ' + ids.length + ' 个测点' }}
+        <button v-if="mobile" class="text" @click="mobile = false">完成</button>
+      </template>
+    </EntityTree>
     <div class="workspace">
       <div class="tabs">
         <button class="toggle" aria-label="打开监控侧栏" @click="mobile = true">
@@ -317,6 +271,7 @@ function state(id: string) {
         {{ analysisError }} <button class="btn" @click="reset">新建分析</button>
       </div>
       <History
+        ref="historyPanel"
         v-if="history && ready"
         :key="generation"
         :state="analysis"
@@ -374,7 +329,9 @@ function state(id: string) {
                     <button class="text">{{ name(id) }}</button>
                   </td>
                   <td>{{ parent(id) }}</td>
-                  <td>{{ value(twin.readings.get(id)) }} {{ data.signals[id].unit }}</td>
+                  <td>
+                    <MeasurementValue :reading="twin.readings.get(id)" :signal="data.signals[id]" />
+                  </td>
                   <td>{{ state(id) }}</td>
                   <td>{{ histories[data.signals[id].history.mode] }}</td>
                   <td>
@@ -396,7 +353,7 @@ function state(id: string) {
               }"
               @click="choose(id)"
               @dblclick="show(id)"
-              :title="path(id) + ' · ' + id"
+              :title="index.label(id, true)"
             >
               <div class="lineup">
                 <strong>{{ name(id) }}</strong
@@ -404,7 +361,7 @@ function state(id: string) {
               </div>
               <small>{{ parent(id) }}</small>
               <div class="metric">
-                {{ value(twin.readings.get(id)) }} <small>{{ data.signals[id].unit }}</small>
+                <MeasurementValue :reading="twin.readings.get(id)" :signal="data.signals[id]" />
               </div>
               <Trend mini :rows="spark(id)" :start="now - 900" :end="now" :label="name(id)" />
               <small>{{
@@ -429,6 +386,7 @@ function state(id: string) {
             v-model:pin="pin"
             v-model:expanded="expanded"
             v-model:stamp="stamp"
+            :signal="data.signals[curve]"
             :label="name(curve)"
             :series="series"
             :now="now"

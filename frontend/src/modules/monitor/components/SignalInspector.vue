@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { useRouter } from 'vue-router'
 import type { Alarm } from '../../../shared/alarms'
 import { histories, type Entity, type Reading, type Signal } from '../../../shared/model'
-import { dateTime, kinds, qualities, value } from '../../../shared/format'
+import { dateTime, kinds, qualities } from '../../../shared/format'
 
 import { useHealth } from '../../../shared/stores/useHealth'
 const health = useHealth()
@@ -26,7 +27,7 @@ const router = useRouter()
       <h2>{{ current.name }}</h2>
       <small>{{ parentName }}</small>
       <div class="metric">
-        {{ value(reading) }} <small>{{ signal.unit }}</small>
+        <MeasurementValue :reading="reading" :signal="signal" expandable />
       </div>
       <div v-if="signal.value_type === 'waveform'" class="hint">波形仅支持目录发现</div>
       <div class="warning" v-if="sourceError">

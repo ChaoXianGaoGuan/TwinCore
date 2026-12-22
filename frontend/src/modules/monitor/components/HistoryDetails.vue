@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { ref, watch, shallowRef } from 'vue'
 import { request } from '../../../shared/api/api'
-import { dateTime, qualities, value } from '../../../shared/format'
-import type { Reading } from '../../../shared/model'
+import { dateTime, qualities } from '../../../shared/format'
+import type { Reading, Signal } from '../../../shared/model'
 
-const props = defineProps<{ id: string; name: string; unit?: string; start: number; end: number }>()
+const props = defineProps<{
+  id: string
+  name: string
+  signal?: Signal
+  start: number
+  end: number
+}>()
 defineEmits<{ locate: [time: number] }>()
 type Page = { items: Reading[]; next_cursor: string | null }
 const page = shallowRef<Page>(),
@@ -81,7 +88,7 @@ watch(
                 }}
               </button>
             </td>
-            <td>{{ value(r) }} {{ unit }}</td>
+            <td><MeasurementValue :reading="r" :signal="signal" expandable /></td>
             <td>{{ qualities[r.quality] }}{{ r.late ? ' · 迟到' : '' }}</td>
             <td>{{ r.source_id }}</td>
           </tr>

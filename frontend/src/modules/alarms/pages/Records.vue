@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import TechnicalInfo from '../../../shared/components/TechnicalInfo.vue'
+import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAlarms } from '../../../shared/stores/useAlarms'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { request } from '../../../shared/api/api'
-import { dateTime, value, qualities } from '../../../shared/format'
+import { dateTime, qualities } from '../../../shared/format'
 import { reasons, status } from '../alerts'
 import { condition, type Incident } from '../../../shared/alarms'
 const route = useRoute(),
@@ -37,11 +39,7 @@ const active = ref(''),
   from = ref(''),
   to = ref('')
 const name = (a: Incident) =>
-  a.node_id
-    ? (twin.index!.nodes.get(a.node_id)?.name ?? '已删除 · ' + a.node_id)
-    : a.topic === 'system/storage'
-      ? '系统存储'
-      : a.topic
+  a.node_id ? twin.index!.label(a.node_id) : a.topic === 'system/storage' ? '系统存储' : a.topic
 const cursors = ref<string[]>([]),
   next = ref<string | null>(null),
   version = ref(0)
@@ -114,7 +112,8 @@ watch(
       if (stale) return
       items.value = page.items
       next.value = page.next_cursor
-      if (!items.value.some((a) => a.id === selected.value)) selected.value = items.value[0]?.id ?? 0
+      if (!items.value.some((a) => a.id === selected.value))
+        selected.value = items.value[0]?.id ?? 0
     } catch (e) {
       if (!stale) error.value = (e as Error).message
     } finally {
@@ -165,15 +164,17 @@ async function confirm() {
         <select v-model="node" aria-label="关联实体">
           <option value="">全部实体</option>
           <option v-for="n in twin.data!.nodes" :key="n.node_id" :value="n.node_id">
-            {{ n.name }} · {{ n.node_id }}
+            {{ twin.index!.label(n.node_id, true) }}
           </option>
-          <option v-if="node && !twin.index!.nodes.has(node)" :value="node">已删除 · {{ node }}</option>
+          <option v-if="node && !twin.index!.nodes.has(node)" :value="node">已删除测点</option>
         </select>
         <select v-model="rule" aria-label="关联规则">
           <option value="">全部规则</option>
-          <option v-for="r in twin.data!.rules" :key="r.rule_id" :value="r.rule_id">{{ r.name }}</option>
+          <option v-for="r in twin.data!.rules" :key="r.rule_id" :value="r.rule_id">
+            {{ r.name }}
+          </option>
           <option v-if="rule && !Object.hasOwn(twin.data!.rules, rule)" :value="rule">
-            已删除 · {{ rule }}
+            已删除规则
           </option>
         </select>
       </div>
@@ -214,7 +215,14 @@ async function confirm() {
                 </td>
                 <td>{{ name(a) }}</td>
                 <td>{{ a.message }}</td>
-                <td>{{ a.sample ? value(a.sample) : '—' }}</td>
+                <td>
+                  <MeasurementValue
+                    v-if="a.sample"
+                    :reading="a.sample"
+                    :signal="twin.data!.signals[a.node_id!]"
+                    exact
+                  /><span v-else>—</span>
+                </td>
                 <td>
                   <span :class="a.active ? 'alarm-count' : 'badge'">{{ status(a) }}</span>
                 </td>
@@ -238,7 +246,9 @@ async function confirm() {
       <section v-if="current" class="card">
         <div class="bar">
           <h2>触发快照</h2>
-          <button class="text" v-if="current.node_id && current.sample" @click="replay">回溯趋势</button>
+          <button class="text" v-if="current.node_id && current.sample" @click="replay">
+            回溯趋势
+          </button>
           <button
             class="btn primary"
             v-if="!current.acknowledged"
@@ -260,7 +270,13 @@ async function confirm() {
           <template v-if="current.sample"
             ><dt>触发值</dt>
             <dd>
-              {{ value(current.sample) }} · {{ qualities[current.sample.quality] }} ·
+              <MeasurementValue
+                :reading="current.sample"
+                :signal="twin.data!.signals[current.node_id!]"
+                exact
+                expandable
+              />
+              · {{ qualities[current.sample.quality] }} ·
               {{ current.sample.source_id }}
             </dd>
             <dt>采集时间</dt>
@@ -269,20 +285,29 @@ async function confirm() {
           <template v-if="canAnalyze"
             ><dt>最新读数</dt>
             <dd>
-              {{ value(twin.readings.get(current.node_id!)) }}
-              {{ twin.data!.signals[current.node_id!]?.unit }}
-            </dd></template
-          >
+              <MeasurementValue
+                :reading="twin.readings.get(current.node_id!)"
+                :signal="twin.data!.signals[current.node_id!]"
+                expandable
+              /></dd
+          ></template>
         </dl>
       </section>
     </div>
     <aside class="inspection" v-if="current">
       <div class="bar">
         <h2>告警检查器</h2>
-        <span class="badge">#{{ current.id }}</span>
       </div>
       <section>
         <h2>{{ current.message }}</h2>
+        <TechnicalInfo
+          :key="current.id"
+          :fields="{
+            '事件 ID': String(current.id),
+            '测点 ID': current.node_id,
+            '规则 ID': current.rule_id,
+          }"
+        />
         <dl>
           <dt>事件状态</dt>
           <dd>{{ status(current) }}</dd>
@@ -297,7 +322,9 @@ async function confirm() {
             <dd>{{ reasons[current.close_reason ?? ''] ?? '未知' }}</dd></template
           >
         </dl>
-        <small v-if="current.active">确认仅表示已知悉，事件仍会保持活动，直到条件恢复或配置变更。</small>
+        <small v-if="current.active"
+          >确认仅表示已知悉，事件仍会保持活动，直到条件恢复或配置变更。</small
+        >
       </section>
       <section v-if="point || current.rule_id">
         <button

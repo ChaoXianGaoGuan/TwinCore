@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TechnicalInfo from '../../../shared/components/TechnicalInfo.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Search, Layers, Network, Copy, Pencil } from 'lucide-vue-next'
@@ -114,7 +115,7 @@ watch(
             <span class="tile"><component :is="relation ? Network : Layers" /></span>
             <div>
               <h1>{{ active.name }}</h1>
-              <small>{{ active.id }}</small>
+              <TechnicalInfo :fields="{ '类型 ID': active.id }" />
             </div>
           </div>
           <div class="spacer" />
@@ -196,7 +197,9 @@ watch(
               <tbody>
                 <tr v-for="n in members" :key="n.node_id">
                   <td>
-                    <button class="text" @click="instance(n.node_id)">{{ n.name }}</button>
+                    <button class="text" @click="instance(n.node_id)">
+                      {{ index.label(n.node_id) }}
+                    </button>
                   </td>
                   <td>{{ n.parent_id ? index.nodes.get(n.parent_id)?.name : '根实例' }}</td>
                   <td>{{ Object.hasOwn(twin.data!.signals, n.node_id) ? '有' : '无' }}</td>
@@ -266,7 +269,9 @@ watch(
         <h1>创建第一个{{ title }}</h1>
         <p>
           {{
-            relation ? '定义业务关系的方向和两端允许的实体类型。' : '为实例定义属性、能力和下级类型。'
+            relation
+              ? '定义业务关系的方向和两端允许的实体类型。'
+              : '为实例定义属性、能力和下级类型。'
           }}
         </p>
         <button class="btn primary" @click="mode = 'new'">新建{{ title }}</button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { histories, type Signal, type Reading } from '../../../shared/model'
 import { kinds, qualities } from '../../../shared/format'
 
@@ -28,9 +29,11 @@ const emit = defineEmits<{ sample: [] }>()
         录入观测值
       </button>
     </div>
-    <p v-if="health.sourceState(signal.source_id)" class="warning">{{ health.sourceState(signal.source_id) }}</p>
+    <p v-if="health.sourceState(signal.source_id)" class="warning">
+      {{ health.sourceState(signal.source_id) }}
+    </p>
     <div class="sample" v-if="reading">
-      {{ reading.value ?? '—' }} {{ signal.unit }}　<small
+      <MeasurementValue :reading="reading" :signal="signal" expandable />　<small
         >{{ qualities[reading.quality] ?? reading.quality }} ·
         {{ new Date(reading.collected_at * 1000).toLocaleString() }}</small
       >

@@ -4,8 +4,19 @@ import { Plus, Trash2 } from 'lucide-vue-next'
 import Panel from '../../../shared/components/Panel.vue'
 import { request } from '../../../shared/api/api'
 import { useTwin } from '../../../shared/stores/useTwin'
-import { formats, policies, type EntityType, type Kind, type Property, type Schema } from '../../../shared/model'
-const props = defineProps<{ mode: 'new' | 'edit' | 'copy' | 'delete'; id?: string; relation: boolean }>()
+import {
+  formats,
+  policies,
+  type EntityType,
+  type Kind,
+  type Property,
+  type Schema,
+} from '../../../shared/model'
+const props = defineProps<{
+  mode: 'new' | 'edit' | 'copy' | 'delete'
+  id?: string
+  relation: boolean
+}>()
 const emit = defineEmits<{ close: []; done: [id: string] }>()
 const twin = useTwin()
 const base = twin.data!,
@@ -93,7 +104,8 @@ const error = ref(''),
   pending = ref(false)
 const stale = computed(
   () =>
-    twin.data?.model_id !== base.model_id || twin.data.structure_revision !== base.structure_revision,
+    twin.data?.model_id !== base.model_id ||
+    twin.data.structure_revision !== base.structure_revision,
 )
 type Preview = {
   conflicts: string[]
@@ -193,8 +205,9 @@ async function submit() {
         }}共 {{ uses }} 个。
       </p>
       <div v-for="p in review.removed" :key="p.property_id" class="warning">
-        删除属性「{{ p.name }}」会移除 {{ p.ids.length }} 个已填写值（共 {{ p.instances }} 个实例）。
-        <div v-for="key in p.ids" :key="key">{{ index.nodes.get(key)?.name }} · {{ key }}</div>
+        删除属性「{{ p.name }}」会移除 {{ p.ids.length }} 个已填写值（共
+        {{ p.instances }} 个实例）。
+        <div v-for="key in p.ids" :key="key">{{ index.label(key, true) }}</div>
       </div>
       <dl v-if="!remove && !props.relation">
         <dt>属性</dt>
@@ -219,7 +232,7 @@ async function submit() {
       <div v-if="uses || refs.length" class="warning">类型仍被引用，请先处理以下引用后再删除。</div>
       <p v-else class="hint">此类型暂无引用，删除前将由后端再次校验。</p>
       <p v-for="text in refs">{{ text }}</p>
-      <p v-for="n in instances" :key="n.node_id">{{ n.name }} · {{ n.node_id }}</p>
+      <p v-for="n in instances" :key="n.node_id">{{ index.label(n.node_id, true) }}</p>
       <p v-for="e in edges" :key="e.relation_id">
         {{ index.nodes.get(e.source_id)?.name }} {{ relation.directed ? '→' : '—' }}
         {{ index.nodes.get(e.target_id)?.name }}
@@ -243,7 +256,9 @@ async function submit() {
               <option :value="false">无向</option>
             </select></label
           >
-          <label>反向名称<input v-model.trim="relation.inverse_name" placeholder="例如 承载" /></label>
+          <label
+            >反向名称<input v-model.trim="relation.inverse_name" placeholder="例如 承载"
+          /></label>
         </div>
         <p class="hint">不勾选表示不限类型。无向关系允许交换两端，反向不可重复建立。</p>
         <fieldset v-for="side in endpoints" :key="side">
@@ -318,7 +333,13 @@ async function submit() {
       </template>
     </template>
     <template #actions
-      ><button type="button" v-if="review" :disabled="pending" class="text" @click="review = undefined">
+      ><button
+        type="button"
+        v-if="review"
+        :disabled="pending"
+        class="text"
+        @click="review = undefined"
+      >
         返回修改
       </button></template
     >

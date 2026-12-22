@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import { Box, Plus, Pencil, ChevronRight, Activity, Boxes } from 'lucide-vue-next'
-import EntityTree from '../components/EntityTree.vue'
+import EntityTree from '../../../shared/components/EntityTree.vue'
+import TechnicalInfo from '../../../shared/components/TechnicalInfo.vue'
 import RelationEditor from '../components/RelationEditor.vue'
 import RelationGraph from '../components/RelationGraph.vue'
 import NodePanel from '../../../shared/components/NodePanel.vue'
@@ -103,7 +104,7 @@ function attribute(id: string, unit: string) {
     <EntityTree
       v-if="focus"
       :class="{ visible: mobileTree }"
-      :focus="focus"
+      :focus="focus.node_id"
       :index="index"
       :signals="data.signals"
       @pick="pick"
@@ -149,7 +150,7 @@ function attribute(id: string, unit: string) {
             <div class="identity">
               <span class="tile"><Activity v-if="signal" /><Box v-else /></span>
               <div>
-                <h1 :title="focus.node_id">{{ focus.name }}</h1>
+                <h1>{{ focus.name }}</h1>
                 <button
                   class="text"
                   @click="router.push({ name: 'types', query: { id: type.type_id } })"
@@ -180,7 +181,7 @@ function attribute(id: string, unit: string) {
             >
               <Activity />实时监控
             </button>
-            <small>ID　{{ focus.node_id }}</small>
+            <TechnicalInfo :fields="{ '实例 ID': focus.node_id, '类型 ID': focus.type_id }" />
             <small v-if="Object.hasOwn(data.connections, selected)"
               >连接状态　{{
                 data.connections[selected].online === null
@@ -233,7 +234,9 @@ function attribute(id: string, unit: string) {
                 <tbody>
                   <tr v-for="n in children" :key="n.node_id">
                     <td>
-                      <button class="text" @click="pick(n.node_id)">{{ n.name }}</button>
+                      <button class="text" @click="pick(n.node_id)">
+                        {{ index.shortLabel(n.node_id) }}
+                      </button>
                     </td>
                     <td>{{ index.types.get(n.type_id)?.name }}</td>
                   </tr>

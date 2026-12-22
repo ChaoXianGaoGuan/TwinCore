@@ -162,13 +162,14 @@ class TwinService:
         properties=None,
         source_id="manual",
         history=None,
+        display=None,
     ) -> TwinNode:
         """创建人工节点并按类型配备能力，拒绝重复或已封存的标识。"""
         with self._writing():
             entry = nodes.manual_entry(
                 self._state, node_id=node_id or uuid4().hex, type_id=type_id, name=name, parent_id=parent_id,
                 unit=unit, value_type=value_type, connection=connection, properties=properties,
-                source_id=source_id, history=history,
+                source_id=source_id, history=history, display=display,
             )
             self._add([entry], (), ())
             return entry.node

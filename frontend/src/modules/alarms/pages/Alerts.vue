@@ -41,7 +41,10 @@ const modes = [
 function pick(id: string) {
   if (rules.value) scope.value = id
   else
-    router.push({ name: 'alerts', query: { ...route.query, active: id || undefined, event: undefined } })
+    router.push({
+      name: 'alerts',
+      query: { ...route.query, active: id || undefined, event: undefined },
+    })
   mobile.value = false
 }
 watch(
@@ -76,7 +79,7 @@ watch(
             @click="pick(id)"
           >
             <Activity v-if="Object.hasOwn(twin.data!.signals, id)" /><ChevronRight v-else />{{
-              index.nodes.get(id)?.name
+              index.shortLabel(id)
             }}<small>{{ ids.length }}</small>
           </button>
         </nav>
@@ -90,10 +93,15 @@ watch(
           @click="pick(key)"
         >
           {{ label
-          }}<small v-if="key === 'true'">{{ alerts.alarmError ? '—' : alerts.active.length }}</small>
+          }}<small v-if="key === 'true'">{{
+            alerts.alarmError ? '—' : alerts.active.length
+          }}</small>
         </button>
         <h3>快速筛选</h3>
-        <button class="type-choice" @click="router.push({ name: 'alerts', query: { ack: 'false' } })">
+        <button
+          class="type-choice"
+          @click="router.push({ name: 'alerts', query: { ack: 'false' } })"
+        >
           全部待确认
         </button>
       </nav>
@@ -103,13 +111,19 @@ watch(
     </aside>
     <div class="workspace">
       <div class="tabs">
-        <button class="toggle" aria-label="打开告警侧栏" @click="mobile = true"><PanelLeft /></button>
-        <button :class="{ active: !rules }" @click="router.push('/alerts')"><Bell />告警记录</button>
+        <button class="toggle" aria-label="打开告警侧栏" @click="mobile = true">
+          <PanelLeft />
+        </button>
+        <button :class="{ active: !rules }" @click="router.push('/alerts')">
+          <Bell />告警记录
+        </button>
         <button :class="{ active: rules }" @click="router.push('/rules')">
           <SlidersHorizontal />告警规则
         </button>
       </div>
-      <div class="warning" v-if="!twin.connected || twin.error">实时同步已中断，请核对连接状态。</div>
+      <div class="warning" v-if="!twin.connected || twin.error">
+        实时同步已中断，请核对连接状态。
+      </div>
       <Rules v-if="rules" :ids="allowed" :key="route.fullPath" @reset="pick('')" />
       <Records v-else />
     </div>

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Reading } from '../../../shared/model'
-import { clock, dateTime } from '../../../shared/format'
+import type { Reading, NumberDisplay } from '../../../shared/model'
+import { clock, dateTime, formatNumber } from '../../../shared/format'
 import type { Alarm } from '../../../shared/alarms'
 import { blocked, type Gap } from '../monitor'
 const props = defineProps<{
+  display?: NumberDisplay | null
   rows: Reading[]
   start: number
   end: number
@@ -61,7 +62,18 @@ const diagram = computed(() => {
     dots += 'M' + px + ' ' + py + 'h.1'
     last = true
   }
-  return { line, dots, gaps, y, high: labels[high] ?? high, low: labels[low] ?? low }
+  // 坐标轴上下界若舍入为同一个值，保留原值以免掩盖实际波动。
+  const hi = labels[high] ?? formatNumber(high, props.display)
+  const lo = labels[low] ?? formatNumber(low, props.display)
+  const collision = hi === lo && low !== high
+  return {
+    line,
+    dots,
+    gaps,
+    y,
+    high: collision ? String(high) : hi,
+    low: collision ? String(low) : lo,
+  }
 })
 function locate(e: MouseEvent) {
   const rect = (e.currentTarget as Element).getBoundingClientRect()

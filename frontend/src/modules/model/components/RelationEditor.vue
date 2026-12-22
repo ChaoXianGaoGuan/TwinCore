@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { X, ArrowRight, ArrowLeft, Check, Trash2 } from 'lucide-vue-next'
-import { duplicate, fits, sameEdge, type Index, type Entity, type Edge, type EdgeDraft, type Kind } from '../../../shared/model.ts'
+import {
+  duplicate,
+  fits,
+  sameEdge,
+  type Index,
+  type Entity,
+  type Edge,
+  type EdgeDraft,
+  type Kind,
+} from '../../../shared/model.ts'
 const props = defineProps<{
   index: Index
   focus: Entity
@@ -26,7 +35,8 @@ function choices(kind: Kind, reverse: boolean) {
 const kinds = computed(() => [...props.index.kinds.values()])
 const selected = ref(
   initial?.relation_type_id ??
-    kinds.value.find((k) => choices(k, false).length || choices(k, true).length)?.relation_type_id ??
+    kinds.value.find((k) => choices(k, false).length || choices(k, true).length)
+      ?.relation_type_id ??
     '',
 )
 const kind = computed(() => props.index.kinds.get(selected.value))
@@ -67,7 +77,8 @@ const invalid = computed(() => {
   return ''
 })
 function submit() {
-  if (!invalid.value && !props.busy && peer.value) emit('submit', props.remove ? initial! : draft.value)
+  if (!invalid.value && !props.busy && peer.value)
+    emit('submit', props.remove ? initial! : draft.value)
 }
 </script>
 
@@ -76,7 +87,9 @@ function submit() {
     <form @submit.prevent="submit">
       <div class="bar">
         <h2 id="dialog-title">{{ remove ? '解除关系' : initial ? '编辑关系' : '新增关系' }}</h2>
-        <button type="button" :disabled="busy" aria-label="关闭" @click="emit('close')"><X /></button>
+        <button type="button" :disabled="busy" aria-label="关闭" @click="emit('close')">
+          <X />
+        </button>
       </div>
       <section>
         <div class="hint">当前实例</div>
@@ -117,8 +130,7 @@ function submit() {
             <select v-model="peer" :disabled="busy" required>
               <option value="" disabled>选择符合类型限制的实体</option>
               <option v-for="n in options" :key="n.node_id" :value="n.node_id">
-                {{ n.name }} · {{ index.types.get(n.type_id)?.name }} · {{ n.node_id
-                }}{{ n.node_id === id ? '（自身）' : '' }}
+                {{ index.label(n.node_id, true) }}{{ n.node_id === id ? '（自身）' : '' }}
               </option>
             </select>
           </label>
@@ -126,8 +138,8 @@ function submit() {
         <div class="preview" v-if="peer && kind">
           <small>{{ kind.name }}</small>
           <div>
-            {{ index.nodes.get(draft.source_id)?.name }} {{ kind.directed ? '→' : '—' }}
-            {{ index.nodes.get(draft.target_id)?.name }}
+            {{ index.label(draft.source_id) }} {{ kind.directed ? '→' : '—' }}
+            {{ index.label(draft.target_id) }}
           </div>
         </div>
         <p class="hint">
@@ -141,7 +153,11 @@ function submit() {
       </section>
       <footer>
         <button type="button" class="btn" :disabled="busy" @click="emit('close')">取消</button>
-        <button class="btn primary" :class="{ danger: remove }" :disabled="busy || !!invalid || !peer">
+        <button
+          class="btn primary"
+          :class="{ danger: remove }"
+          :disabled="busy || !!invalid || !peer"
+        >
           <Trash2 v-if="remove" /><Check v-else />{{
             busy ? '提交中…' : remove ? '确认解除' : '保存关系'
           }}

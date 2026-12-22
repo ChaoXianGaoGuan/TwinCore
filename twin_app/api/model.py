@@ -7,7 +7,7 @@ from pydantic import Field
 from ..domain.alerts import AlarmRule
 from ..domain.core import Relation
 from ..domain.ontology import EntityType, Key, Name, Record, Scalar, TwinSchema
-from ..domain.signals import HistoryPolicy
+from ..domain.signals import HistoryPolicy, NumberDisplay
 from ..domain.state import NewNode
 from ..application.service import TwinService
 
@@ -18,6 +18,7 @@ class ManualSignal(Record):
 
 
 class Edit(Record):
+    display: NumberDisplay | None = None
     history: HistoryPolicy | None = None
     source_id: Key | None = None
     name: Name | None = None
@@ -28,6 +29,7 @@ class Edit(Record):
 
 
 class Create(Record):
+    display: NumberDisplay | None = None
     history: HistoryPolicy | None = None
     source_id: Key = "manual"
     name: Name
