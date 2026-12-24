@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import PlatformHealth from './shared/components/PlatformHealth.vue'
 import { useAlarms } from './shared/stores/useAlarms'
-import { Bell, Box, RefreshCw, ExternalLink, MonitorDot } from 'lucide-vue-next'
+import { Bell, Box, RefreshCw, MonitorDot } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 const route = useRoute()
@@ -10,8 +10,6 @@ const alarms = useAlarms()
 const monitoring = computed(() => route.name === 'live' || route.name === 'history')
 import { storeToRefs } from 'pinia'
 import { useTwin } from './shared/stores/useTwin'
-declare const __WORKBENCH__: string
-const originalUrl = __WORKBENCH__
 const twin = useTwin()
 const { data, index, connected, error, notice } = storeToRefs(twin)
 const { refresh, start } = twin
@@ -50,10 +48,11 @@ start()
     <button class="refresh" aria-label="刷新模型" title="刷新模型" @click="refresh">
       <RefreshCw />
     </button>
-    <a :href="originalUrl" target="_blank" rel="noopener">原工作台 <ExternalLink /></a>
   </header>
   <div id="health-messages" />
-  <div v-if="error" class="error" role="alert">{{ error }} <button @click="refresh">重试</button></div>
+  <div v-if="error" class="error" role="alert">
+    {{ error }} <button @click="refresh">重试</button>
+  </div>
 
   <RouterView v-if="data && index" :key="data.model_id" />
   <section v-else-if="!error" class="welcome">正在读取模型…</section>
@@ -61,7 +60,8 @@ start()
   <footer class="bottom">
     <span>TwinCore　/　模型工作台</span
     ><span
-      >关系 {{ index?.edges.length ?? 0 }}　 ·　 结构版本 {{ data?.structure_revision ?? '—' }}</span
+      >关系 {{ index?.edges.length ?? 0 }}　 ·　 结构版本
+      {{ data?.structure_revision ?? '—' }}</span
     >
   </footer>
 </template>

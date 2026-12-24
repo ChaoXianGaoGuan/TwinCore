@@ -28,8 +28,11 @@ const edgeId = initial?.relation_id ?? 'r_' + crypto.randomUUID()
 const incoming = ref(!!initial && initial.target_id === id && initial.source_id !== id)
 const peer = ref(initial ? (incoming.value ? initial.source_id : initial.target_id) : '')
 function choices(kind: Kind, reverse: boolean) {
-  return Array.from(props.index.nodes.values()).filter((n) =>
-    reverse ? fits(kind, n, props.focus) : fits(kind, props.focus, n),
+  return Array.from(props.index.nodes.values()).filter(
+    (n) =>
+      (kind.semantic !== 'measurement' ||
+        (id !== n.node_id && Object.hasOwn(props.index.signals, reverse ? n.node_id : id))) &&
+      (reverse ? fits(kind, n, props.focus) : fits(kind, props.focus, n)),
   )
 }
 const kinds = computed(() => [...props.index.kinds.values()])

@@ -1,3 +1,4 @@
+import { timelineAt } from '../../shared/time.ts'
 import { computed, onUnmounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { request } from '../../shared/api/api'
 import type { Page } from '../../shared/api/page'
@@ -21,13 +22,22 @@ export function useLiveSeries(curve: Ref<string>, history: Ref<boolean>, group: 
       for (const id of next.keys()) if (!readings.has(id)) next.delete(id)
       for (const [id, r] of readings) {
         const last = next.get(id) ?? []
+        const previous = last.at(-1)
         if (
-          last.at(-1)?.collected_at === r.collected_at &&
-          last.at(-1)?.value === r.value &&
-          last.at(-1)?.quality === r.quality
+          previous &&
+          previous.source_id === r.source_id &&
+          previous.quality === r.quality &&
+          (r.quality !== 'good' ||
+            (r.observation_id && r.observation_id === previous.observation_id) ||
+            (previous.collected_at === r.collected_at &&
+              previous.value === r.value &&
+              timelineAt(previous) === timelineAt(r)))
         )
           continue
-        next.set(id, [...last.filter((v) => v.collected_at >= Date.now() / 1000 - 900), r].slice(-1000))
+        next.set(
+          id,
+          [...last.filter((v) => timelineAt(v) >= Date.now() / 1000 - 900), r].slice(-1000),
+        )
       }
       live.value = next
       now.value = Date.now() / 1000
@@ -65,7 +75,7 @@ export function useLiveSeries(curve: Ref<string>, history: Ref<boolean>, group: 
   )
   const recent = (id: string) =>
     (live.value.get(id) ?? []).filter(
-      (r) => r.collected_at >= now.value - 900 && r.collected_at <= now.value,
+      (r) => timelineAt(r) >= now.value - 900 && timelineAt(r) <= now.value,
     )
   // 卡片仅预取少量近期历史，避免一次展示大模型时逐点拉取整段曲线。
   const previews = shallowRef(new Map<string, Reading[]>())
@@ -98,20 +108,26 @@ export function useLiveSeries(curve: Ref<string>, history: Ref<boolean>, group: 
   function spark(id: string) {
     const current = recent(id)
     const previous = (previews.value.get(id) ?? []).filter(
-      (r) => r.collected_at >= now.value - 900 && r.collected_at < (current[0]?.collected_at ?? now.value),
+      (r) =>
+        timelineAt(r) >= now.value - 900 &&
+        timelineAt(r) < (current.length ? timelineAt(current[0]) : now.value),
     )
-    return [...previous, ...current].sort((a, b) => a.collected_at - b.collected_at)
+    return [...previous, ...current].sort((a, b) => timelineAt(a) - timelineAt(b))
   }
   const series = computed(() => {
     const rows = saved.value.filter(
-      (r) => r.collected_at >= now.value - 900 && r.collected_at <= now.value,
+      (r) => timelineAt(r) >= now.value - 900 && timelineAt(r) <= now.value,
     )
-    const seen = new Set(rows.map((r) => JSON.stringify([r.collected_at, r.value, r.quality])))
+    const identity = (r: Reading) =>
+      JSON.stringify([
+        r.source_id,
+        r.quality,
+        r.observation_id ?? [r.collected_at, timelineAt(r), r.value],
+      ])
+    const seen = new Set(rows.map(identity))
     return rows
-      .concat(
-        recent(curve.value).filter((r) => !seen.has(JSON.stringify([r.collected_at, r.value, r.quality]))),
-      )
-      .sort((a, b) => a.collected_at - b.collected_at)
+      .concat(recent(curve.value).filter((r) => !seen.has(identity(r))))
+      .sort((a, b) => timelineAt(a) - timelineAt(b))
   })
   watch(history, () => (now.value = Date.now() / 1000))
   return { now, spark, series, loadError }

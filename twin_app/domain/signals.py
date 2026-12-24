@@ -1,19 +1,36 @@
 """测点配置和观测值分别以节点标识索引，未采集时没有观测记录。"""
 
-from datetime import datetime
 from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
-from .ontology import Key, Record
+from .ontology import Key, Name, Record
 
 
 class LatestValue(Record):
     source_id: Key = "manual"
     value: float | int | bool | str | None
     quality: Literal["good", "bad", "stale", "unavailable"] = "good"
-    source_at: str | None = None
-    collected_at: float
+    # API 只接收 UTC Unix 秒。上游格式与时间可信度由连接器负责。
+    source_at: float | None = Field(None, strict=True, ge=-62135596800, lt=253402300800)
+    collected_at: float = Field(strict=True, ge=-62135596800, lt=253402300800)
+    observation_id: Name | None = None
+
+    def repeats(self, previous: "LatestValue") -> bool:
+        """连续相同异常属于同一段。正常值仅按来源明确提供的观测标识判重。"""
+        return (self.source_id == previous.source_id and self.quality == previous.quality
+                and (self.quality != "good" or
+                     (self.observation_id is not None and self.observation_id == previous.observation_id)))
+
+    @property
+    def observed_at(self) -> float:
+        """缺少测量时间才退回采集时间，Unix 零点也是合法值。"""
+        return self.source_at if self.source_at is not None else self.collected_at
+
+    @property
+    def timeline_at(self) -> float:
+        """质量异常是采集时发现的状态，缓存值的旧时间不能把断点移回过去。"""
+        return self.observed_at if self.quality == "good" else self.collected_at
 
 
 class HistoryPolicy(Record):
@@ -71,25 +88,7 @@ class SignalConfig(Record):
         self.check(sample.value)
 
 
-def source_seconds(raw: str | None) -> float | None:
-    """只解析有时区的 ISO 时间和十位秒、十三位毫秒，避免猜测本地时区。"""
-    if not raw:
-        return None
-    try:
-        if raw.isascii() and raw.isdigit() and len(raw) in (10, 13):
-            return int(raw) / (1000 if len(raw) == 13 else 1)
-        stamp = datetime.fromisoformat(raw)
-        return stamp.timestamp() if stamp.tzinfo else None
-    except (ValueError, OverflowError, OSError):
-        return None
-
-
 def is_late(sample: LatestValue, previous: LatestValue | None) -> bool:
-    """仅比较同一时间基准。源时间缺失时退回采集时间，相等时按接收顺序。"""
-    if previous is None:
-        return False
-    current = source_seconds(sample.source_at)
-    last = source_seconds(previous.source_at)
-    if current is not None and last is not None:
-        return current < last
-    return sample.collected_at < previous.collected_at
+    """同一来源在时间轴上向前推进，切换来源后重新建立基准。"""
+    return (previous is not None and sample.source_id == previous.source_id
+            and sample.timeline_at < previous.timeline_at)

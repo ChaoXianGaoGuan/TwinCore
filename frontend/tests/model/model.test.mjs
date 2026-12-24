@@ -8,12 +8,11 @@ import {
   sameEdge,
   relationPayload,
   layout,
-  parents,
   propertyPayload,
 } from '../../src/shared/model.ts'
 
-const a = { node_id: 'a', parent_id: null, name: '同名', type_id: 'laser' }
-const b = { node_id: 'b', parent_id: 'a', name: '同名', type_id: 'mirror' }
+const a = { node_id: 'a', group_id: null, name: '同名', type_id: 'laser' }
+const b = { node_id: 'b', group_id: 'g', name: '同名', type_id: 'mirror' }
 const k = {
   relation_type_id: 'optical',
   name: '传输',
@@ -39,26 +38,15 @@ test('新增关系使用后端默认值，编辑只改变表单字段并检查�
 const reverse = { ...e, relation_id: 'r', source_id: 'b', target_id: 'a' }
 const data = {
   template: { entity_types: [], relation_types: [k] },
+  groups: [{ group_id: 'g', parent_group_id: null, name: '组合' }],
   nodes: [b, a, { ...a, node_id: 'c' }],
   relations: { e },
 }
 
-test('移动排除自身、整棵子树和不允许此类型的上级', () => {
-  const index = indexModel({
-    ...data,
-    template: {
-      ...data.template,
-      entity_types: [
-        { type_id: 'laser', allowed_children: ['mirror'] },
-        { type_id: 'mirror', allowed_children: null },
-      ],
-    },
-  })
-  assert.deepEqual(parents(index, 'laser', a), [])
-  assert.deepEqual(
-    parents(index, 'mirror', b).map((n) => n.node_id),
-    ['a', 'c'],
-  )
+test('组合不出现在关系端点集合', () => {
+  const index = indexModel(data)
+  assert.ok(index.groups.has('g') && !index.nodes.has('g'))
+  assert.equal(index.children.get('g')[0], b)
 })
 test('必填布尔和数字保留 false 和 0，可选空文本不提交', () => {
   const type = {
@@ -73,14 +61,11 @@ test('必填布尔和数字保留 false 和 0，可选空文本不提交', () =>
 })
 test('多根、同名、子先于父及归属和关系共存', () => {
   const index = indexModel(data)
-  assert.equal(index.children.get(null).length, 2)
-  assert.deepEqual(index.path(b), [a, b])
+  assert.equal(index.children.get(null).length, 3)
+  assert.deepEqual(index.path(b), [index.rows.get('g'), b])
   assert.deepEqual(
     neighborhood(index, b).map((x) => [x.label, x.direction]),
-    [
-      ['包含', 'in'],
-      ['传输', 'in'],
-    ],
+    [['传输', 'in']],
   )
   assert.equal(neighborhood(index, a)[0].direction, 'out')
 })
@@ -92,8 +77,8 @@ test('有向端点限制与无向反向去重', () => {
   assert.equal(duplicate([e], e, k), false)
   assert.equal(duplicate([e], { ...e, relation_id: 'new' }, k), true)
 })
-test('同一邻居只绘制一次，虚线和业务边可分别定位', () => {
-  const { rows } = layout(neighborhood(indexModel(data), b))
+test('同一邻居只绘制一次，不同业务边可分别定位', () => {
+  const { rows } = layout(neighborhood(indexModel({ ...data, relations: { reverse, e } }), b))
   assert.equal(rows.filter((r) => r.first).length, 1)
   assert.equal(rows[0].center, rows[1].center)
   assert.notEqual(rows[0].y, rows[1].y)
@@ -102,7 +87,7 @@ test('同一邻居只绘制一次，虚线和业务边可分别定位', () => {
 test('解除关系不移除实体或归属，更新依据也识别为并发变更', () => {
   assert.deepEqual(
     neighborhood(indexModel({ ...data, relations: {} }), b).map((x) => x.label),
-    ['包含'],
+    [],
   )
   assert.equal(sameEdge(e, { ...e }), true)
   assert.equal(sameEdge(e, undefined), false)

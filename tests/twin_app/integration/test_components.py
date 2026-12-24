@@ -23,7 +23,7 @@ def test_provision_existing_nodes_and_rollback(service):
         service.create_node(type_id="x", node_id=key, name=key)
     before = service.snapshot()
     assert not before["signals"] and not before["connections"]
-    assert set(before["nodes"][0].model_dump()) == {"node_id", "type_id", "parent_id", "name"}
+    assert set(before["nodes"][0].model_dump()) == {"node_id", "type_id", "group_id", "name"}
     db = service.store.db
     db.execute("""CREATE TRIGGER fail BEFORE INSERT ON connection_states WHEN new.id='b'
                   BEGIN SELECT RAISE(ABORT,'failed'); END""")

@@ -21,7 +21,7 @@ def test_mixed_batch(service):
     assert service.snapshot()["latest"] == dict.fromkeys(keys, sample)
     assert not service.history("disabled", 10)
     assert len(service.history("all", 10)) == 7
-    assert [s.collected_at for s in service.history("interval", 10)] == [1, 1.5]
+    assert [s.collected_at for s in service.history("interval", 10)] == [1, 1.2, 1.3]
     assert [s.collected_at for s in service.history("on_change", 10)] == [1, 1.2, 1.3, 1.5]
 
 
@@ -61,7 +61,7 @@ def test_alarm_snapshot_without_history(client, example):
     service.update_schema(example)
     service.create_node(node_id="p", name="P", type_id="signal", history={"mode": "disabled"})
     service.put_rule(AlarmRule(rule_id="low", name="低", node_id="p", operator="lt", threshold=80))
-    low = LatestValue(value=0, collected_at=1, source_at="1700000000")
+    low = LatestValue(value=0, collected_at=1, source_at=0)
     bad = LatestValue(value=None, quality="unavailable", collected_at=3)
     for sample in (low, LatestValue(value=10, collected_at=2), bad, LatestValue(value=90, collected_at=4)):
         service.ingest("manual", {"p": sample})

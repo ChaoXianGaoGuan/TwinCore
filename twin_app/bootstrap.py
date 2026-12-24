@@ -39,7 +39,7 @@ def build_runtime(store: TwinStore, default: TwinSchema, gateway=None, *, diagno
         recent_incidents=service.incidents,
     )
     engine = AlertEngine(service.observation_context, store.save_conditions, bus)
-    recorder = HistoryRecorder(service.history_policy, store.latest, store.save_samples)
+    recorder = HistoryRecorder(service.history_policy, store.latest, store.save_samples, store.has_observation)
     bus.subscribe(SamplesUpdated, "history", recorder.handle_samples)
     bus.subscribe(ModelChanged, "history_cache", recorder.handle_model)
 

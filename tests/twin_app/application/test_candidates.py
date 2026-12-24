@@ -21,7 +21,7 @@ def state():
     )
     empty = State(TwinCore(template))
     entries = [
-        NewNode(node=TwinNode(node_id="b", parent_id="a", type_id="x", name="子节点")),
+        NewNode(node=TwinNode(node_id="b", type_id="x", name="子节点")),
         NewNode(node=TwinNode(node_id="a", type_id="x", name="根节点"), properties={"pos": 0},
                 signal=SignalConfig(source_id="sensor"), connection=ConnectionState(source_id="sensor")),
     ]
@@ -59,7 +59,7 @@ def test_history_lookup_only_when_needed(state):
     assert fields == {"name": "修改后", "signal": False}
 
 
-def test_relation_rule_and_subtree_isolation(state):
+def test_relation_rule_and_instance_isolation(state):
     edge = Relation(relation_id="e", relation_type_id="link", source_id="a", target_id="b")
     linked = relations.change(state, "e", edge)
     rule = AlarmRule(rule_id="high", node_id="a", name="高温", operator="gt", threshold=60)
@@ -69,8 +69,8 @@ def test_relation_rule_and_subtree_isolation(state):
     with pytest.raises(Conflict):
         nodes.delete(configured, "a", 2, 1)
     candidate, ids = nodes.delete(configured, "a", 2, 2)
-    assert set(ids) == {"a", "b"}
-    assert not candidate.core.nodes and not candidate.core.relations and not candidate.rules
+    assert ids == ["a"]
+    assert set(candidate.core.nodes) == {"b"} and not candidate.core.relations and not candidate.rules
     assert configured.rules_by_node == {"a": {"high"}} and configured.core.relations == {"e": edge}
 
 

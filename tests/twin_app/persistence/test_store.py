@@ -11,7 +11,7 @@ def test_failed_schema_and_history(service):
     parent = None
     for level in old.entity_types:
         parent = service.create_node(
-            name=level.name, type_id=level.type_id, parent_id=parent
+            name=level.name, type_id=level.type_id
         ).node_id
     before = service.snapshot()
     db.execute("PRAGMA query_only=ON")

@@ -1,10 +1,11 @@
 import type { Rule, Reading } from './model'
 
 export interface Alarm {
-  rule_id: string|null
+  rule_id: string | null
   id: number
   node_id: string | null
   created: number
+  mark_at?: number
   message: string
   acknowledged: boolean
 }

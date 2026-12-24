@@ -13,4 +13,4 @@ def change(state: State, rid: str, relation: Relation | None) -> State:
         del edges[rid]
     else:
         edges[rid] = relation
-    return state.candidate(TwinCore(core.schema, core.nodes, edges))
+    return state.candidate(TwinCore(core.schema, core.nodes, edges, core.groups))

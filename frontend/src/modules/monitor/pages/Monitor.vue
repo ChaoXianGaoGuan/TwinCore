@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { observedAt } from '../../../shared/time.ts'
 import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { storeToRefs } from 'pinia'
 import { useAlarms } from '../../../shared/stores/useAlarms'
@@ -34,8 +35,8 @@ const points = computed(() =>
   nodes.value.filter((n) => Object.hasOwn(data.value.signals, n.node_id)),
 )
 const ids = computed(() => points.value.map((p) => p.node_id))
-const name = (id: string) => (index.value.nodes.has(id) ? index.value.label(id) : id)
-const parent = (id: string) => name(index.value.nodes.get(id)?.parent_id ?? '根实例')
+const name = (id: string) => (index.value.rows.has(id) ? index.value.label(id) : id)
+const parent = (id: string) => name(index.value.nodes.get(id)?.group_id ?? '根实例')
 const path = (id: string) => index.value.label(id, true)
 const scope = ref(''),
   selected = ref(''),
@@ -314,7 +315,7 @@ function state(id: string) {
                   <th>当前值</th>
                   <th>状态</th>
                   <th>历史保存</th>
-                  <th>采集时间</th>
+                  <th>观测时间</th>
                 </tr>
               </thead>
               <tbody>
@@ -335,7 +336,7 @@ function state(id: string) {
                   <td>{{ state(id) }}</td>
                   <td>{{ histories[data.signals[id].history.mode] }}</td>
                   <td>
-                    {{ twin.readings.get(id) ? clock(twin.readings.get(id)!.collected_at) : '—' }}
+                    {{ twin.readings.get(id) ? clock(observedAt(twin.readings.get(id)!)) : '—' }}
                   </td>
                 </tr>
               </tbody>
@@ -364,11 +365,19 @@ function state(id: string) {
                 <MeasurementValue :reading="twin.readings.get(id)" :signal="data.signals[id]" />
               </div>
               <Trend mini :rows="spark(id)" :start="now - 900" :end="now" :label="name(id)" />
-              <small>{{
+              <small style="display: block">{{
                 twin.readings.get(id)
-                  ? dateTime(twin.readings.get(id)!.collected_at)
+                  ? (twin.readings.get(id)!.source_at == null ? '采集 ' : '测量 ') +
+                    dateTime(observedAt(twin.readings.get(id)!))
                   : '等待首次采样'
               }}</small>
+              <small
+                v-if="
+                  twin.readings.get(id)?.source_at != null &&
+                  twin.readings.get(id)?.quality !== 'good'
+                "
+                >采集 {{ dateTime(twin.readings.get(id)!.collected_at) }}</small
+              >
             </button>
           </div>
           <div class="lineup">

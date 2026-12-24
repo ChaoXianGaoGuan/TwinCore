@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { timelineAt, replayAt } from '../../../shared/time.ts'
 import TechnicalInfo from '../../../shared/components/TechnicalInfo.vue'
 import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { computed, ref, watch, nextTick, toRefs } from 'vue'
@@ -103,9 +104,9 @@ watch(id, (k) => {
         <template v-if="snapshot">
           <button
             class="btn"
-            @click="range(snapshot.created - 300, snapshot.created + 300, snapshot.created)"
+            @click="range(replayAt(snapshot) - 300, replayAt(snapshot) + 300, replayAt(snapshot))"
           >
-            触发前后 5 分钟
+            定位前后 5 分钟
           </button>
           <button class="text" @click="$router.push(alarmStore.origin || '/alerts')">
             返回告警记录
@@ -126,7 +127,7 @@ watch(id, (k) => {
       <div class="card">
         <div class="bar">
           <h2>同步趋势</h2>
-          <small>{{ dateTime(stamp) }} · 本地时间</small>
+          <small>{{ dateTime(stamp) }} · 观测时间轴（本地）</small>
         </div>
         <div class="inset">
           <small
@@ -204,7 +205,11 @@ watch(id, (k) => {
             '规则 ID': snapshot.rule_id,
           }"
         />
-        <p>{{ dateTime(snapshot.created) }}</p>
+        <p>告警触发 {{ dateTime(snapshot.created) }}</p>
+        <p v-if="snapshot.sample">
+          {{ snapshot.sample.quality === 'good' ? '观测时间' : '异常发现' }}
+          {{ dateTime(replayAt(snapshot)) }}
+        </p>
         <p>{{ snapshot.message }}</p>
         <p v-if="snapshot.rule">{{ condition(snapshot.rule) }}</p>
         <p v-if="snapshot.sample">
@@ -253,7 +258,7 @@ watch(id, (k) => {
             :reading="reading(k)"
             :signal="signal(k)"
           /><span v-else>{{ reading(k) ? qualities[reading(k)!.quality] : '—' }}</span>
-          <small v-if="reading(k)">{{ dateTime(reading(k)!.collected_at) }}</small>
+          <small v-if="reading(k)">{{ dateTime(timelineAt(reading(k)!)) }}</small>
         </button>
       </section>
     </aside>

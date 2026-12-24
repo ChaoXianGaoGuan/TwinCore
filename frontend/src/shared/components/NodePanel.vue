@@ -2,7 +2,7 @@
 import { computed, ref, watch, onMounted } from 'vue'
 import { request } from '../api/api'
 import { useTwin } from '../stores/useTwin'
-import { histories, parents, propertyPayload, type Entity, type Signal } from '../model.ts'
+import { histories, propertyPayload, type Entity, type Signal } from '../model.ts'
 import { formatNumber } from '../format'
 import type { NumberDisplay } from '../model'
 import Panel from './Panel.vue'
@@ -10,6 +10,8 @@ const props = defineProps<{
   mode: 'new' | 'edit' | 'sample' | 'delete'
   focus?: Entity
   preset?: string
+  groupId?: string
+  measure?: boolean
 }>()
 const emit = defineEmits<{ close: []; done: [id: string] }>()
 const store = useTwin()
@@ -21,11 +23,22 @@ const path = 'nodes/' + encodeURIComponent(id)
 const title = { new: '新建实例', edit: '编辑实例', sample: '录入观测值', delete: '删除预览' }
 const action = { new: '创建实例', edit: '保存实例', sample: '提交观测', delete: '确认删除' }
 const name = ref(old?.name ?? '')
-const types = Array.from(index.types.values())
+const types = Array.from(index.types.values()).filter(
+  (t) => !props.measure || t.capabilities.timeseries_signal !== 'disabled',
+)
 const typeId = ref(old?.type_id ?? props.preset ?? types[0].type_id)
 const type = computed(() => index.types.get(typeId.value)!)
-const candidates = computed(() => parents(index, typeId.value, old))
-const parent = ref(old ? old.parent_id : id || null)
+const candidates = computed(() => [...index.groups.values()])
+const measurement = ref('')
+const choices = computed(() =>
+  [...index.kinds.values()].filter(
+    (k) =>
+      k.semantic === 'measurement' &&
+      (!k.source_types.length || k.source_types.includes(typeId.value)) &&
+      (!k.target_types.length || k.target_types.includes(props.focus?.type_id ?? '')),
+  ),
+)
+const parent = ref(props.groupId ?? props.focus?.group_id ?? null)
 const existing = Object.hasOwn(base.signals, id) ? base.signals[id] : undefined
 const signal = old ? existing : undefined
 const values = ref<Record<string, unknown>>({ ...(old ? base.property_values[id] : {}) })
@@ -61,7 +74,17 @@ const reading = ref<string | number | boolean>(''),
   quality = ref('good')
 const error = ref('')
 const pending = ref(false)
-const preview = ref<{ structure_revision: number; ids: string[]; relations: string[] }>()
+const points = ref<string[]>([])
+const pointQuery = computed(() =>
+  points.value.map((k) => '&points=' + encodeURIComponent(k)).join(''),
+)
+const preview = ref<{
+  points: string[]
+  shared: string[]
+  structure_revision: number
+  ids: string[]
+  relations: string[]
+}>()
 const affectedRules = computed(() =>
   Object.values(base.rules).filter((r) => preview.value?.ids.includes(r.node_id)),
 )
@@ -78,30 +101,38 @@ watch(
     connection.value =
       (!!old && Object.hasOwn(base.connections, id)) ||
       t.capabilities.connection_status === 'required'
-    if (!old) parent.value = candidates.value.some((x) => x.node_id === id) ? id : null
+    if (props.measure) enabled.value = true
+    measurement.value = choices.value.length === 1 ? choices.value[0].relation_type_id : ''
   },
   { immediate: true },
 )
-onMounted(async () => {
+watch(points, loadPreview)
+onMounted(loadPreview)
+async function loadPreview() {
   if (props.mode !== 'delete') return
   pending.value = true
   try {
-    preview.value = await request(path + '/delete-preview')
+    preview.value = await request(path + '/delete-preview?' + pointQuery.value.slice(1))
   } catch (e) {
+    preview.value = undefined
     error.value = (e as Error).message
   } finally {
     pending.value = false
   }
-})
+}
 async function submit() {
   if (store.busy || pending.value || stale.value) return
   error.value = ''
   try {
     if (props.mode === 'delete') {
       if (!preview.value) return
-      await store.mutate(base, path + '?revision=' + preview.value.structure_revision, 'DELETE')
+      await store.mutate(
+        base,
+        path + '?revision=' + preview.value.structure_revision + pointQuery.value,
+        'DELETE',
+      )
       store.tell('已删除 ' + preview.value.ids.length + ' 个实例')
-      emit('done', props.focus?.parent_id ?? '')
+      emit('done', props.focus?.group_id ?? '')
       return
     }
     if (props.mode === 'sample') {
@@ -114,10 +145,15 @@ async function submit() {
     }
     const payload: Record<string, unknown> = {
       name: name.value.trim(),
-      parent_id: parent.value,
+      group_id: parent.value,
       properties: propertyPayload(type.value, values.value),
     }
     if (!payload.name) throw Error('请填写实例名称')
+    if (props.measure) {
+      if (!enabled.value || !measurement.value) throw Error('请启用时序能力并选择监测关系')
+      payload.target_id = id
+      payload.measurement_type = measurement.value
+    }
     if (!old) payload.type_id = typeId.value
     if (connection.value !== Boolean(old && Object.hasOwn(base.connections, id)))
       payload.connection = connection.value
@@ -149,7 +185,7 @@ async function submit() {
 </script>
 <template>
   <Panel
-    :title="title[mode]"
+    :title="measure ? '新建关联测点' : title[mode]"
     :action="action[mode]"
     :danger="mode === 'delete'"
     :busy="store.busy || pending"
@@ -160,8 +196,14 @@ async function submit() {
   >
     <template v-if="mode === 'delete'">
       <h2>{{ focus?.name }}</h2>
-      <p class="hint">将删除整棵子树并解除相关连线。外部实例、历史记录和告警快照保留。</p>
+      <p class="hint">仅删除下列实例并解除相关连线，历史记录与告警快照保留。</p>
       <template v-if="preview">
+        <h3 v-if="preview.points.length">同时删除关联测点（默认保留）</h3>
+        <label v-for="key in preview.points" :key="key" class="check">
+          <input type="checkbox" :value="key" v-model="points" :disabled="pending" />
+          {{ index.label(key, true) }}
+          <strong v-if="preview.shared.includes(key)">共享测点 · 也会解除其他监测关系</strong>
+        </label>
         <h3>实例 · {{ preview.ids.length }}</h3>
         <div v-for="key in preview.ids" :key="key">
           {{ index.label(key, true) }}
@@ -215,17 +257,26 @@ async function submit() {
           </select></label
         >
         <label
-          >所属实体<select v-model="parent">
+          >所属组合<select v-model="parent">
             <option :value="null">无 · 根实例</option>
-            <option v-for="n in candidates" :value="n.node_id" :key="n.node_id">
-              {{ index.label(n.node_id, true) }}
+            <option v-for="n in candidates" :value="n.group_id" :key="n.group_id">
+              {{ index.label(n.group_id, true) }}
             </option>
           </select></label
         >
       </div>
-      <p v-if="old && parent !== old.parent_id" class="hint">
-        保存后下级实例将一同移动，业务关系保持不变。
-      </p>
+      <label v-if="measure"
+        >监测 {{ focus?.name }}
+        <select v-model="measurement" required>
+          <option disabled value="">
+            {{ choices.length ? '请选择监测关系' : '请先在关系类型中新建适用的监测关系' }}
+          </option>
+          <option v-for="k in choices" :key="k.relation_type_id" :value="k.relation_type_id">
+            {{ k.name }}
+          </option>
+        </select>
+      </label>
+      <p v-if="old && parent !== old.group_id" class="hint">只移动当前实例，业务关系保持不变。</p>
       <h3 v-if="type.properties.length">静态属性</h3>
       <label v-for="p in type.properties" :key="p.property_id"
         >{{ p.name }}{{ p.unit ? ' · ' + p.unit : '' }}{{ p.required ? ' *' : '' }}
@@ -263,7 +314,7 @@ async function submit() {
         ><input
           type="checkbox"
           v-model="enabled"
-          :disabled="type.capabilities.timeseries_signal !== 'optional'"
+          :disabled="measure || type.capabilities.timeseries_signal !== 'optional'"
         />时序数据</label
       >
       <template v-if="enabled">

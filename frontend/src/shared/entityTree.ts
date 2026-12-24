@@ -22,6 +22,13 @@ export function branchPoints(index: Index, ids: string[], query = '') {
       groups.get(parent.node_id)!.push(id)
     }
   }
+  // 先完成物理归属汇总，再添加实例的直接监测入口，避免跨组合重复计算。
+  const available = new Set(ids)
+  for (const [target, sources] of index.measurements) {
+    const targetMatch = index.label(target, true).toLowerCase().includes(key)
+    const linked = [...sources].filter((id) => available.has(id) && (targetMatch || groups.has(id)))
+    if (linked.length) groups.set(target, [...new Set([...(groups.get(target) ?? []), ...linked])])
+  }
   return groups
 }
 
@@ -46,7 +53,7 @@ export function treeRows(
   // 实例页只需保留可见祖先，不为每个节点复制所有后代。
   const groups = candidates ? branchPoints(index, candidates, key) : new Map<string, string[]>()
   if (!candidates)
-    for (const n of index.nodes.values()) {
+    for (const n of index.rows.values()) {
       if (
         key &&
         ![n.name, n.node_id, index.types.get(n.type_id)?.name].some((s) =>
@@ -57,9 +64,17 @@ export function treeRows(
       let current: typeof n | undefined = n
       while (current && !groups.has(current.node_id)) {
         groups.set(current.node_id, [])
-        current = current.parent_id === null ? undefined : index.nodes.get(current.parent_id)
+        current = current.group_id === null ? undefined : index.rows.get(current.group_id)
       }
     }
+  // 仅有跨组监测时保留通向实例的路径，空组合不继承外部测点。
+  if (candidates) {
+    for (const id of index.measurements.keys()) {
+      if (!groups.has(id)) continue
+      for (const n of index.path(index.nodes.get(id)!))
+        if (!groups.has(n.node_id)) groups.set(n.node_id, [])
+    }
+  }
   const rows = []
   const stack = (index.children.get(null) ?? []).map((n) => ({ n, depth: 0 })).reverse()
   while (stack.length) {
@@ -71,8 +86,8 @@ export function treeRows(
     const open = !!key || !folded.has(id)
     rows.push({ n, depth, open, ids, count: children.length, self: false })
     if (!open) continue
-    // 自身有测点的分支再提供一个单选入口，沿用同一真实标识。
-    if (compare && candidates && children.length && ids.includes(id))
+    // 具有本体读数和关联测点的实例同时提供独立的本体入口。
+    if (compare && candidates && ids.length > 1 && ids.includes(id))
       rows.push({ n, depth: depth + 1, open: false, ids: [id], count: 0, self: true })
     for (let i = children.length - 1; i >= 0; i--) stack.push({ n: children[i], depth: depth + 1 })
   }

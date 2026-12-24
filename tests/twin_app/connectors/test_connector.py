@@ -28,7 +28,9 @@ def test_real_directory(client, tmp_path):
     args.apply, args.rules = True, True
     run(client, SimpleNamespace(get_twin_tree=lambda: tree), args)
     snapshot = client.get("/api/tree").json()
-    assert len(snapshot["nodes"]) == len(directory(tree))
+    assert len(snapshot["nodes"]) == sum(r["kind"] in ("signal", "device") for r in directory(tree).values())
+    assert len(snapshot["relations"]) == len(snapshot["signals"])
+    assert len(snapshot["groups"]) == len(directory(tree)) - len(snapshot["signals"])
     assert len(snapshot["rules"]) == 3
     assert all(snapshot["signals"][r["node_id"]]["source_id"] == "lab"
                for r in snapshot["rules"].values())
@@ -45,7 +47,7 @@ def test_import_and_collect(tmp_path):
         get_signals=lambda ids: [dict(signalId=k, ok=True, value=False) for k in ids])
     app = create_app(Settings(db=str(tmp_path / "workbench.db")))
     with TestClient(app) as http:
-        assert run(http, upstream, args)["新增实体"] == 4
+        assert run(http, upstream, args)["新增实体"] == 2
         assert not http.get("/api/tree").json()["nodes"]
         args.apply = True
         run(http, upstream, args)
@@ -55,7 +57,7 @@ def test_import_and_collect(tmp_path):
         dev = mapping.ids["device:d"]
         rule, = snapshot["rules"]
         assert http.delete("/api/rules/" + rule).is_success
-        assert http.patch("/api/nodes/"+dev, json={"name":"本地名称","parent_id":None}).is_success
+        assert http.patch("/api/nodes/"+dev, json={"name":"本地名称","group_id":None}).is_success
         assert http.post("/api/nodes/"+point+"/property", json={"value":True}).status_code == 409
         assert run(http, upstream, args)["新增实体"] == 0
         assert not http.get("/api/rules").json()
@@ -71,7 +73,7 @@ def test_import_and_collect(tmp_path):
         assert snapshot["latest"][point]["quality"] == "unavailable"
         assert snapshot["latest"][point]["source_id"] == "lab"
         local = next(n for n in snapshot["nodes"] if n["node_id"] == dev)
-        assert local["name"] == "本地名称" and local["parent_id"] is None
+        assert local["name"] == "本地名称" and local["group_id"] is None
         module["devices"] = [device]
         assert http.patch("/api/nodes/"+point, json={"source_id":"manual"}).is_success
         assert collector.step()["accepted"] == 0
@@ -84,7 +86,7 @@ def test_import_and_collect(tmp_path):
         result = run(http, upstream, args)
         assert result["新增实体"] == 0 and result["缺少父项"] == ["signal:child"]
         assert collector.step()["accepted"] == 0
-        assert len(http.get("/api/tree").json()["nodes"]) == 2
+        assert len(http.get("/api/tree").json()["nodes"]) == 1
 
 
 def test_atomic_batch(client):
@@ -127,7 +129,7 @@ def test_interrupted_mapping_publication(client, tmp_path, monkeypatch):
             run(client, upstream, args)
     assert run(client, upstream, args)["新增实体"] == 0
     tree = client.get("/api/tree").json()
-    assert Mapping(args, tree["model_id"]).ids == {"system:s": tree["nodes"][0]["node_id"]}
+    assert Mapping(args, tree["model_id"]).ids == {"system:s": tree["groups"][0]["group_id"]}
 
 
 def test_independent_sources(client):
@@ -136,3 +138,24 @@ def test_independent_sources(client):
         assert client.put(f"/api/sources/{source}/status", json={"error": error}).is_success
     active = [a["topic"] for a in client.get("/api/alerts").json() if a["active"]]
     assert active == ["source/right"]
+
+
+def test_dissolved_device_folder_and_removed_edge(client, tmp_path):
+    args = options(tmp_path)
+    args.apply, args.rules = True, False
+    device = dict(deviceId="d", signals=[dict(signalId="x")], connectionState="running")
+    tree = dict(systems=[dict(systemId="s", modules=[dict(moduleId="m", devices=[device])])])
+    upstream = SimpleNamespace(get_twin_tree=lambda: tree)
+    run(client, upstream, args)
+    snap = client.get("/api/tree").json()
+    ids = Mapping(args, snap["model_id"]).ids
+    assert client.post("/api/groups", json=dict(action="dissolve", group_id=ids["group:device:d"],
+                                                revision=snap["structure_revision"])).is_success
+    assert client.delete("/api/relations/" + ids["edge:signal:x"]).is_success
+    device["signals"].append(dict(signalId="y"))
+    result = run(client, upstream, args)
+    assert result["新增组合"] == 0 and result["新增监测关系"] == 1
+    snap = client.get("/api/tree").json()
+    assert {n["group_id"] for n in snap["nodes"]} == {ids["module:m"]}
+    assert ids["edge:signal:x"] not in snap["relations"]
+    assert len(snap["nodes"]) == 3 and len(snap["groups"]) == 2

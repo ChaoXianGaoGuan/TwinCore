@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, SlidersHorizontal, PanelLeft, Activity, ChevronRight, Search } from 'lucide-vue-next'
+import { Bell, SlidersHorizontal, PanelLeft } from 'lucide-vue-next'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { useAlarms } from '../../../shared/stores/useAlarms'
+import EntityTree from '../../../shared/components/EntityTree.vue'
+import { branchPoints } from '../../../shared/entityTree'
 import Records from './Records.vue'
 import Rules from './Rules.vue'
 const route = useRoute(),
@@ -11,8 +13,7 @@ const route = useRoute(),
   twin = useTwin(),
   alerts = useAlarms()
 const rules = computed(() => route.name === 'rules')
-const mobile = ref(false),
-  filter = ref('')
+const mobile = ref(false)
 const index = computed(() => twin.index!)
 const points = computed(() =>
   [...index.value.nodes.values()].filter(
@@ -22,16 +23,8 @@ const points = computed(() =>
   ),
 )
 const scope = ref('')
-const groups = computed(() => {
-  const map = new Map<string, string[]>()
-  for (const n of points.value)
-    for (const parent of index.value.path(n)) {
-      const id = parent.node_id
-      if (!map.has(id)) map.set(id, [])
-      map.get(id)!.push(n.node_id)
-    }
-  return map
-})
+const ids = computed(() => points.value.map((n) => n.node_id))
+const groups = computed(() => branchPoints(index.value, ids.value))
 const allowed = computed(() => groups.value.get(scope.value) ?? points.value.map((n) => n.node_id))
 const modes = [
   ['', '全部记录'],
@@ -52,7 +45,6 @@ watch(
   () => {
     scope.value = typeof route.query.node === 'string' ? route.query.node : ''
     mobile.value = false
-    filter.value = ''
   },
   { immediate: true },
 )
@@ -60,31 +52,23 @@ watch(
 <template>
   <main class="alarm-page">
     <div v-if="mobile" class="shade" @click="mobile = false" />
-    <aside class="tree" :class="{ visible: mobile }">
-      <div class="bar">
-        <strong>{{ rules ? '规则范围' : '告警状态' }}</strong
-        ><button v-if="rules" class="text" @click="pick('')">全部测点</button>
-      </div>
-      <template v-if="rules">
-        <div class="search"><Search /><input v-model="filter" placeholder="搜索实体或测点" /></div>
-        <nav>
-          <button
-            class="type-choice"
-            v-for="[id, ids] in [...groups].filter(([key]) =>
-              index.nodes.get(key)?.name.includes(filter),
-            )"
-            :key="id"
-            :style="{ paddingLeft: index.path(index.nodes.get(id)!).length * 10 + 'px' }"
-            :class="{ picked: scope === id }"
-            @click="pick(id)"
-          >
-            <Activity v-if="Object.hasOwn(twin.data!.signals, id)" /><ChevronRight v-else />{{
-              index.shortLabel(id)
-            }}<small>{{ ids.length }}</small>
-          </button>
-        </nav>
-      </template>
-      <nav v-else>
+    <EntityTree
+      v-if="rules"
+      :class="{ visible: mobile }"
+      :index="index"
+      :signals="twin.data!.signals"
+      :focus="scope"
+      :candidates="ids"
+      @pick="pick"
+    >
+      <template #header
+        ><strong>规则范围</strong><button class="text" @click="pick('')">全部测点</button></template
+      >
+      <template #footer>{{ points.length }} 个标量测点</template>
+    </EntityTree>
+    <aside v-else class="tree" :class="{ visible: mobile }">
+      <div class="bar"><strong>告警状态</strong></div>
+      <nav>
         <button
           v-for="[key, label] in modes"
           :key="key"
@@ -105,9 +89,7 @@ watch(
           全部待确认
         </button>
       </nav>
-      <div class="tree-foot">
-        {{ rules ? points.length + ' 个标量测点' : '活动告警含系统与采集故障' }}
-      </div>
+      <div class="tree-foot">活动告警含系统与采集故障</div>
     </aside>
     <div class="workspace">
       <div class="tabs">

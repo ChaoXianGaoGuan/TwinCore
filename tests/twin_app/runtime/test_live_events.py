@@ -78,8 +78,8 @@ def test_late_sample_history_and_restart(tmp_path):
         setup_signal(service)
         changes = []
         service.subscribe(Change, "observer", changes.append)
-        high = LatestValue(value=88, source_at="2026-12-16T12:00:03+08:00", collected_at=1)
-        late = LatestValue(value=10, source_at="2026-12-16T04:00:01Z", collected_at=2)
+        high = LatestValue(value=88, source_at=3, collected_at=1)
+        late = LatestValue(value=10, source_at=1, collected_at=2)
         service.ingest("manual", {"p": high})
         service.ingest("manual", {"p": late})
         assert changes[-1].events[0].late == {"p"}
@@ -99,10 +99,10 @@ def test_late_sample_history_and_restart(tmp_path):
 
 
 def test_source_clocks():
-    """覆盖 Unix 秒、毫秒及不可解析时间的回退。"""
-    old = LatestValue(value=1, source_at="1700000001000", collected_at=10)
-    assert is_late(LatestValue(value=2, source_at="1700000000", collected_at=12), old)
-    assert not is_late(LatestValue(value=2, source_at="unknown", collected_at=12), old)
+    """缺少源时间时以采集时间和上一观测时间比较。"""
+    old = LatestValue(value=1, source_at=11, collected_at=20)
+    assert is_late(LatestValue(value=2, source_at=10, collected_at=22), old)
+    assert not is_late(LatestValue(value=2, collected_at=12), old)
     assert is_late(LatestValue(value=2, collected_at=8), old)
 
 

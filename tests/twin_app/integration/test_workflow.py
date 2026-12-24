@@ -21,7 +21,7 @@ def test_offline_restart(tmp_path):
             node = client.post(
                 "/api/nodes",
                 json=dict(
-                    type_id=level["type_id"], name=level["name"], parent_id=parent
+                    type_id=level["type_id"], name=level["name"]
                 ),
             ).json()
             parent = node["node_id"]

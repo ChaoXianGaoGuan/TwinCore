@@ -69,7 +69,7 @@ class State:
 
     def with_schema(self, schema):
         """准备模板迁移并列出删除范围。预览、正式写入共用此路径。"""
-        core = TwinCore(schema, self.core.nodes, self.core.relations)
+        core = TwinCore(schema, self.core.nodes, self.core.relations, self.core.groups)
         result = self.candidate(core)
         changed, removed = [], []
         for old in self.core.schema.entity_types:
@@ -105,6 +105,9 @@ class State:
 
     def validate(self):
         """校验所有能力和属性。切换到禁用时不静默删除已配置能力。"""
+        for sources in self.core.measurements.values():
+            if not sources <= self.signals.keys():
+                raise ValueError("监测关系的来源必须具有时序数据能力")
         keys = self.core.nodes.keys()
         if not self.property_values.keys() <= keys:
             raise ValueError("属性引用了不存在的节点")

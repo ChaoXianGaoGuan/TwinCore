@@ -43,6 +43,7 @@ def _rule_changes(old: State, new: State) -> Iterable[RuleChange]:
 
 def plan_changes(old: State, new: State, keys: Iterable[str], *, schema: bool) -> ChangeSet:
     """仅处理调用方给出的节点范围，沿用原有关系和规则的差异遍历顺序。"""
+    keys = tuple(keys)
     before, after = old.core.relations, new.core.relations
     relations = ()
     if before is not after:
@@ -51,6 +52,10 @@ def plan_changes(old: State, new: State, keys: Iterable[str], *, schema: bool) -
     return ChangeSet(
         schema=new.core.schema if schema else None,
         relations=relations,
+        groups=tuple((k, new.core.groups.get(k)) for k in old.core.groups.keys() | new.core.groups.keys()
+                     if old.core.groups.get(k) != new.core.groups.get(k)),
+        moves=tuple(n for k, n in new.core.nodes.items() if k in old.core.nodes
+                    and n.group_id != old.core.nodes[k].group_id and k not in keys),
         nodes=tuple(_node_change(old, new, key) for key in keys),
         rules=tuple(_rule_changes(old, new)),
     )

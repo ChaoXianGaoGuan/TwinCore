@@ -68,7 +68,6 @@ class EntityType(Record):
     description: str = ""
     properties: tuple[PropertyDefinition, ...] = ()
     capabilities: Policies = Policies()
-    allowed_children: tuple[Key, ...] | None = None
 
     @model_validator(mode="after")
     def distinct_properties(self) -> Self:
@@ -91,9 +90,16 @@ class RelationType(Record):
     relation_type_id: Key
     name: Name
     inverse_name: str = ""
+    semantic: Literal["generic", "measurement"] = "generic"
     directed: bool = True
     source_types: tuple[Key, ...] = ()
     target_types: tuple[Key, ...] = ()
+
+    @model_validator(mode="after")
+    def check_direction(self) -> Self:
+        if self.semantic == "measurement" and not self.directed:
+            raise ValueError("监测关系必须有方向")
+        return self
 
     def accepts(self, source, target):
         """空列表表示不限类型，双向关系可交换两端匹配。"""
@@ -116,7 +122,7 @@ class TwinSchema(Record):
             raise ValueError("实体类型标识重复")
         if len({r.relation_type_id for r in self.relation_types}) != len(self.relation_types):
             raise ValueError("关系类型标识重复")
-        for allowed in [t.allowed_children for t in self.entity_types] + [
+        for allowed in [
             end for r in self.relation_types for end in (r.source_types, r.target_types)
         ]:
             if allowed and (set(allowed) - ids or len(set(allowed)) != len(allowed)):

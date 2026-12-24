@@ -1,12 +1,12 @@
 # 数据模型与接口
 
-每个数据库使用一套活动模型，首次启动时两种类型列表均为空。实体类型数组 entity_types 的顺序只用于展示。node_id 全局唯一且稳定，type_id、property_id 和 relation_type_id 使用字母开头的 ASCII 标识，最长 64 字符。属性 ID 和属性名只需在本类型内唯一。界面复制类型时分配新类型和属性 ID，独立复制能力、属性与子类型限制，不复制实例。
+每个数据库使用一套活动模型，新库仅预置一个可编辑、删除的有向监测关系类型，删除后重启不会重建。实体类型数组 entity_types 的顺序只用于展示。node_id 全局唯一且稳定，type_id、property_id 和 relation_type_id 使用字母开头的 ASCII 标识，最长 64 字符。属性 ID 和属性名只需在本类型内唯一。界面复制类型时分配新类型和属性 ID，独立复制能力和属性，不复制实例。
 
 ```json
 {"name":"光学平台","entity_types":[
   {"type_id":"optic","name":"反射镜","properties":[
     {"property_id":"diameter","name":"直径","value_type":"number","unit":"mm"}]},
-  {"type_id":"stand","name":"支架","allowed_children":[]},
+  {"type_id":"stand","name":"支架"},
   {"type_id":"point","name":"测点","capabilities":{"timeseries_signal":"required"}}
 ],"relation_types":[
   {"relation_type_id":"mount","name":"安装于","inverse_name":"承载",
@@ -14,14 +14,43 @@
 ]}
 ```
 
-- GET 和 PUT /api/schema 读取和提交整份模板。已有实例的类型不能删除或换 ID。allowed_children 缺省或 null 表示不限，空数组表示叶节点，其他数组是可选子类型白名单。允许多个根、同类型嵌套和不同深度，不允许归属循环。
+- GET 和 PUT /api/schema 读取和提交整份模板。已有实例的类型不能删除或换 ID。组合不使用实体模板。
 - 静态属性支持 text、number、boolean、date（YYYY-MM-DD）和 enum（choices 非空且不重复）。只有数值可指定 unit。required 默认 false。改名保留原 ID。新增必填属性时已有实例不能缺值，建议先设为可选、补齐再切换。已有值时拒绝直接改单位或数据类型。
 - POST /api/schema/validate 接收完整草稿，返回 conflicts、removed 和无冲突时的 confirmation。removed 逐属性列出实例总数 instances 及已填写值的节点 ids。涉及已有实例的属性删除须先向用户确认，再 PUT /api/schema?confirmation=令牌 提交相同草稿。过期或范围变化返回 409，采样刷新不影响确认。
-- POST /api/nodes 创建人工节点，可传 properties 字典，如 {"diameter":25.4}。PATCH /api/nodes/{key} 支持 name、parent_id（null 移至根）和 properties（整体替换，缺省保持原值）。所有节点均可编辑、移动和删除。POST /api/nodes/{key}/property 仍专用于实时观测。
+- POST /api/nodes 创建人工节点，可传 properties 字典，如 {"diameter":25.4}。PATCH /api/nodes/{key} 支持 name、group_id（null 移至根）和 properties（整体替换，缺省保持原值）。所有节点均可编辑、移动和删除。POST /api/nodes/{key}/property 仍专用于实时观测。
 - PUT /api/relations/{rid} 新增或编辑关系，正文包含 relation_id、relation_type_id、source_id、target_id。可选 evidence 记录来源，verification 取 unverified（默认）、observed 或 confirmed。DELETE 同路径只解除关系。GET /api/nodes/{key}/relations?direction=both 查询直接关联，可选 in、out。关系类型的 source_types 和 target_types 各自默认不限，directed 默认 true。无向关系两端可互换，反向不重复建边。
-- 观测值保存 source_id、value、quality、source_at 和 collected_at。质量可为 good、bad、stale、unavailable。采集时间以 Unix 秒保存，源时间按上游原文保留。未采集和数值零含义不同。
-- 删除人工子树前调用 delete-preview，提交 DELETE 时携带返回的 structure_revision 作为 revision 查询参数。结构变化会返回 409。历史保留，旧标识封存。
+- 观测值保存 source_id、value、quality、source_at 和 collected_at。质量可为 good、bad、stale、unavailable。两个时间字段均为 UTC Unix 秒，允许小数。未采集和数值零含义不同。
+- 删除实例前调用 GET /api/nodes/{key}/delete-preview，提交 DELETE 时携带返回的 structure_revision 作为 revision 查询参数。结构变化会返回 409。历史保留，旧标识封存。
 - 告警确认不代表恢复。设备离线、异常质量、失锁和上游失败可产生告警，持续异常去重。
+
+## 组合和监测关系
+
+GET /api/tree 的 groups 是平铺数组，每项包含 group_id、name、description、parent_group_id。组合与实例共用唯一标识空间，名称可以重复。实例的 group_id 为 null 时位于根目录。组合可为空、嵌套、多根，禁止成环，不拥有属性、能力、告警规则或业务边。
+
+POST /api/groups 的所有请求都传当前 structure_revision 作为 revision。候选拓扑整批校验并提交，成功后返回 group_id 和 structure_revision。创建示例为 `{"action":"create","revision":2,"name":"光路","members":["m1","m2"]}`。
+
+| action | 其他参数 | 结果 |
+|---|---|---|
+| create | name、可选 description、parent_group_id、members | 新建并移动所选成员 |
+| edit | group_id、name、description | 替换名称与说明 |
+| move | members、parent_group_id | 批量移动指定组合或实例，目标 null 表示根目录 |
+| dissolve | group_id | 直接成员和子组合提升一级，保留所有实例 |
+
+关系类型的 semantic 默认为 generic。measurement 必须有向，起点实际启用了时序能力，终点是另一实例。仍检查两端类型限制。允许多对多，同一对端点的不同监测类型在测点列表里去重。已关联时禁止关闭起点时序能力。POST /api/nodes 加 target_id 可原子创建测点及监测边，多个适用类型时还要传 measurement_type。POST /api/model/batch 支持在同一事务中追加 entity_types、relation_types、groups、entries、relations、rules，需携带 model_id 和 revision。
+
+组合范围只汇总本组与子组合里的测点。实例范围包括自身和直接监测它的测点，跨组关联不扩大组合范围。告警回溯仍只选触发测点。
+
+删除预览的 points 是可选关联测点，shared 标识同时监测其他实例的测点。默认仅删实例。若勾选测点，预览和 DELETE 都使用相同的重复查询参数，例如 `?points=p1&points=p2`。以返回的 ids 和 relations 核对删除范围，并在 DELETE 加 revision。保留历史和告警快照。
+
+## 观测时间、去重和质量变化
+
+- source_at 是可空的源测量时间。collected_at 是必填的采集时间。API 只接收数字秒，连接器负责解析上游时间。缺失、无法识别或不带时区的 ISO 字符串转换为 null。手动录入使用采集时间。
+- observed_at 是派生概念，取 source_at，缺失时取 collected_at。实时卡片显示读数对应的时间。异常缓存仍显示原测量时间，同时标出采集时间。设备之间的时钟偏差无法依靠该转换消除。
+- timeline_at 是历史查询返回的横坐标。good 记录取 observed_at，其他质量取发现异常时的 collected_at。异常仅用于断线、提示及状态统计，不参与有效曲线和极值。恢复后第一条正常观测按测量时间绘制。采集时间保留在明细中。
+- 规则告警的 mark_at 和回溯中心取触发样本的 timeline_at。质量告警定位在异常发现时刻。无样本事件回退到 created。告警列表仍按后端判定时间 created 筛选和排序。
+- observation_id 可省略。提供时必须在同一测点、同一来源下稳定且唯一。历史订阅者检查已落盘的正常观测标识，重复采集可更新实时采集状态。无标识时不因时间或数值相同而合并正常观测，仍应用各自的历史策略。
+- 连续相同异常只记录首次，质量变化和正常恢复优先于间隔和数值变化过滤。disabled 仍完全关闭历史写入。重启由已保存记录恢复，未落盘的重复轮询时间不持久化。
+- 酷原连接器支持带时区的 ISO 时间、Unix 秒和十三位毫秒。优先使用上游 sampleId，只有确认源时间在单个测点内唯一时才使用 collect 的 --unique-source-time 选项。默认关闭。
 
 ## 每个实例的历史保存策略
 
@@ -29,9 +58,9 @@ POST /api/nodes 与 PATCH /api/nodes/{key} 可传顶层 history，例如 `{"hist
 
 | mode | 行为 |
 |---|---|
-| all | 默认，保存所有观测，包括迟到观测 |
+| all | 默认，保存独立观测，包括迟到观测 |
 | disabled | 不追加历史，重启不从旧历史恢复最新值 |
-| interval | 首条非迟到观测保存。后续按 collected_at 与最近成功保存的非迟到观测比较，达到最小间隔才保存。仅此模式必填 interval_seconds，支持正数小数秒 |
+| interval | 首条非迟到观测保存。后续按 observed_at 与最近成功保存的非迟到观测比较，达到最小间隔才保存。仅此模式必填 interval_seconds，支持正数小数秒 |
 | on_change | 首条非迟到观测保存。后续 value 或 quality 与最近成功保存的非迟到观测不同才保存，不比较时间戳，不设数值死区 |
 
 策略仅影响之后的写入，不清除旧记录。重启或编辑后仍使用已有历史作为比较基准。没有新采样时不会补点。实时更新、告警判断和前端通知独立于历史筛选。
@@ -42,7 +71,7 @@ template 保存模板，instances 保存结构，retired 封存已删除的 ID�
 
 ## 节点和能力索引
 
-GET /api/tree 的 nodes 数组和创建、改名响应只包含 node_id、type_id、name、parent_id。按 node_id 查询同一快照的索引。
+GET /api/tree 的 nodes 数组和创建、改名响应只包含 node_id、type_id、name、group_id。按 node_id 查询同一快照的索引。
 
 | 快照字段 | 内容 |
 |---|---|
@@ -98,7 +127,7 @@ capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两�
 例如下面的批次向配置为 lab 的测点 p 提交一条采样。
 
 ```json
-{"source_id":"lab","samples":{"p":{"value":0,"quality":"good","collected_at":1797470000}}}
+{"source_id":"lab","samples":{"p":{"value":0,"quality":"good","source_at":1797469999.15,"collected_at":1797470000,"observation_id":"sample-7"}}}
 ```
 
 ## 监控只读查询
@@ -107,15 +136,15 @@ capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两�
 
 | GET 路径 | 响应 |
 |---|---|
-| `/api/signals/{key}/history/range?start=...&end=...&limit=10000` | 按 collected_at、写入序号升序返回 items，附带 late。limit 为 1 到 10000，超限保留最近 limit 条并标记 truncated。缺少历史时返回空数组 |
+| `/api/signals/{key}/history/range?start=...&end=...&limit=10000` | 按 timeline_at、写入序号升序返回 items，附带 late。limit 为 1 到 10000，超限保留最近 limit 条并标记 truncated。缺少历史时返回空数组 |
 | `/api/alerts/active` | 所有活动告警的 items 与总数 total，包含已确认但尚未恢复的事件 |
-| `/api/alerts/range?start=...&end=...` | 按 created 查询区间内触发的事件，最多返回最新 10000 条。total 为本次返回条数，超限标记 truncated |
+| `/api/alerts/range?start=...&end=...` | 按 mark_at 查询区间内的曲线标记，最多返回最新 10000 条。total 为本次返回条数，超限标记 truncated |
 
 告警摘要含 id、topic、message、created、acknowledged、可空的 node_id 与 rule_id。规则告警按触发快照关联测点，质量告警由 value/ 主题定位。系统告警不映射到测点。实时范围接口只返回有限条记录。历史分析另用以下只读接口。
 
-- POST `/api/history/trends` 接收 node_ids（1 至 6 个）、start、end。结果按测点标识索引，每点含 items、over_limit、gaps 和 stats。按采集时间和写入序号升序返回原始样本，超过 10000 条时 items、gaps 均为空且 over_limit 为真。stats 总是覆盖查询成功的完整区间，含 total、good、abnormal 和 min、max。极值只统计质量 good 的数值，包含已保存的迟到样本，排除布尔值。极值为 {value, at}，并列取最早时刻，无数值时为 null。
+- POST `/api/history/trends` 接收 node_ids（1 至 6 个）、start、end。结果按测点标识索引，每点含 items、over_limit、gaps 和 stats。按 timeline_at 和写入序号升序返回原始样本，超过 10000 条时 items、gaps 均为空且 over_limit 为真。stats 总是覆盖查询成功的完整区间，含 total、good、abnormal 和 min、max。极值只统计质量 good 的数值，包含已保存的迟到样本，排除布尔值。极值为 {value, at}，并列取最早时刻，无数值时为 null。
 - gaps 含 start、end 和 kind。source 表示单一外部来源故障告警与区间的交集，起点是检测时间，实际断采可能更早。suspected 表示疑似缺采，仅对当前为全部或间隔保存的同源外部观测启用。至少五个正间隔，且至少四分之三落在中位数上下 25% 内时，标记超过中位数与保存间隔较大者三倍的空档。已知故障优先。当前保存策略不代表历史配置，推断只供参考。
-- POST `/api/history/records` 接收 node_id、start、end、可选 limit（默认 50，最多 100）和 cursor。返回 items、next_cursor，按采集时间和序号倒序。后续页须使用相同区间及测点，首屏固定最大写入序号。明细独立于趋势请求。
+- POST `/api/history/records` 接收 node_id、start、end、可选 limit（默认 50，最多 100）和 cursor。返回 items、next_cursor，按 timeline_at 和序号倒序。后续页须使用相同区间及测点，首屏固定最大写入序号。明细独立于趋势请求。
 - GET `/api/alerts/{alert_id}` 返回与告警历史列表单项一致的持久化事件，保留原始规则与采样快照。不存在时返回 404。
 
 ## 告警规则
@@ -161,7 +190,7 @@ GET /api/status 返回 revision，并返回以下内容。
 
 ## 迟到观测
 
-当前读数与上一条实时读数的 source_at 都可解析时，按源时间比较。支持含时区的 ISO 8601 时间、十位 Unix 秒和十三位 Unix 毫秒。任一源时间不可解析时改用两条记录的 collected_at。严格早于上一条的读数才判为迟到，相等时按接收顺序更新。没有可用的源时间就无法可靠判断设备端的乱序。
+按同一测点、同一来源的时间轴比较，严格早于上一次独立观测或质量变化时视为迟到。同一时间允许多条独立记录，以写入序号排序。连续过期轮询更新实时采集时间，不推进首次发现异常的时间。只有测量时间不早于该异常的正常观测才能恢复实时状态。切换来源后重新建立比较基准。
 
 仅 all 模式保存迟到读数，GET /api/signals/{key}/history 按写入顺序返回并附带 late 布尔值。重启恢复、最新值和实时告警均跳过迟到记录。
 
@@ -179,4 +208,4 @@ GET /api/status 返回 revision，并返回以下内容。
 - samples_updated 中 samples 只含用于更新实时显示的读数。late 列出本轮迟到的测点标识，历史是否落盘取决于 history 订阅者。
 - alarm_raised、alarm_updated、alarm_recovered、alarm_acknowledged 分别表示产生、消息变化、恢复和确认。所有页面接收新告警提示，告警页按需查询记录。
 - source_report 的 source 与 sources 中的单条状态一致，普通心跳不触发全树重载。storage_status 和 upstream_status 更新资源及上游状态。subscriber_failed、subscriber_recovered 表示订阅者故障和恢复。每帧附送订阅诊断信息，websocket 的调度状态反映上一次调用结果。
-- schema_changed、nodes_changed、relations_changed、connections_changed、rules_changed 通知浏览器重取模型。版本跳跃、重连或队列溢出也需要重取快照。消息不持久化，重连不会补发历史提醒。
+- schema_changed、nodes_changed、relations_changed、groups_changed、connections_changed、rules_changed 通知浏览器重取模型。版本跳跃、重连或队列溢出也需要重取快照。消息不持久化，重连不会补发历史提醒。

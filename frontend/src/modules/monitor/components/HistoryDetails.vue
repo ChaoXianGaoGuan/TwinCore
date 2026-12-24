@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { timelineAt } from '../../../shared/time.ts'
 import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { ref, watch, shallowRef } from 'vue'
 import { request } from '../../../shared/api/api'
@@ -49,7 +50,7 @@ watch(
   <section class="card">
     <div class="bar">
       <h2>{{ name }} · 观测明细</h2>
-      <small>采集时间倒序 · 第 {{ cursors.length }} 页</small>
+      <small>时间轴倒序 · 第 {{ cursors.length }} 页</small>
     </div>
     <div class="lineup inset">
       <button class="btn" @click="cursors = [null]">刷新首页</button>
@@ -63,7 +64,7 @@ watch(
       >
         下一页
       </button>
-      <small>点击时间定位曲线</small>
+      <small>点击时间定位曲线，异常按采集时间定位</small>
     </div>
     <p v-if="error" class="warning">{{ error }}</p>
     <p v-else-if="!page || !page.items.length" class="empty">
@@ -73,6 +74,8 @@ watch(
       <table>
         <thead>
           <tr>
+            <th>时间轴</th>
+            <th>测量时间</th>
             <th>采集时间</th>
             <th>读数</th>
             <th>质量</th>
@@ -82,12 +85,14 @@ watch(
         <tbody>
           <tr v-for="(r, i) in page.items" :key="i">
             <td>
-              <button class="text" @click="$emit('locate', r.collected_at)">
-                {{ dateTime(r.collected_at) }}.{{
-                  String(new Date(r.collected_at * 1000).getMilliseconds()).padStart(3, '0')
+              <button class="text" @click="$emit('locate', timelineAt(r))">
+                {{ dateTime(timelineAt(r)) }}.{{
+                  String(new Date(timelineAt(r) * 1000).getMilliseconds()).padStart(3, '0')
                 }}
               </button>
             </td>
+            <td>{{ r.source_at == null ? '—' : dateTime(r.source_at) }}</td>
+            <td>{{ dateTime(r.collected_at) }}</td>
             <td><MeasurementValue :reading="r" :signal="signal" expandable /></td>
             <td>{{ qualities[r.quality] }}{{ r.late ? ' · 迟到' : '' }}</td>
             <td>{{ r.source_id }}</td>

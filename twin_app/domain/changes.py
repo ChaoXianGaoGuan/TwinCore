@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from .alerts import AlarmRule
-from .core import Relation, TwinNode
+from .core import Group, Relation, TwinNode
 from .ontology import Scalar, TwinSchema
 from .signals import SignalConfig
 from .state import ConnectionState
@@ -41,3 +41,5 @@ class ChangeSet:
     relations: tuple[tuple[str, Relation | None], ...] = ()
     nodes: tuple[NodeChange, ...] = ()
     rules: tuple[RuleChange, ...] = ()
+    groups: tuple[tuple[str, Group | None], ...] = ()
+    moves: tuple[TwinNode, ...] = ()

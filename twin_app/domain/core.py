@@ -1,4 +1,4 @@
-"""只管理实体身份、归属树和关系图。候选拓扑整批校验，允许子先于父出现。"""
+"""只管理实体身份、归属树和关系图。候选拓扑整批校验，允许子组合先于上级出现。"""
 
 from dataclasses import dataclass, field
 from typing import Literal
@@ -18,7 +18,14 @@ class TwinNode(Record):
     node_id: Name
     type_id: Key
     name: Name
-    parent_id: Name | None = None
+    group_id: Name | None = None
+
+
+class Group(Record):
+    group_id: Name
+    name: Name
+    description: str = ""
+    parent_group_id: Name | None = None
 
 
 class Relation(Record):
@@ -35,7 +42,10 @@ class TwinCore:
     schema: TwinSchema
     nodes: dict[str, TwinNode] = field(default_factory=dict)
     relations: dict[str, Relation] = field(default_factory=dict)
-    _children: dict = field(init=False, default_factory=dict, repr=False)
+    groups: dict[str, Group] = field(default_factory=dict)
+    group_members: dict = field(init=False, default_factory=dict, repr=False)
+    measurements: dict = field(init=False, default_factory=dict, repr=False)
+    group_children: dict = field(init=False, default_factory=dict, repr=False)
     incoming: dict = field(init=False, default_factory=dict, repr=False)
     outgoing: dict = field(init=False, default_factory=dict, repr=False)
 
@@ -45,20 +55,23 @@ class TwinCore:
         for key, node in self.nodes.items():
             if node.type_id not in types:
                 raise Conflict(f"{node.type_id} 仍有实例或类型未定义")
-            if node.parent_id is not None:
-                parent = self.get(node.parent_id)
-                if parent.type_id not in types:
-                    raise Conflict(f"{parent.type_id} 仍有实例")
-                allowed = types[parent.type_id].allowed_children
-                if allowed is not None and node.type_id not in allowed:
-                    raise ValueError(f"{parent.name} 不允许包含 {node.name}")
-            self._children.setdefault(node.parent_id, []).append(key)
-        # 每个节点最多一个父节点，从所有根不能到达的部分必定含环。
-        reached = list(self.roots())
+            if key != node.node_id or key in self.groups:
+                raise Conflict("实例标识不一致或与组合重复")
+            if node.group_id is not None and node.group_id not in self.groups:
+                raise Missing("所属组合不存在")
+            self.group_members.setdefault(node.group_id, []).append(key)
+        for key, group in self.groups.items():
+            if key != group.group_id:
+                raise Conflict("组合标识不一致")
+            if group.parent_group_id is not None and group.parent_group_id not in self.groups:
+                raise Missing("上级组合不存在")
+            self.group_children.setdefault(group.parent_group_id, []).append(key)
+        # 每个组合最多有一个上级，从根部不可达意味着成环。
+        reached = list(self.group_children.get(None, ()))
         for key in reached:
-            reached.extend(self._children.get(key, ()))
-        if len(reached) != len(self.nodes):
-            raise ValueError("父子归属不能成环")
+            reached.extend(self.group_children.get(key, ()))
+        if len(reached) != len(self.groups):
+            raise ValueError("组合不能成环")
 
         kinds = {r.relation_type_id: r for r in self.schema.relation_types}
         seen = set()
@@ -69,6 +82,10 @@ class TwinCore:
             a, b = relation.source_id, relation.target_id
             if not kind.accepts(self.get(a).type_id, self.get(b).type_id):
                 raise ValueError(f"{kind.name} 不允许这两个端点 {a}、{b}")
+            if kind.semantic == "measurement":
+                if a == b:
+                    raise ValueError("不能监测自身")
+                self.measurements.setdefault(b, set()).add(a)
             edge = (kind.relation_type_id, (a, b) if kind.directed else tuple(sorted((a, b))))
             if edge in seen:
                 raise Conflict("相同关系已经存在")
@@ -94,39 +111,10 @@ class TwinCore:
             old = self.nodes.get(key)
             if old and old.type_id != node.type_id:
                 raise Conflict(f"不能覆盖已有节点类型：{key}")
-        return TwinCore(self.schema, self.nodes | updates, self.relations)
-
-    def parent(self, key):
-        """返回父节点标识，根节点返回 None。"""
-        return self.get(key).parent_id
-
-    def roots(self):
-        """列出所有根节点标识。"""
-        return tuple(self._children.get(None, ()))
-
-    def children(self, key):
-        """返回直接子节点的标识副本。"""
-        self.get(key)
-        return tuple(self._children.get(key, ()))
-
-    def ancestors(self, key):
-        """由近至远沿归属树向上查询。"""
-        while (key := self.parent(key)) is not None:
-            yield key
-
-    def subtree(self, key: str) -> list[str]:
-        """只沿包含关系删除，不跨越物理连接。"""
-        ids = [key]
-        for current in ids:
-            ids.extend(self.children(current))
-        return ids
-
-    def descendants(self, key):
-        """列出后代，不包括起点。"""
-        return self.subtree(key)[1:]
+        return TwinCore(self.schema, self.nodes | updates, self.relations, self.groups)
 
     def incident(self, keys):
-        """汇总关联边，供子树删除预览和清理共用。"""
+        """汇总关联边，供实例删除预览和清理共用。"""
         ids = set()
         for key in keys:
             ids.update(self.incoming.get(key, ()))

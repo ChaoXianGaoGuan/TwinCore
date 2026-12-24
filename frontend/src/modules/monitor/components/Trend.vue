@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { timelineAt } from '../../../shared/time.ts'
 import { computed } from 'vue'
 import type { Reading, NumberDisplay } from '../../../shared/model'
 import { clock, dateTime, formatNumber } from '../../../shared/format'
@@ -42,12 +43,12 @@ const diagram = computed(() => {
     while (i < breaks.length && breaks[i].end <= previous) i++
     if (
       i < breaks.length &&
-      (breaks[i].start < r.collected_at ||
-        (breaks[i].kind === 'source' && breaks[i].start === r.collected_at))
+      (breaks[i].start < timelineAt(r) ||
+        (breaks[i].kind === 'source' && breaks[i].start === timelineAt(r)))
     )
       last = false
-    previous = r.collected_at
-    const px = x(r.collected_at)
+    previous = timelineAt(r)
+    const px = x(timelineAt(r))
     if (r.quality !== 'good' || r.value === null) {
       last = false
       gaps += 'M' + px + ' 106v6'
@@ -81,9 +82,8 @@ function locate(e: MouseEvent) {
   if (blocked(props.breaks ?? [], t)) return emit('locate', t)
   let nearest: Reading | undefined
   for (const row of props.rows)
-    if (!nearest || Math.abs(row.collected_at - t) < Math.abs(nearest.collected_at - t))
-      nearest = row
-  const n = nearest?.collected_at ?? t
+    if (!nearest || Math.abs(timelineAt(row) - t) < Math.abs(timelineAt(nearest) - t)) nearest = row
+  const n = nearest ? timelineAt(nearest) : t
   emit('locate', blocked(props.breaks ?? [], Math.max(n, t), Math.min(n, t)) ? t : n)
 }
 </script>
@@ -150,9 +150,9 @@ function locate(e: MouseEvent) {
           v-for="a in marks"
           :key="a.id"
           class="alarm-dot"
-          :style="{ left: x(a.created) / 10 + '%' }"
-          :title="dateTime(a.created) + ' ' + a.message"
-          @click.stop="emit('locate', a.created)"
+          :style="{ left: x(a.mark_at ?? a.created) / 10 + '%' }"
+          :title="dateTime(a.mark_at ?? a.created) + ' ' + a.message"
+          @click.stop="emit('locate', a.mark_at ?? a.created)"
         >
           !
         </button>

@@ -21,7 +21,7 @@ from ..events.contracts import (
 )
 from ..domain.ontology import EntityType, TwinSchema
 from ..persistence.store import TwinStore
-from . import ingestion, nodes, relations, rules
+from . import groups as grouping, ingestion, nodes, relations, rules
 from . import schema as templates
 from .changes import plan_changes
 
@@ -38,6 +38,8 @@ class TwinService:
                 continue
             if sample := store.latest(key):
                 self._latest[key] = sample
+        # 最新轮询与上一次独立观测分开。重复过期报告只刷新采集状态。
+        self._order = self._latest.copy()
         self.change = Change(0, "startup")
         self._structure_revision = 0
         self._sources: dict[str, SourceReported] = {}
@@ -89,7 +91,7 @@ class TwinService:
     def _publish(self, kind: str, *events):
         """递增全局版本并通知订阅者，模板、节点和关系变化使删除预览失效。"""
         self.change = Change(self.change.revision + 1, kind)
-        if kind in ("schema", "nodes", "relations"):
+        if kind in ("schema", "nodes", "relations", "groups"):
             self._structure_revision += 1
         delivered = self._dispatch(*events)
         self._dispatch(Change(self.change.revision, kind, delivered))
@@ -106,6 +108,7 @@ class TwinService:
             return dict(
                 **({"health": self.status()} if include_status else {}),
                 template=self._state.core.schema,
+                groups=list(self._state.core.groups.values()),
                 nodes=list(self._state.core.nodes.values()),
                 property_values={k: v.copy() for k, v in self._state.property_values.items()},
                 relations=self._state.core.relations.copy(),
@@ -146,15 +149,25 @@ class TwinService:
                 self._bus.forget("alerts", item.key)
             if item.retire:
                 self._latest.pop(item.key, None)
+                self._order.pop(item.key, None)
         affected = (event_key,) if event_key else tuple(item.key for item in plan.nodes)
         self._publish(kind, ModelChanged(kind, affected), *alarms)
+
+    def organize(self, revision, **command):
+        """组合命令绑定结构版本，避免拖放覆盖其他窗口的修改。"""
+        with self._writing():
+            if revision != self._structure_revision:
+                raise Conflict("结构已变化，请刷新后重试")
+            candidate, key = grouping.organize(self._state, **command)
+            self._commit(candidate, (), "groups", event_key=key)
+            return {"group_id": key, "structure_revision": self._structure_revision}
 
     def create_node(
         self,
         *,
         type_id: str,
         name: str,
-        parent_id: str | None = None,
+        group_id: str | None = None,
         node_id: str | None = None,
         unit: str = "",
         value_type: str | None = None,
@@ -163,31 +176,46 @@ class TwinService:
         source_id="manual",
         history=None,
         display=None,
+        target_id=None,
+        measurement_type=None,
     ) -> TwinNode:
         """创建人工节点并按类型配备能力，拒绝重复或已封存的标识。"""
         with self._writing():
             entry = nodes.manual_entry(
-                self._state, node_id=node_id or uuid4().hex, type_id=type_id, name=name, parent_id=parent_id,
+                self._state, node_id=node_id or uuid4().hex, type_id=type_id, name=name, group_id=group_id,
                 unit=unit, value_type=value_type, connection=connection, properties=properties,
                 source_id=source_id, history=history, display=display,
             )
-            self._add([entry], (), ())
+            edges = []
+            if target_id is not None:
+                target = self._state.core.get(target_id)
+                choices = [r.relation_type_id for r in self._state.core.schema.relation_types
+                           if r.semantic == "measurement" and r.accepts(type_id, target.type_id)]
+                if measurement_type is None and len(choices) == 1:
+                    measurement_type = choices[0]
+                if measurement_type not in choices:
+                    raise Conflict("请先创建或选择适用的监测关系类型")
+                edges.append(Relation(relation_id="r" + uuid4().hex, relation_type_id=measurement_type,
+                                      source_id=entry.node.node_id, target_id=target_id))
+            elif measurement_type is not None:
+                raise ValueError("缺少监测目标")
+            self._add([entry], (), (), relations=edges)
             return entry.node
 
     def add_batch(self, model_id: str, revision: int, entity_types: list[EntityType],
-                  entries: list[NewNode], rules: list[AlarmRule]):
+                  entries: list[NewNode], rules: list[AlarmRule], groups=(), relations=(), relation_types=()):
         """批量追加新类型、实体及初始规则，拒绝错库、过期预览或覆盖。"""
         with self._writing():
             if model_id != self.store.model_id or revision != self._structure_revision:
                 raise Conflict("模型已变化，请重新预览")
-            if entries or entity_types or rules:
-                self._add(entries, entity_types, rules)
+            if entries or entity_types or rules or groups or relations or relation_types:
+                self._add(entries, entity_types, rules, groups=groups, relations=relations, relation_types=relation_types)
             return {"created": len(entries), "structure_revision": self._structure_revision}
 
-    def _add(self, entries, entity_types, rules):
+    def _add(self, entries, entity_types, rules, **extras):
         """单条和批量创建共用一条事务路径，先合并拓扑再校验属性。"""
-        candidate, keys = nodes.append(self._state, entries, entity_types, rules, retired=self.store.retired)
-        self._commit(candidate, keys, "schema" if entity_types else "nodes")
+        candidate, keys = nodes.append(self._state, entries, entity_types, rules, retired=self.store.retired, **extras)
+        self._commit(candidate, keys, "schema" if entity_types or extras.get("relation_types") else "nodes")
 
     def edit_node(self, key: str, **fields):
         """编辑任意节点，变更测点来源不影响已经保存的历史来源。"""
@@ -196,7 +224,10 @@ class TwinService:
                 self._state, key, fields, latest=self._latest,
                 has_history=lambda: bool(self.store.history(key, 1)),
             )
-            self._commit(candidate, [key])
+            if set(fields) == {"group_id"}:
+                self._commit(candidate, (), "groups", event_key=key)
+            else:
+                self._commit(candidate, [key])
             return node
 
     def related(self, key: str, direction: str):
@@ -215,16 +246,20 @@ class TwinService:
             self._commit(candidate, (), "relations", event_key=rid)
             return relation
 
-    def preview(self, key: str):
-        """返回拟删除的整棵子树及结构版本，供用户确认范围。"""
+    def preview(self, key: str, points=()):
+        """返回拟删除实例、所选测点和结构版本，供用户确认范围。"""
         with self._lock:
-            ids = self._state.core.subtree(key)
-            return dict(ids=ids, relations=self._state.core.incident(ids), structure_revision=self._structure_revision)
+            ids = nodes.deletion_ids(self._state, key, points)
+            measurements = self._state.core.measurements
+            linked = measurements.get(key, set())
+            shared = {p for target, sources in measurements.items() if target != key for p in sources & linked}
+            return dict(ids=ids, points=sorted(linked), shared=sorted(shared),
+                        relations=self._state.core.incident(ids), structure_revision=self._structure_revision)
 
-    def delete(self, key: str, revision: int):
-        """核对预览版本并删除子树，返回已删标识。采样刷新不影响删除预览。"""
+    def delete(self, key: str, revision: int, points=()):
+        """核对预览版本并删除实例，返回已删标识。采样刷新不影响删除预览。"""
         with self._writing():
-            candidate, ids = nodes.delete(self._state, key, self._structure_revision, revision)
+            candidate, ids = nodes.delete(self._state, key, self._structure_revision, revision, points)
             self._commit(candidate, ids)
             return ids
 
@@ -265,9 +300,15 @@ class TwinService:
     def ingest(self, source: str, batch: dict[str, LatestValue]) -> int:
         """校验整批读数、更新实时值并通知订阅者，返回跳过数量。订阅失败不撤销实时值。"""
         with self._writing():
-            accepted, late = ingestion.samples(self._state, source, batch, self._latest)
+            accepted, late = ingestion.samples(self._state, source, batch, self._order)
             if accepted:
-                self._latest.update((k, v) for k, v in accepted.items() if k not in late)
+                for key, sample in accepted.items():
+                    if key in late:
+                        continue
+                    previous = self._order.get(key)
+                    if previous is None or not sample.repeats(previous):
+                        self._order[key] = sample
+                    self._latest[key] = sample
                 self._publish("samples", SamplesUpdated(source, MappingProxyType(accepted), late))
             return len(batch) - len(accepted)
 

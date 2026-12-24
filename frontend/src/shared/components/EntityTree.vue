@@ -9,9 +9,24 @@ const props = defineProps<{
   focus: string
   signals: Record<string, unknown>
   candidates?: string[]
+  organize?: boolean
   compare?: boolean
 }>()
-const emit = defineEmits<{ pick: [id: string]; locate: [id: string] }>()
+const emit = defineEmits<{
+  dropItems: [members: string[], target: string]
+  pick: [id: string]
+  locate: [id: string]
+}>()
+const members = defineModel<string[]>('members', { default: () => [] })
+const dragging = ref<string[]>([])
+function drag(id: string) {
+  dragging.value = members.value.includes(id) ? members.value : [id]
+}
+function drop(target: string) {
+  if (dragging.value.length && !dragging.value.includes(target))
+    emit('dropItems', dragging.value, target)
+  dragging.value = []
+}
 const checked = defineModel<string[]>('checked', { default: () => [] })
 const query = ref(''),
   folded = ref(new Set<string>())
@@ -29,7 +44,7 @@ watch(
   (id) => {
     // 勾选整组会改变当前曲线，但不应展开分支并推走下一行。
     if (props.compare) return
-    const node = props.index.nodes.get(id)
+    const node = props.index.rows.get(id)
     if (node) for (const n of props.index.path(node)) folded.value.delete(n.node_id)
   },
 )
@@ -40,6 +55,14 @@ function toggle(id: string) {
 function pick(row: (typeof rows.value)[number]) {
   const id = row.n.node_id
   if (!props.compare) return emit('pick', id)
+  if (
+    !row.self &&
+    props.index.measurements.has(id) &&
+    (row.ids.length > 1 || !row.ids.includes(id))
+  ) {
+    checked.value = toggleGroup(checked.value, row.ids)
+    return
+  }
   if (row.count) {
     if (!query.value.trim()) toggle(id)
     return
@@ -55,7 +78,7 @@ function pick(row: (typeof rows.value)[number]) {
       <button
         class="text"
         :disabled="!!query.trim()"
-        @click="folded = folded.size ? new Set() : new Set(index.nodes.keys())"
+        @click="folded = folded.size ? new Set() : new Set(index.rows.keys())"
       >
         <ChevronsDownUp />{{ folded.size ? '展开' : '收起' }}
       </button>
@@ -65,11 +88,17 @@ function pick(row: (typeof rows.value)[number]) {
       <button v-if="query" aria-label="清空搜索" @click="query = ''"><X /></button>
     </div>
     <small v-if="compare && query.trim()" class="notice">仅勾选或取消匹配的测点</small>
+    <slot name="tools" />
     <nav aria-label="实体树">
       <div
         v-for="(row, i) in rows"
         :key="(row.self ? 'self:' : 'node:') + row.n.node_id"
         class="branch"
+        :draggable="organize"
+        @dragstart="drag(row.n.node_id)"
+        @dragend="dragging = []"
+        @dragover.prevent
+        @drop.prevent="drop(row.n.node_id)"
         :class="{ picked: row.n.node_id === focus && (!compare || !row.count) }"
         :style="{ paddingLeft: 4 + row.depth * 13 + 'px' }"
       >
@@ -85,10 +114,18 @@ function pick(row: (typeof rows.value)[number]) {
         </button>
         <span v-else class="fold" />
         <input
+          v-if="organize"
+          type="checkbox"
+          v-model="members"
+          :value="row.n.node_id"
+          :aria-label="'选择' + row.n.name"
+        />
+        <input
           v-if="compare"
           type="checkbox"
           :aria-label="index.shortLabel(row.n.node_id) + (row.self ? '本体读数' : '')"
-          :checked="counts[i] === row.ids.length"
+          :disabled="!row.ids.length"
+          :checked="!!row.ids.length && counts[i] === row.ids.length"
           :indeterminate="counts[i] > 0 && counts[i] < row.ids.length"
           @change="checked = toggleGroup(checked, row.ids)"
         />
@@ -96,13 +133,20 @@ function pick(row: (typeof rows.value)[number]) {
           class="entry"
           :aria-current="row.n.node_id === focus && (!compare || !row.count)"
           :title="index.label(row.n.node_id, true)"
-          :disabled="compare && !!row.count && !!query.trim()"
+          :disabled="
+            (!!candidates && !row.ids.length) || (compare && !!row.count && !!query.trim())
+          "
           @click="pick(row)"
         >
+          <strong v-if="index.groups.has(row.n.node_id)" style="color: var(--teal)">组</strong>
+          <small v-else-if="!row.self && candidates && index.measurements.has(row.n.node_id)"
+            >关联</small
+          >
           <Activity v-if="!compare && Object.hasOwn(signals, row.n.node_id)" />
           <span v-if="row.self">本体读数</span>
           <EntityLabel v-else :index="index" :id="row.n.node_id" compact />
-          <small v-if="row.count"
+          <small
+            v-if="row.count || (candidates && !row.self && index.measurements.has(row.n.node_id))"
             >{{ compare ? counts[i] + '/' : ''
             }}{{ candidates ? row.ids.length : row.count }}</small
           >
@@ -113,7 +157,10 @@ function pick(row: (typeof rows.value)[number]) {
     </nav>
     <div class="tree-foot">
       <slot name="footer"
-        >{{ index.nodes.size }} 个实体　·　{{ Object.keys(signals).length }} 个测点</slot
+        >{{ index.groups.size }} 组合 · {{ index.nodes.size }} 实体　·　{{
+          Object.keys(signals).length
+        }}
+        个测点</slot
       >
     </div>
   </aside>

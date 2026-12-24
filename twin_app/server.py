@@ -8,7 +8,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api import alarms, ingestion, model, system
@@ -19,7 +19,7 @@ from .bootstrap import build_runtime
 from .runtime.gateway import LiveGateway
 from .runtime.monitor import SourceMonitor, StorageMonitor
 from .domain.core import Conflict, Missing
-from .domain.ontology import TwinSchema
+from .domain.ontology import RelationType, TwinSchema
 from .application.service import TwinService
 from .persistence.store import TwinStore
 
@@ -45,7 +45,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 logging.warning("平台日志不可用")
         try:
             gateway = app.state.gateway = LiveGateway()
-            runtime = build_runtime(store, TwinSchema(name="空白模型"), gateway, diagnostics=diagnostics)
+            runtime = build_runtime(store, TwinSchema(name="空白模型", relation_types=(
+                RelationType(relation_type_id="measurement", name="监测", inverse_name="被监测", semantic="measurement"),
+            )), gateway, diagnostics=diagnostics)
             service = app.state.service = runtime.service
             app.state.reads = runtime.reads
             monitor = StorageMonitor(config.db, config.disk_thresholds)
@@ -128,7 +130,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    app.mount("/", StaticFiles(directory=Path(__file__).with_name("web"), html=True))
+    @app.get("/studio/")
+    @app.get("/studio")
+    def studio():
+        return RedirectResponse("/")
+
+    bundle = Path(__file__).with_name("web") / "studio"
+    if (bundle / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=bundle, html=True))
+    else:
+        @app.get("/")
+        def build_help():
+            return {"detail": "请在 frontend 执行 npm ci 和 npm run build 后重启服务"}
     return app
 
 

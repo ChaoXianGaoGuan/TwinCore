@@ -32,6 +32,7 @@ def populate(db: str):
             dict(type_id="point", name="数值测点", capabilities={"timeseries_signal": "required"}),
         ],
         relation_types=[
+            dict(relation_type_id="measure", name="监测", semantic="measurement"),
             dict(relation_type_id="transmit", name="光路传输",
                  source_types=["laser", "mirror"], target_types=["mirror", "meter"]),
             dict(relation_type_id="mounted", name="安装于",
@@ -44,6 +45,7 @@ def populate(db: str):
     try:
         service = build_service(store, TwinSchema(name="空白模型"))
         service.update_schema(schema)
+        folders = {}
         for key, kind, name, parent in [
             ("root", "system", "汉原二号", None),
             ("optics", "path", "840 nm 光路", "root"),
@@ -56,11 +58,17 @@ def populate(db: str):
             ("l1", "laser", "激光器 L1", "optics"),
             ("output", "point", "输出功率", "l1"),
         ]:
+            if kind in ("system", "path", "meter", "laser"):
+                folders[key] = service.organize(service.snapshot()["structure_revision"], action="create",
+                                                name=name, parent_group_id=folders.get(parent))["group_id"]
+                if kind in ("system", "path"):
+                    continue
             props = {}
             if kind == "mirror":
                 props = dict(diameter=25.4, wavelength=840, reflectivity=99.9 if key == "m1" else 99.8,
                              position="A 区 · 03 号位" if key == "m1" else "A 区 · 04 号位")
-            service.create_node(node_id=key, type_id=kind, name=name, parent_id=parent,
+            service.create_node(node_id=key, type_id=kind, name=name, group_id=folders.get(key, folders.get(parent)),
+                                target_id=parent if kind == "point" else None,
                                 properties=props, unit="mW" if kind == "point" else "")
         for rid, kind, source, target in [
             ("beam1", "transmit", "l1", "m1"),

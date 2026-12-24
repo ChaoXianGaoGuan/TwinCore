@@ -1,3 +1,4 @@
+import { replayAt } from '../../shared/time.ts'
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { request } from '../../shared/api/api'
@@ -137,7 +138,7 @@ export function useAnalysis(model: string, scalar: Ref<string[]>, selected: Ref<
         const s: Analysis = raw
           ? JSON.parse(String(raw))
           : event
-            ? fresh([event.node_id!], event.created)
+            ? fresh([event.node_id!], replayAt(event))
             : fresh(initial ? [initial] : [])
         if (
           !Array.isArray(s?.ids) ||

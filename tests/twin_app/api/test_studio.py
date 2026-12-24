@@ -1,4 +1,4 @@
-"""两个工作台共用同一 API，图和实例表都根据结构事件重读快照。"""
+"""Vue 工作台共用同一 API，图和实例表都根据结构事件重读快照。"""
 
 from fastapi.testclient import TestClient
 
@@ -39,7 +39,7 @@ def test_studio_relation_round_trip(tmp_path):
         assert "pair2" not in restored["relations"]
 
 
-def test_studio_empty_model_to_subtree_preview(tmp_path):
+def test_studio_empty_model_to_instance_preview(tmp_path):
     settings = Settings(db=str(tmp_path / "empty.db"))
     with TestClient(create_app(settings)) as client:
         schema = client.get("/api/tree").json()["template"]
@@ -53,14 +53,14 @@ def test_studio_empty_model_to_subtree_preview(tmp_path):
         assert client.put("/api/schema", params={"confirmation": preview["confirmation"]}, json=schema).is_success
         root = client.post("/api/nodes", json=dict(type_id="device", name="平台")).json()["node_id"]
         child = client.post("/api/nodes", json=dict(
-            type_id="device", name="功率计", parent_id=root, value_type="number", unit="mW",
+            type_id="device", name="功率计", value_type="number", unit="mW",
             history={"mode": "on_change"}, properties={"slot": "A"})).json()["node_id"]
         path = f"/api/nodes/{child}"
         assert client.post(path + "/property", json=dict(value=65.2, quality="good")).is_success
         edge = dict(relation_id="m", relation_type_id="mount", source_id=child, target_id=root,
                     evidence="装配记录", verification="confirmed")
         assert client.put("/api/relations/m", json=edge).is_success
-        assert client.patch(path, json=dict(parent_id=None, properties={"slot": "B"})).is_success
+        assert client.patch(path, json=dict(group_id=None, properties={"slot": "B"})).is_success
         device["properties"] = []
         removal = client.post("/api/schema/validate", json=schema).json()["removed"][0]
         assert removal["ids"] == [child] and removal["name"] == "位置"
@@ -70,7 +70,7 @@ def test_studio_empty_model_to_subtree_preview(tmp_path):
         assert tree["property_values"][child]["slot"] == "B"
         assert tree["relations"]["m"] == edge
         assert tree["signals"][child]["history"]["mode"] == "on_change"
-        assert next(n for n in tree["nodes"] if n["node_id"] == child)["parent_id"] is None
+        assert next(n for n in tree["nodes"] if n["node_id"] == child)["group_id"] is None
         preview = client.get(path + "/delete-preview").json()
         assert preview["ids"] == [child] and preview["relations"] == ["m"]
         assert client.delete(path, params={"revision": preview["structure_revision"]}).is_success

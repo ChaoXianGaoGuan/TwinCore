@@ -279,6 +279,10 @@ async function confirm() {
               · {{ qualities[current.sample.quality] }} ·
               {{ current.sample.source_id }}
             </dd>
+            <dt>测量时间</dt>
+            <dd>
+              {{ current.sample?.source_at == null ? '—' : dateTime(current.sample.source_at) }}
+            </dd>
             <dt>采集时间</dt>
             <dd>{{ dateTime(current.sample.collected_at) }}</dd></template
           >

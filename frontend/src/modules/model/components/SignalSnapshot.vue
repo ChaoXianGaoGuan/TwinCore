@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { observedAt } from '../../../shared/time.ts'
 import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { histories, type Signal, type Reading } from '../../../shared/model'
 import { kinds, qualities } from '../../../shared/format'
@@ -35,7 +36,7 @@ const emit = defineEmits<{ sample: [] }>()
     <div class="sample" v-if="reading">
       <MeasurementValue :reading="reading" :signal="signal" expandable />　<small
         >{{ qualities[reading.quality] ?? reading.quality }} ·
-        {{ new Date(reading.collected_at * 1000).toLocaleString() }}</small
+        {{ new Date(observedAt(reading) * 1000).toLocaleString() }}</small
       >
     </div>
     <p class="empty" v-else>尚未采样</p>

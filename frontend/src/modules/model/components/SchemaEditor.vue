@@ -38,7 +38,6 @@ const entity = ref<EntityType>(
           name: '',
           description: '',
           properties: [],
-          allowed_children: null,
           capabilities: { timeseries_signal: 'disabled', connection_status: 'disabled' },
         },
   ),
@@ -51,6 +50,7 @@ const relation = ref<Kind>(
           relation_type_id: '',
           name: '',
           inverse_name: '',
+          semantic: 'generic',
           directed: true,
           source_types: [],
           target_types: [],
@@ -65,14 +65,6 @@ const options = computed(() => {
   if (create && !props.relation) list.push({ id: identifier.value, name: '当前类型' })
   return list
 })
-const scope = ref(
-  entity.value.allowed_children === null
-    ? 'any'
-    : entity.value.allowed_children.length
-      ? 'limited'
-      : 'leaf',
-)
-const children = ref(entity.value.allowed_children ?? [])
 const endpoints = ['source_types', 'target_types'] as const
 const instances = base.nodes.filter((n) => !create && !props.relation && n.type_id === id)
 const edges = index.edges.filter((e) => !create && props.relation && e.relation_type_id === id)
@@ -80,9 +72,6 @@ const uses = props.relation ? edges.length : instances.length
 const refs = props.relation
   ? []
   : [
-      ...base.template.entity_types
-        .filter((t) => t.type_id !== id && t.allowed_children?.includes(id))
-        .map((t) => '上级类型 · ' + t.name),
       ...base.template.relation_types
         .filter((k) => [...k.source_types, ...k.target_types].includes(id))
         .map((k) => '关系类型 · ' + k.name),
@@ -134,13 +123,10 @@ function prepare() {
   } else {
     const types = schema.entity_types
     if (create && index.types.has(stable)) throw Error('实体类型标识已存在')
-    if (!remove && scope.value === 'limited' && !children.value.length)
-      throw Error('请勾选允许的下级类型')
     const item = {
       ...entity.value,
       type_id: stable,
       name: entity.value.name.trim(),
-      allowed_children: scope.value === 'any' ? null : scope.value === 'leaf' ? [] : children.value,
       properties: entity.value.properties.map((p) => ({
         ...p,
         name: p.name.trim(),
@@ -224,6 +210,7 @@ async function submit() {
         已有实例缺少时序能力时会补齐为无单位数值测点。
       </p>
       <p v-if="props.relation && !remove">
+        {{ relation.semantic === 'measurement' ? '监测' : '普通关系' }} ·
         {{ relation.directed ? '有向' : '无向' }} · 反向名称 {{ relation.inverse_name || '未设置' }}
       </p>
     </template>
@@ -240,18 +227,33 @@ async function submit() {
     </template>
     <template v-else>
       <label>类型名称<input required v-model.trim="label.name" maxlength="120" /></label>
-      <label
-        >类型标识<input
-          v-model.trim="identifier"
-          required
-          :disabled="!create"
-          pattern="[a-zA-Z][a-zA-Z0-9_\-]{0,63}"
-          title="英文字母开头，仅用字母、数字、下划线和短横线，最多 64 位"
-      /></label>
+      <details>
+        <summary>技术信息</summary>
+        <label
+          >类型标识<input
+            v-model.trim="identifier"
+            required
+            :disabled="!create"
+            pattern="[a-zA-Z][a-zA-Z0-9_\-]{0,63}"
+            title="英文字母开头，仅用字母、数字、下划线和短横线，最多 64 位"
+        /></label>
+      </details>
       <template v-if="props.relation">
         <div class="fields">
           <label
-            >方向性<select v-model="relation.directed">
+            >关系语义<select
+              v-model="relation.semantic"
+              @change="relation.semantic === 'measurement' && (relation.directed = true)"
+            >
+              <option value="generic">普通关系</option>
+              <option value="measurement">监测 · 测点 → 被测实例</option>
+            </select></label
+          >
+          <label
+            >方向性<select
+              v-model="relation.directed"
+              :disabled="relation.semantic === 'measurement'"
+            >
               <option :value="true">有向</option>
               <option :value="false">无向</option>
             </select></label
@@ -283,18 +285,6 @@ async function submit() {
             >连接状态<select v-model="entity.capabilities.connection_status">
               <option v-for="(v, k) in policies" :value="k">{{ v }}</option>
             </select></label
-          >
-        </div>
-        <label
-          >允许的下级类型<select v-model="scope">
-            <option value="any">不限</option>
-            <option value="leaf">不允许下级</option>
-            <option value="limited">指定类型</option>
-          </select></label
-        >
-        <div class="choices" v-if="scope === 'limited'">
-          <label v-for="t in options" :key="t.id" class="check"
-            ><input type="checkbox" v-model="children" :value="t.id" />{{ t.name }}</label
           >
         </div>
         <div class="bar propbar">

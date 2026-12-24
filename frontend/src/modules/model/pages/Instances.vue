@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import { Box, Plus, Pencil, ChevronRight, Activity, Boxes } from 'lucide-vue-next'
+import Panel from '../../../shared/components/Panel.vue'
 import EntityTree from '../../../shared/components/EntityTree.vue'
 import TechnicalInfo from '../../../shared/components/TechnicalInfo.vue'
 import RelationEditor from '../components/RelationEditor.vue'
@@ -34,7 +35,77 @@ function startCreate(id: unknown) {
 const panel = ref<'new' | 'edit' | 'delete' | 'sample'>()
 const focus = computed(() => index.value?.nodes.get(selected.value))
 const type = computed(() => focus.value && index.value?.types.get(focus.value.type_id))
-const children = computed(() => index.value?.children.get(selected.value) ?? [])
+const measurements = computed(() =>
+  [...(index.value?.measurements.get(selected.value) ?? [])].map(
+    (id) => index.value!.nodes.get(id)!,
+  ),
+)
+const folder = computed(() => index.value?.groups.get(selected.value))
+const members = ref<string[]>([])
+const measure = ref(false)
+const actions = { create: '新建组合', edit: '编辑组合', move: '移动到组合', dissolve: '解散组合' }
+type Action = keyof typeof actions
+const form = ref<{
+  action: Action
+  name: string
+  description: string
+  parent_group_id: string | null
+  group_id?: string
+  members: string[]
+  revision: number
+}>()
+const groupError = ref('')
+function organize(action: Action, ids = members.value, destination?: string | null) {
+  const g = folder.value
+  groupError.value = ''
+  const target =
+    destination !== undefined ? destination : (g?.group_id ?? focus.value?.group_id ?? null)
+  const invalid =
+    target && index.value!.path(index.value!.rows.get(target)!).some((n) => ids.includes(n.node_id))
+  form.value = {
+    action,
+    revision: data.value!.structure_revision,
+    group_id: ['edit', 'dissolve'].includes(action) ? g?.group_id : undefined,
+    members: ['create', 'move'].includes(action) ? [...ids] : [],
+    name: action === 'edit' ? g!.name : '',
+    description: action === 'edit' ? g!.description : '',
+    parent_group_id: action === 'create' || action === 'move' ? (invalid ? null : target) : null,
+  }
+}
+function dropItems(ids: string[], target: string) {
+  if (index.value!.path(index.value!.rows.get(target)!).some((n) => ids.includes(n.node_id)))
+    return tell('无法把组合拖入自身的下级')
+  if (index.value!.groups.has(target)) organize('move', ids, target)
+  else organize('create', [...ids, target], index.value!.nodes.get(target)!.group_id)
+}
+async function submitGroup() {
+  const command = form.value!
+  const parent = folder.value?.parent_group_id
+  try {
+    const result = await twin.mutate<{ group_id: string | null }>(data.value!, 'groups', 'POST', {
+      ...command,
+      name: command.name.trim() || undefined,
+    })
+    members.value = []
+    form.value = undefined
+    tell(actions[command.action] + '成功')
+    pick(
+      command.action === 'dissolve'
+        ? (parent ?? '')
+        : (result.group_id ?? command.parent_group_id ?? command.members[0]),
+    )
+  } catch (e) {
+    groupError.value = (e as Error).message
+  }
+}
+function addMeasurement() {
+  if (
+    ![...index.value!.types.values()].some((t) => t.capabilities.timeseries_signal !== 'disabled')
+  )
+    return tell('请先创建具有时序数据能力的实体类型')
+  measure.value = true
+  panel.value = 'new'
+}
 const direct = computed(
   () => index.value?.edges.filter((e) => [e.source_id, e.target_id].includes(selected.value)) ?? [],
 )
@@ -55,9 +126,11 @@ watch(
   [index, () => route.query.id],
   ([now, key]) => {
     if (!now || !['instances', 'graph'].includes(String(route.name))) return
+    members.value = members.value.filter((id) => now.rows.has(id))
     const id = typeof key === 'string' ? key : selected.value
-    const next = now.nodes.has(id) ? id : (now.children.get(null)?.[0]?.node_id ?? '')
+    const next = now.rows.has(id) ? id : (now.children.get(null)?.[0]?.node_id ?? '')
     if (next !== selected.value) {
+      measure.value = false
       editor.value = undefined
       panel.value = undefined
     }
@@ -68,10 +141,12 @@ watch(
 )
 watch(() => route.query.create, startCreate, { immediate: true })
 function closePanel() {
+  measure.value = false
   panel.value = undefined
   preset.value = undefined
 }
 function done(id: string) {
+  measure.value = false
   preset.value = undefined
   panel.value = undefined
   pick(id)
@@ -102,16 +177,66 @@ function attribute(id: string, unit: string) {
   <main v-if="data && index">
     <div v-if="mobileTree" class="shade" @click="mobileTree = false" />
     <EntityTree
-      v-if="focus"
+      v-model:members="members"
+      :organize="!graph"
+      @drop-items="dropItems"
       :class="{ visible: mobileTree }"
-      :focus="focus.node_id"
+      :focus="selected"
       :index="index"
       :signals="data.signals"
       @pick="pick"
-    />
+    >
+      <template #tools v-if="!graph">
+        <div class="group-tools">
+          <button class="text" @click="organize('create')"><Plus />新建组合</button>
+          <button v-if="members.length" class="text" @click="organize('move', members, null)">
+            移动 {{ members.length }} 项
+          </button>
+          <button v-if="members.length" class="text" @click="members = []">清空</button>
+        </div>
+      </template>
+    </EntityTree>
     <div class="workspace">
-      <ModelTabs @sidebar="mobileTree = !!focus" />
-      <section v-if="!focus || !type" class="welcome">
+      <ModelTabs @sidebar="mobileTree = true" />
+      <div v-if="folder" class="pad">
+        <div class="crumb">{{ index.label(selected, true) }}</div>
+        <section class="card">
+          <div class="bar">
+            <h1>{{ folder.name }}</h1>
+            <small>组合</small>
+          </div>
+          <div class="group-tools" v-if="!graph">
+            <button class="btn primary" v-if="index.types.size" @click="panel = 'new'">
+              新建实例
+            </button>
+            <button class="btn" v-else @click="router.push('/types')">新建实体类型</button>
+            <button class="btn" @click="organize('create', [])">新建子组合</button>
+            <button class="btn" @click="organize('edit')">编辑组合</button>
+            <button class="btn" @click="organize('move', [selected], null)">移动组合</button>
+            <button class="btn remove" @click="organize('dissolve')">解散组合</button>
+          </div>
+          <p class="group-tools">
+            {{
+              graph
+                ? '请选择实例查看业务关系。'
+                : folder.description || '将实例拖入组合，或勾选多项后移动。'
+            }}
+          </p>
+          <table>
+            <tbody>
+              <tr v-for="n in index.children.get(selected)" :key="n.node_id">
+                <td>
+                  <button class="text" @click="pick(n.node_id)">
+                    {{ index.shortLabel(n.node_id) }}
+                  </button>
+                </td>
+                <td>{{ index.types.get(n.type_id)?.name ?? '组合' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+      <section v-else-if="!focus || !type" class="welcome">
         <div class="tile"><Boxes /></div>
         <h1>当前模型还没有实例</h1>
         <p>
@@ -160,14 +285,14 @@ function attribute(id: string, unit: string) {
               </div>
             </div>
             <div>
-              <small>所属实体</small>
-              <button class="text" v-if="focus.parent_id" @click="pick(focus.parent_id)">
-                {{ index.nodes.get(focus.parent_id)?.name }}
+              <small>所属组合</small>
+              <button class="text" v-if="focus.group_id" @click="pick(focus.group_id)">
+                {{ index.groups.get(focus.group_id)?.name }}
               </button>
               <strong v-else>根实例</strong>
             </div>
             <div>
-              <small>直接下级</small><strong>{{ children.length }}</strong>
+              <small>关联测点</small><strong>{{ measurements.length }}</strong>
             </div>
             <div>
               <small>时序数据</small><strong>{{ signal ? '有' : '无' }}</strong>
@@ -175,12 +300,13 @@ function attribute(id: string, unit: string) {
           </section>
           <div class="meta-row" v-if="!graph">
             <button
-              v-if="signal || children.length"
+              v-if="signal || measurements.length"
               class="text"
               @click="router.push({ name: 'live', query: { id: selected } })"
             >
               <Activity />实时监控
             </button>
+            <button class="text" @click="addMeasurement"><Plus />新建关联测点</button>
             <TechnicalInfo :fields="{ '实例 ID': focus.node_id, '类型 ID': focus.type_id }" />
             <small v-if="Object.hasOwn(data.connections, selected)"
               >连接状态　{{
@@ -192,7 +318,7 @@ function attribute(id: string, unit: string) {
               }}</small
             >
           </div>
-          <div v-if="!graph" class="pair" :class="{ split: children.length }">
+          <div v-if="!graph" class="pair" :class="{ split: measurements.length }">
             <section class="card">
               <div class="bar">
                 <h2>
@@ -218,10 +344,10 @@ function attribute(id: string, unit: string) {
               </table>
               <p class="empty" v-else>此类型未定义静态属性</p>
             </section>
-            <section class="card" v-if="children.length">
+            <section class="card" v-if="measurements.length">
               <div class="bar">
                 <h2>
-                  下级实体 <b>{{ children.length }}</b>
+                  关联测点 <b>{{ measurements.length }}</b>
                 </h2>
               </div>
               <table>
@@ -232,7 +358,7 @@ function attribute(id: string, unit: string) {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="n in children" :key="n.node_id">
+                  <tr v-for="n in measurements" :key="n.node_id">
                     <td>
                       <button class="text" @click="pick(n.node_id)">
                         {{ index.shortLabel(n.node_id) }}
@@ -277,7 +403,7 @@ function attribute(id: string, unit: string) {
               </div>
             </div>
             <p>
-              直接下级 <strong>{{ children.length }}</strong>
+              关联测点 <strong>{{ measurements.length }}</strong>
             </p>
             <p>
               直接关系 <strong>{{ direct.length }}</strong>
@@ -311,7 +437,45 @@ function attribute(id: string, unit: string) {
       @submit="submit"
     />
 
+    <Panel
+      v-if="form"
+      :title="actions[form.action]"
+      :action="actions[form.action]"
+      :busy="busy"
+      :error="groupError"
+      :danger="form.action === 'dissolve'"
+      @submit="submitGroup"
+      @close="form = undefined"
+    >
+      <template v-if="form.action === 'create' || form.action === 'edit'">
+        <label>组合名称<input v-model.trim="form.name" required maxlength="120" /></label>
+        <label>描述<input v-model="form.description" /></label>
+      </template>
+      <label v-if="form.action === 'create' || form.action === 'move'"
+        >上级组合
+        <select v-model="form.parent_group_id">
+          <option :value="null">无 · 根目录</option>
+          <option
+            v-for="g in index.groups.values()"
+            :key="g.group_id"
+            :value="g.group_id"
+            :disabled="
+              index.path(index.rows.get(g.group_id)!).some((n) => form?.members.includes(n.node_id))
+            "
+          >
+            {{ index.label(g.group_id, true) }}
+          </option>
+        </select>
+      </label>
+      <p v-if="form.action === 'dissolve'">
+        解散「{{ folder?.name }}」后，直接成员和子组合将移至上一级。所有实例、关系和历史均保留。
+      </p>
+      <p v-if="form.members.length">移动 {{ form.members.length }} 项</p>
+      <div v-for="key in form.members" :key="key">{{ index.label(key, true) }}</div>
+    </Panel>
     <NodePanel
+      :measure="measure"
+      :group-id="folder?.group_id"
       v-if="panel"
       :mode="panel"
       :preset="preset"
@@ -321,3 +485,13 @@ function attribute(id: string, unit: string) {
     />
   </main>
 </template>
+
+<style scoped>
+.group-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+}
+</style>

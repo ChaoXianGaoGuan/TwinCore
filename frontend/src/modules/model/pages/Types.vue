@@ -154,22 +154,12 @@ watch(
             <p v-else class="empty">暂无静态属性</p>
           </section>
           <section class="card">
-            <div class="bar"><h2>能力策略与归属</h2></div>
+            <div class="bar"><h2>能力策略</h2></div>
             <dl>
               <dt>时序数据</dt>
               <dd>{{ policies[entity.capabilities.timeseries_signal] }}</dd>
               <dt>连接状态</dt>
               <dd>{{ policies[entity.capabilities.connection_status] }}</dd>
-              <dt>允许的下级</dt>
-              <dd>
-                {{
-                  entity.allowed_children === null
-                    ? '不限'
-                    : entity.allowed_children.length
-                      ? names(entity.allowed_children)
-                      : '不允许下级'
-                }}
-              </dd>
               <dt>类型描述</dt>
               <dd>{{ entity.description || '—' }}</dd>
             </dl>
@@ -190,7 +180,7 @@ watch(
               <thead>
                 <tr>
                   <th>名称</th>
-                  <th>所属实体</th>
+                  <th>所属组合</th>
                   <th>时序数据</th>
                 </tr>
               </thead>
@@ -201,7 +191,7 @@ watch(
                       {{ index.label(n.node_id) }}
                     </button>
                   </td>
-                  <td>{{ n.parent_id ? index.nodes.get(n.parent_id)?.name : '根实例' }}</td>
+                  <td>{{ n.group_id ? index.groups.get(n.group_id)?.name : '根实例' }}</td>
                   <td>{{ Object.hasOwn(twin.data!.signals, n.node_id) ? '有' : '无' }}</td>
                 </tr>
               </tbody>
@@ -213,6 +203,8 @@ watch(
           <section class="card">
             <div class="bar"><h2>关系约束</h2></div>
             <dl>
+              <dt>关系语义</dt>
+              <dd>{{ kind.semantic === 'measurement' ? '监测 · 测点 → 被测实例' : '普通关系' }}</dd>
               <dt>方向性</dt>
               <dd>{{ kind.directed ? '有向' : '无向 · 两端可互换' }}</dd>
               <dt>反向名称</dt>
@@ -268,11 +260,7 @@ watch(
         <div class="tile"><component :is="relation ? Network : Layers" /></div>
         <h1>创建第一个{{ title }}</h1>
         <p>
-          {{
-            relation
-              ? '定义业务关系的方向和两端允许的实体类型。'
-              : '为实例定义属性、能力和下级类型。'
-          }}
+          {{ relation ? '定义业务关系的方向和两端允许的实体类型。' : '为实例定义属性和能力。' }}
         </p>
         <button class="btn primary" @click="mode = 'new'">新建{{ title }}</button>
       </section>

@@ -81,6 +81,10 @@ class Mapping:
             if len(set(self.ids.values())) != len(self.ids):
                 raise ValueError("映射中存在重复的内部 ID")
 
+    def directory_keys(self):
+        """附加的设备组合和监测边不参与上游增删比对。"""
+        return {key for key in self.ids if not key.startswith(("group:", "edge:"))}
+
     def save(self, ids, pending=None):
         """完整写完再替换，保留已删除实体的映射以识别用户删除。"""
         self.path.parent.mkdir(parents=True, exist_ok=True)

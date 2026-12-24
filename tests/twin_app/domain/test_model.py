@@ -16,7 +16,7 @@ def template():
             dict(property_id="day", name="日期", value_type="date"),
             dict(property_id="color", name="颜色", value_type="enum", choices=["红", "蓝"]),
         ], capabilities=dict(timeseries_signal="optional", connection_status="optional")),
-        dict(type_id="stand", name="支架", allowed_children=[]),
+        dict(type_id="stand", name="支架"),
     ], relation_types=[dict(relation_type_id="mount", name="安装于",
                             source_types=["optic"], target_types=["stand"])])
 
@@ -60,10 +60,10 @@ def test_tree_and_relation_constraints(client):
     schema = template()
     assert client.put("/api/schema", json=schema).is_success
     for key, kind, parent in [("a","optic",None), ("b","optic","a"), ("c","stand",None)]:
-        assert client.post("/api/nodes", json=dict(name=key, node_id=key, type_id=kind, parent_id=parent)).is_success
+        assert client.post("/api/nodes", json=dict(name=key, node_id=key, type_id=kind)).is_success
     for target in ["a","b","c"]:
         assert client.patch("/api/nodes/a", json=dict(parent_id=target)).status_code == 422
-    assert client.patch("/api/nodes/b", json=dict(parent_id=None)).is_success
+    assert client.patch("/api/nodes/b", json=dict(group_id=None)).is_success
     url = "/api/relations/link"
     edge = dict(relation_id="link", relation_type_id="mount", source_id="b", target_id="a")
     assert client.put(url, json=edge).status_code == 422
@@ -84,7 +84,7 @@ def test_tree_and_relation_constraints(client):
     assert preview["relations"] == ["link"]
     assert client.delete("/api/nodes/b", params=dict(revision=preview["structure_revision"])).is_success
     restored = service.store.restore(TwinSchema(name="测试"))
-    assert not restored.core.relations and set(restored.core.roots()) == {"a","c"}
+    assert not restored.core.relations and set(restored.core.nodes) == {"a","c"}
 
 
 def test_capability_lifecycle(client):

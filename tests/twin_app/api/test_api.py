@@ -1,6 +1,7 @@
 def test_empty_model(client):
     tree = client.get("/api/tree").json()
-    assert tree["template"]["entity_types"] == tree["template"]["relation_types"] == tree["nodes"] == []
+    assert tree["template"]["entity_types"] == tree["groups"] == tree["nodes"] == []
+    assert [k["semantic"] for k in tree["template"]["relation_types"]] == ["measurement"]
     assert "bindings" not in tree and "missing" not in tree
 
 
@@ -14,7 +15,7 @@ def test_structure(client, example):
     assert client.post("/api/nodes", json=root).status_code == 409
     assert (
         client.post(
-            "/api/nodes", json=dict(name="跨层", parent_id="a", type_id="device")
+            "/api/nodes", json=dict(name="跨层", type_id="device")
         ).status_code
         == 201
     )
@@ -27,7 +28,7 @@ def test_structure(client, example):
     url = "/api/nodes/a"
     preview = client.get(url + "/delete-preview").json()
     assert client.post(
-        "/api/nodes", json=dict(name="子", parent_id="a", type_id="module")
+        "/api/nodes", json=dict(name="子", type_id="module")
     ).is_success
     assert (
         client.delete(
@@ -42,7 +43,7 @@ def test_structure(client, example):
                 url, params={"revision": updated["structure_revision"]}
             ).json()
         )
-        == 3
+        == 1
     )
     assert client.post("/api/nodes", json=root).status_code == 409
 

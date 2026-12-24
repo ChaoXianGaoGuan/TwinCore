@@ -1,3 +1,4 @@
+import { timelineAt } from '../../shared/time.ts'
 import type { Reading } from '../../shared/model'
 
 export function atTime(rows: Reading[], at: number) {
@@ -5,7 +6,7 @@ export function atTime(rows: Reading[], at: number) {
     hi = rows.length
   while (lo < hi) {
     const mid = (lo + hi) >> 1
-    if (rows[mid].collected_at <= at) lo = mid + 1
+    if (timelineAt(rows[mid]) <= at) lo = mid + 1
     else hi = mid
   }
   return rows[lo - 1] as Reading | undefined
@@ -24,7 +25,7 @@ export function blocked(gaps: Gap[], at: number, previous = at) {
 export function readingAt(series: { items: Reading[]; gaps: Gap[] } | undefined, at: number) {
   if (!series) return
   const row = atTime(series.items, at)
-  if (row && !blocked(series.gaps, at, row.collected_at)) return row
+  if (row && !blocked(series.gaps, at, timelineAt(row))) return row
 }
 
 export function stats(rows: Reading[]) {

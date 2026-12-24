@@ -1,12 +1,12 @@
 from collections.abc import Callable
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import Field
 
 from ..domain.alerts import AlarmRule
-from ..domain.core import Relation
-from ..domain.ontology import EntityType, Key, Name, Record, Scalar, TwinSchema
+from ..domain.core import Group, Relation
+from ..domain.ontology import RelationType, EntityType, Key, Name, Record, Scalar, TwinSchema
 from ..domain.signals import HistoryPolicy, NumberDisplay
 from ..domain.state import NewNode
 from ..application.service import TwinService
@@ -22,13 +22,15 @@ class Edit(Record):
     history: HistoryPolicy | None = None
     source_id: Key | None = None
     name: Name | None = None
-    parent_id: Name | None = None
+    group_id: Name | None = None
     properties: dict[Key, Scalar] | None = None
     signal: ManualSignal | Literal[False] | None = None
     connection: bool | None = None
 
 
 class Create(Record):
+    target_id: Name | None = None
+    measurement_type: Key | None = None
     display: NumberDisplay | None = None
     history: HistoryPolicy | None = None
     source_id: Key = "manual"
@@ -37,12 +39,25 @@ class Create(Record):
     connection: bool = False
     node_id: Key | None = None
     type_id: Key
-    parent_id: Name | None = None
+    group_id: Name | None = None
     unit: str = ""
     value_type: Literal["number", "boolean", "string"] | None = None
 
 
+class Organization(Record):
+    action: Literal["create", "edit", "dissolve", "move"]
+    revision: int
+    name: Name | None = None
+    description: str = ""
+    group_id: Name | None = None
+    parent_group_id: Name | None = None
+    members: list[Name] = Field(default_factory=list)
+
+
 class ModelBatch(Record):
+    groups: list[Group] = Field(default_factory=list)
+    relation_types: list[RelationType] = Field(default_factory=list)
+    relations: list[Relation] = Field(default_factory=list)
     model_id: Name
     revision: int
     entity_types: list[EntityType] = Field(default_factory=list)
@@ -52,6 +67,10 @@ class ModelBatch(Record):
 
 def build_router(service: Callable[[], TwinService]) -> APIRouter:
     router = APIRouter()
+
+    @router.post("/api/groups")
+    def organize(command: Organization):
+        return service().organize(**command.model_dump())
 
     # 读取当前生效的实体和关系类型模板。
     @router.get("/api/schema")
@@ -78,14 +97,14 @@ def build_router(service: Callable[[], TwinService]) -> APIRouter:
     @router.post("/api/model/batch")
     def add_batch(batch: ModelBatch):
         return service().add_batch(batch.model_id, batch.revision, batch.entity_types,
-                                   batch.entries, batch.rules)
+                                   batch.entries, batch.rules, batch.groups, batch.relations, batch.relation_types)
 
     # 按请求创建人工实例，成功后返回节点及其最终标识。
     @router.post("/api/nodes", status_code=201)
     def create(node: Create):
         return service().create_node(**node.model_dump())
 
-    # 仅提交待改字段，显式 parent_id=null 表示移动到根。
+    # 仅提交待改字段，显式 group_id=null 表示移动到根。
     @router.patch("/api/nodes/{key}")
     def edit(key: str, payload: Edit):
         return service().edit_node(key, **payload.model_dump(exclude_unset=True))
@@ -104,14 +123,14 @@ def build_router(service: Callable[[], TwinService]) -> APIRouter:
         service().change_relation(rid, None)
         return {"ok": True}
 
-    # 列出整棵待删除子树并提供确认删除所需的结构版本号。
+    # 列出待删除实例并提供确认删除所需的结构版本号。
     @router.get("/api/nodes/{key}/delete-preview")
-    def preview(key: str):
-        return service().preview(key)
+    def preview(key: str, points: list[str] = Query(default=[])):
+        return service().preview(key, points)
 
-    # 校验预览版本后删除子树，返回已删除的节点标识。
+    # 校验预览版本后删除实例，返回已删除的节点标识。
     @router.delete("/api/nodes/{key}")
-    def delete(key: str, revision: int):
-        return service().delete(key, revision)
+    def delete(key: str, revision: int, points: list[str] = Query(default=[])):
+        return service().delete(key, revision, points)
 
     return router

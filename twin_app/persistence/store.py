@@ -4,6 +4,7 @@
 防止同名新节点继承旧数据。只在最外层方法开启事务，内部助手不提交。
 """
 
+from datetime import datetime
 import json
 import sqlite3
 import time
@@ -13,7 +14,7 @@ from uuid import uuid4
 from ..domain.alerts import AlarmRule, Condition
 from ..domain.changes import ChangeSet
 from ..events.contracts import AlarmChanged
-from ..domain.core import Relation, TwinCore, TwinNode
+from ..domain.core import Group, Relation, TwinCore, TwinNode
 from ..domain.signals import LatestValue, SignalConfig
 from ..domain.state import ConnectionState, State
 from ..domain.ontology import TwinSchema
@@ -32,6 +33,7 @@ class TwinStore:
             CREATE TABLE IF NOT EXISTS template(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS instances(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS property_values(id TEXT PRIMARY KEY, body TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS model_groups(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS relations(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS signal_configs(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS connection_states(id TEXT PRIMARY KEY, body TEXT NOT NULL);
@@ -43,7 +45,6 @@ class TwinStore:
                 seq INTEGER PRIMARY KEY, node TEXT, body TEXT, late INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS by_node ON samples(node,seq DESC);
-            CREATE INDEX IF NOT EXISTS by_capture ON samples(node,json_extract(body,'$.collected_at'),seq);
             CREATE TABLE IF NOT EXISTS incidents(
               id INTEGER PRIMARY KEY, topic TEXT, message TEXT, created REAL,
               active INTEGER DEFAULT 1, acknowledged INTEGER DEFAULT 0
@@ -61,7 +62,45 @@ class TwinStore:
                 if name not in columns:
                     self.db.execute(f"ALTER TABLE incidents ADD COLUMN {name} {kind}")
             self.db.execute("INSERT OR IGNORE INTO model VALUES(1,?)", (uuid4().hex,))
+            self._prepare_timeline()
         self.model_id = self.db.execute("SELECT uid FROM model").fetchone()[0]
+
+    def _prepare_timeline(self):
+        """一次性规范化旧库时间。样本与告警证据使用相同的派生时间，迁移与建索引同事务。"""
+        for table in ("samples", "incident_samples"):
+            if any(row["name"] == "timeline_at" for row in self.db.execute(f"PRAGMA table_xinfo({table})")):
+                continue
+            rows = self.db.execute(f"""SELECT rowid, body FROM {table}
+                                    WHERE json_type(body,'$.source_at')='text'""")
+            for uid, body in rows:
+                item = json.loads(body)
+                raw = item["source_at"]
+                # 旧库曾支持带时区的 ISO、十位秒或十三位毫秒。
+                try:
+                    if raw.isdigit() and len(raw) in (10, 13):
+                        stamp = int(raw) / (1000 if len(raw) == 13 else 1)
+                    else:
+                        parsed = datetime.fromisoformat(raw)
+                        stamp = parsed.timestamp() if parsed.tzinfo else None
+                except (ValueError, OverflowError, OSError):
+                    stamp = None
+                item["source_at"] = stamp
+                self.db.execute(f"UPDATE {table} SET body=? WHERE rowid=?", (json.dumps(item), uid))
+            self.db.execute(f"""ALTER TABLE {table} ADD COLUMN timeline_at REAL GENERATED ALWAYS AS (
+                CASE WHEN json_extract(body,'$.quality')='good'
+                     THEN coalesce(json_extract(body,'$.source_at'),json_extract(body,'$.collected_at'))
+                     ELSE json_extract(body,'$.collected_at') END) VIRTUAL""")
+        self.db.execute("DROP INDEX IF EXISTS by_capture")
+        self.db.execute("CREATE INDEX IF NOT EXISTS by_observation ON samples(node,timeline_at,seq)")
+        self.db.execute("""CREATE INDEX IF NOT EXISTS by_identity ON samples(
+            node,json_extract(body,'$.source_id'),json_extract(body,'$.observation_id'))
+            WHERE json_extract(body,'$.observation_id') IS NOT NULL AND json_extract(body,'$.quality')='good'""")
+
+    def has_observation(self, key, source, identity):
+        """只检查已提交的正常观测，允许失败重试及跨重启去重。"""
+        return self.db.execute("""SELECT 1 FROM samples WHERE node=? AND json_extract(body,'$.source_id')=?
+            AND json_extract(body,'$.observation_id')=? AND json_extract(body,'$.quality')='good' LIMIT 1""",
+            (key, source, identity)).fetchone() is not None
 
     def latest(self, key: str):
         """重启时跳过仅供追溯的迟到样本。"""
@@ -88,7 +127,7 @@ class TwinStore:
         if any(key != node.node_id for key, node in nodes.items()):
             raise ValueError("节点索引与标识不一致")
         state = State(
-            core=TwinCore(schema, nodes, self._load("relations", Relation)),
+            core=TwinCore(schema, nodes, self._load("relations", Relation), self._load("model_groups", Group)),
             property_values={k: json.loads(body) for k, body in
                              self.db.execute("SELECT id,body FROM property_values")},
             signals=self._load("signal_configs", SignalConfig),
@@ -150,6 +189,10 @@ class TwinStore:
             if plan.schema is not None:
                 self.db.execute("INSERT OR REPLACE INTO template VALUES(1,?)",
                                 (plan.schema.model_dump_json(),))
+            for gid, group in plan.groups:
+                self._put("model_groups", gid, group)
+            for node in plan.moves:
+                self._put("instances", node.node_id, node)
             for rid, relation in plan.relations:
                 self._put("relations", rid, relation)
             for item in plan.nodes:
@@ -204,7 +247,7 @@ class TwinStore:
         history = []
         for row in reversed(rows.fetchall()):
             sample = LatestValue.model_validate_json(row["body"])
-            history.append(dict(**sample.model_dump(), late=bool(row["late"])) if include_late else sample)
+            history.append(dict(**sample.model_dump(), timeline_at=sample.timeline_at, late=bool(row["late"])) if include_late else sample)
         return history
 
     def incidents(self):

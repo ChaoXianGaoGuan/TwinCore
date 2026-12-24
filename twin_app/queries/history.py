@@ -9,7 +9,7 @@ from statistics import median
 from .base import ReadOnlyQueries
 
 LIMIT = 10_000
-STAMP = "json_extract(body,'$.collected_at')"
+STAMP = "timeline_at"
 WINDOW = f"FROM samples WHERE node=? AND {STAMP}>=? AND {STAMP}<?"
 
 
@@ -28,7 +28,7 @@ def _gaps(db, key, start, end, rows):
     policy = signal.get("history", {})
     if policy.get("mode") not in ("all", "interval") or signal.get("source_id") != source:
         return gaps
-    pairs = [(a["collected_at"], b["collected_at"]) for a, b in zip(rows, rows[1:])]
+    pairs = [(a["timeline_at"], b["timeline_at"]) for a, b in zip(rows, rows[1:])]
     steps = [b - a for a, b in pairs if b > a]
     if len(steps) >= 5:
         period = median(steps)
@@ -50,9 +50,9 @@ def _series(db, key, start, end):
     items = []
     total = good = 0
     low = high = None
-    sql = f"SELECT body,late {WINDOW} ORDER BY {STAMP},seq"
-    for body, late in db.execute(sql, (key, start, end)):
-        row = json.loads(body)
+    sql = f"SELECT body,late,timeline_at {WINDOW} ORDER BY {STAMP},seq"
+    for body, late, timeline_at in db.execute(sql, (key, start, end)):
+        row = dict(json.loads(body), timeline_at=timeline_at)
         total += 1
         if total <= LIMIT:
             items.append(dict(row, late=bool(late)))
@@ -64,9 +64,9 @@ def _series(db, key, start, end):
         value = row["value"]
         if type(value) in (float, int):
             if low is None or value < low["value"]:
-                low = dict(value=value, at=row["collected_at"])
+                low = dict(value=value, at=row["timeline_at"])
             if high is None or value > high["value"]:
-                high = dict(value=value, at=row["collected_at"])
+                high = dict(value=value, at=row["timeline_at"])
     gaps = _gaps(db, key, start, end, items) if total <= LIMIT else []
     return dict(items=items, over_limit=total > LIMIT, gaps=gaps,
                 stats=dict(total=total, good=good, abnormal=total-good, min=low, max=high))
@@ -96,10 +96,10 @@ class HistoryQueries(ReadOnlyQueries):
             return {k: _series(db, k, start, end) for k in dict.fromkeys(node_ids)}
 
     def records(self, node_id, start, end, limit, cursor):
-        """首屏固定写入序号上界，按采集时间和序号翻页，排除之后补写的迟到记录。"""
+        """首屏固定写入序号上界，按时间轴时间和序号翻页，排除之后补写的迟到记录。"""
         filters = [node_id, start, end]
         with self._window(start, end) as db:
-            sql = f"SELECT seq,body,late {WINDOW}"
+            sql = f"SELECT seq,body,late,timeline_at {WINDOW}"
             args = filters.copy()
             if cursor is None:
                 upper = db.execute("SELECT max(seq) FROM samples").fetchone()[0]
@@ -115,5 +115,5 @@ class HistoryQueries(ReadOnlyQueries):
                 args.extend((upper, last, node_id))
             rows = db.execute(sql + f" ORDER BY {STAMP} DESC,seq DESC LIMIT ?", (*args, limit+1)).fetchall()
         following = json.dumps([upper, rows[limit-1][0], filters], ensure_ascii=False) if len(rows) > limit else None
-        return dict(items=[dict(json.loads(body), late=bool(late)) for _, body, late in rows[:limit]],
+        return dict(items=[dict(json.loads(body), late=bool(late), timeline_at=at) for _, body, late, at in rows[:limit]],
                     next_cursor=following)

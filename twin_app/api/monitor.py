@@ -55,7 +55,7 @@ def build_router(service: Callable[[], TwinService], reads: Callable[[], ReadQue
     def records(payload: Records):
         return reads().history.records(payload.node_id, payload.start, payload.end, payload.limit, payload.cursor)
 
-    # 按采集时间范围读取历史，单次最多返回 10000 条。
+    # 按观测及质量变化时间范围读取历史，单次最多返回 10000 条。
     @router.get("/api/signals/{key}/history/range")
     def history_range(key: str, start: float = Query(allow_inf_nan=False),
                       end: float = Query(allow_inf_nan=False), limit: int = Query(10000, ge=1, le=10000)):

@@ -17,7 +17,7 @@ const tableMode = computed(() => preferTable.value ?? links.value.length > 6)
       <h2>
         局部拓扑 <b>{{ links.length }}</b>
       </h2>
-      <small v-if="!tableMode">虚线为归属，点击实线上的关系名称可编辑</small>
+      <small v-if="!tableMode">点击关系名称可编辑</small>
       <button v-if="links.length" class="text" @click="preferTable = !tableMode">
         {{ tableMode ? '查看图形' : '查看列表' }}
       </button>
@@ -33,19 +33,18 @@ const tableMode = computed(() => preferTable.value ?? links.value.length > 6)
           </tr>
         </thead>
         <tbody>
-          <tr v-for="link in links" :key="link.edge?.relation_id ?? 'tree:' + link.peer.node_id">
+          <tr v-for="link in links" :key="link.edge.relation_id">
             <td>{{ focus.name }}</td>
             <td>
-              <button v-if="link.edge" class="text" @click="$emit('edit', link.edge)">
+              <button class="text" @click="$emit('edit', link.edge)">
                 {{ link.label }}<Pencil />
               </button>
-              <span v-else>包含（归属）</span>
             </td>
             <td>{{ link.direction === 'in' ? '←' : link.direction === 'out' ? '→' : '无向' }}</td>
             <td>
               <button
                 class="text"
-                :title="link.peer.node_id"
+                :title="index.label(link.peer.node_id, true)"
                 @click="$emit('pick', link.peer.node_id)"
               >
                 {{ index.label(link.peer.node_id) }}
@@ -67,7 +66,6 @@ const tableMode = computed(() => preferTable.value ?? links.value.length > 6)
           <path
             v-for="(link, i) in links"
             :key="i"
-            :stroke-dasharray="link.edge ? undefined : '6 6'"
             :d="
               'M245 ' +
               height / 2 +
@@ -86,7 +84,7 @@ const tableMode = computed(() => preferTable.value ?? links.value.length > 6)
         </svg>
         <div
           v-for="link in links"
-          :key="link.edge?.relation_id ?? 'tree:' + link.peer.node_id"
+          :key="link.edge.relation_id"
           class="graph-row"
           :style="{ top: link.y + 'px' }"
         >
@@ -96,7 +94,6 @@ const tableMode = computed(() => preferTable.value ?? links.value.length > 6)
             class="flow-arrow"
           />
           <button
-            v-if="link.edge"
             class="edge-label"
             @click="$emit('edit', link.edge)"
             :title="'编辑 ' + link.label"
@@ -104,7 +101,6 @@ const tableMode = computed(() => preferTable.value ?? links.value.length > 6)
             <span>{{ link.label }}</span
             ><Pencil />
           </button>
-          <span v-else class="edge-label muted">包含</span>
           <button
             v-if="link.first"
             :style="{ top: link.center - link.y + 'px' }"

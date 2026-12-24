@@ -10,11 +10,11 @@ from ..domain.state import ConnectionState, NewNode, State
 
 
 def manual_entry(
-    state: State, *, node_id: str, type_id: str, name: str, parent_id: str | None,
+    state: State, *, node_id: str, type_id: str, name: str, group_id: str | None,
     unit: str, value_type: str | None, connection: bool,
     properties, source_id: str, history, display=None,
 ) -> NewNode:
-    node = TwinNode(node_id=node_id, type_id=type_id, name=name, parent_id=parent_id)
+    node = TwinNode(node_id=node_id, type_id=type_id, name=name, group_id=group_id)
     config = None
     # 只有类型策略能隐式启用测点。附加配置不能替用户决定启用可选能力。
     if value_type is None and (unit or source_id != "manual" or history is not None or display is not None):
@@ -33,19 +33,33 @@ def manual_entry(
 
 def append(
     state: State, entries: Sequence[NewNode], entity_types: Sequence[EntityType],
-    rules: Sequence[AlarmRule], *, retired: Callable[[str], bool],
+    rules: Sequence[AlarmRule], *, groups=(), relations=(), relation_types=(), retired: Callable[[str], bool],
 ) -> tuple[State, list[str]]:
-    """先合并拓扑再校验属性，允许同一批次中的子节点排在父节点之前。"""
+    """先合并拓扑再校验属性，组合、实例和关系可以在同一批次互相引用。"""
     core = state.core
-    if entity_types:
-        schema = TwinSchema(name=core.schema.name, relation_types=core.schema.relation_types,
+    if entity_types or relation_types:
+        schema = TwinSchema(name=core.schema.name, relation_types=(*core.schema.relation_types, *relation_types),
                             entity_types=(*core.schema.entity_types, *entity_types))
-        core = TwinCore(schema, core.nodes, core.relations)
+    else:
+        schema = core.schema
+    combined = core.groups.copy()
+    for group in groups:
+        if group.group_id in combined or retired(group.group_id):
+            raise Conflict("组合标识已使用或封存")
+        combined[group.group_id] = group
+    edges = core.relations.copy()
+    for edge in relations:
+        if edge.relation_id in edges:
+            raise Conflict("关系标识已使用")
+        edges[edge.relation_id] = edge
     keys = [e.node.node_id for e in entries]
     for key in keys:
         if key in core.nodes or retired(key):
             raise Conflict(f"标识已使用或已封存：{key}")
-    candidate = state.candidate(core.changed([e.node for e in entries]))
+    if len(keys) != len(set(keys)):
+        raise Conflict("批次内节点标识重复")
+    candidate = state.candidate(TwinCore(schema, core.nodes | {e.node.node_id: e.node for e in entries},
+                                         edges, combined))
     for e in entries:
         key = e.node.node_id
         candidate.provision(key, e.signal, e.connection)
@@ -102,10 +116,18 @@ def edit(
     return candidate, node
 
 
-def delete(state: State, key: str, revision: int, expected: int) -> tuple[State, list[str]]:
+def deletion_ids(state: State, key: str, points=()):
+    """只能附带删除直接监测此实例的测点，默认全部保留。"""
+    state.core.get(key)
+    if not set(points) <= state.core.measurements.get(key, set()):
+        raise Conflict("所选测点与实例没有监测关系")
+    return [key, *dict.fromkeys(points)]
+
+
+def delete(state: State, key: str, revision: int, expected: int, points=()) -> tuple[State, list[str]]:
     if expected != revision:
         raise Conflict("结构已变化，请重新预览")
-    ids = state.core.subtree(key)
+    ids = deletion_ids(state, key, points)
     nodes = state.core.nodes.copy()
     for item in ids:
         del nodes[item]
@@ -113,7 +135,7 @@ def delete(state: State, key: str, revision: int, expected: int) -> tuple[State,
     edges = core.relations.copy()
     for rid in core.incident(ids):
         del edges[rid]
-    candidate = state.candidate(TwinCore(core.schema, nodes, edges))
+    candidate = state.candidate(TwinCore(core.schema, nodes, edges, core.groups))
     for item in ids:
         candidate.remove(item)
     return candidate, ids

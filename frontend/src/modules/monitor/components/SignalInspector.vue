@@ -48,6 +48,8 @@ const router = useRouter()
         <dd>{{ signal.source_id === 'manual' ? '手工录入' : signal.source_id }}</dd>
         <dt>数据质量</dt>
         <dd>{{ reading ? qualities[reading.quality] : '—' }}</dd>
+        <dt>测量时间</dt>
+        <dd>{{ reading?.source_at == null ? '—' : dateTime(reading.source_at) }}</dd>
         <dt>采集时间</dt>
         <dd>{{ reading ? dateTime(reading.collected_at) : '—' }}</dd>
         <dt>历史保存</dt>

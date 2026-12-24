@@ -1,13 +1,14 @@
 export interface Entity {
   node_id: string
   name: string
-  parent_id: string | null
+  group_id: string | null
   type_id: string
 }
 export interface Kind {
   relation_type_id: string
   name: string
   inverse_name: string
+  semantic: 'generic' | 'measurement'
   directed: boolean
   source_types: string[]
   target_types: string[]
@@ -28,7 +29,9 @@ export function relationPayload(draft: EdgeDraft, original?: Edge): EdgeDraft {
 }
 export interface Reading {
   source_id: string
-  source_at: string | null
+  source_at: number | null
+  observation_id?: string | null
+  timeline_at?: number
   late?: boolean
   value: string | number | boolean | null
   quality: string
@@ -48,6 +51,7 @@ export interface Snapshot {
   revision: number
   structure_revision: number
   template: Schema
+  groups: { group_id: string; name: string; description: string; parent_group_id: string | null }[]
   nodes: Entity[]
   relations: Record<string, Edge>
   property_values: Record<string, Record<string, string | number | boolean>>
@@ -60,26 +64,37 @@ export interface Snapshot {
 
 export function indexModel(data: Snapshot) {
   const nodes = new Map(data.nodes.map((n) => [n.node_id, n]))
+  // 组合仅在树的展示索引中投影为行，不参与实体、关系端点和能力选择。
+  const groups = new Map(data.groups.map((g) => [g.group_id, g]))
+  const rows = new Map<string, Entity>()
+  for (const g of groups.values())
+    rows.set(g.group_id, {
+      node_id: g.group_id,
+      name: g.name,
+      group_id: g.parent_group_id,
+      type_id: '',
+    })
+  for (const n of data.nodes) rows.set(n.node_id, n)
   const children = new Map<string | null, Entity[]>()
-  for (const node of data.nodes) {
-    const siblings = children.get(node.parent_id) ?? []
+  for (const node of rows.values()) {
+    const siblings = children.get(node.group_id) ?? []
     siblings.push(node)
-    children.set(node.parent_id, siblings)
+    children.set(node.group_id, siblings)
   }
   const types = new Map(data.template.entity_types.map((t) => [t.type_id, t]))
   const kinds = new Map(data.template.relation_types.map((t) => [t.relation_type_id, t]))
   const edges = Object.values(data.relations)
   function path(node: Entity) {
     const result = [node]
-    while (node.parent_id !== null) {
-      node = nodes.get(node.parent_id)!
+    while (node.group_id !== null) {
+      node = rows.get(node.group_id)!
       result.push(node)
     }
     return result.reverse()
   }
   // 只对同名项计算消歧信息，避免在每次读数刷新时重复遍历整棵树。
   const names = new Map<string, Entity[]>()
-  for (const n of nodes.values()) {
+  for (const n of rows.values()) {
     if (!names.has(n.name)) names.set(n.name, [])
     names.get(n.name)!.push(n)
   }
@@ -104,12 +119,12 @@ export function indexModel(data: Snapshot) {
       }
       const counts = new Map<string, number>()
       for (const n of matches) {
-        const kind = types.get(n.type_id)?.name ?? name
+        const kind = types.get(n.type_id)?.name ?? '组合'
         counts.set(kind, (counts.get(kind) ?? 0) + 1)
       }
       const positions = new Map<string, number>()
       for (const n of matches) {
-        const kind = types.get(n.type_id)?.name ?? name
+        const kind = types.get(n.type_id)?.name ?? '组合'
         const pos = (positions.get(kind) ?? 0) + 1
         positions.set(kind, pos)
         const suffix = ' · ' + kind + (counts.get(kind)! > 1 ? '（同名 ' + pos + '）' : '')
@@ -119,11 +134,30 @@ export function indexModel(data: Snapshot) {
     }
   }
   function label(id: string, full = false) {
-    const n = nodes.get(id)
+    const n = rows.get(id)
     return labels.get(id) ?? (n ? (full ? fullPath(n) : n.name) : '已删除测点')
   }
-  const shortLabel = (id: string) => shortLabels.get(id) ?? nodes.get(id)?.name
-  return { nodes, types, children, kinds, edges, path, label, shortLabel }
+  const shortLabel = (id: string) => shortLabels.get(id) ?? rows.get(id)?.name
+  const measurements = new Map<string, Set<string>>()
+  for (const e of edges) {
+    if (kinds.get(e.relation_type_id)?.semantic !== 'measurement') continue
+    if (!measurements.has(e.target_id)) measurements.set(e.target_id, new Set())
+    measurements.get(e.target_id)!.add(e.source_id)
+  }
+  return {
+    nodes,
+    groups,
+    rows,
+    measurements,
+    signals: data.signals,
+    types,
+    children,
+    kinds,
+    edges,
+    path,
+    label,
+    shortLabel,
+  }
 }
 export type Index = ReturnType<typeof indexModel>
 
@@ -153,12 +187,10 @@ export function sameEdge(a?: Edge, b?: Edge) {
   )
 }
 
-// 归属只读，业务关系保留原 ID。相同端点可同时具有不同类型的边。
+// 业务关系保留原 ID。相同端点可同时具有不同类型的边。
 export function neighborhood(index: Index, focus: Entity) {
   const id = focus.node_id
-  const links: { peer: Entity; label: string; direction: 'in' | 'out' | 'both'; edge?: Edge }[] = []
-  if (focus.parent_id !== null)
-    links.push({ peer: index.nodes.get(focus.parent_id)!, label: '包含', direction: 'in' })
+  const links: { peer: Entity; label: string; direction: 'in' | 'out' | 'both'; edge: Edge }[] = []
   for (const edge of index.edges) {
     const out = edge.source_id === id
     if (!out && edge.target_id !== id) continue
@@ -170,8 +202,6 @@ export function neighborhood(index: Index, focus: Entity) {
       direction: !kind.directed ? 'both' : out ? 'out' : 'in',
     })
   }
-  for (const peer of index.children.get(id) ?? [])
-    links.push({ peer, label: '包含', direction: 'out' })
   return links
 }
 
@@ -220,7 +250,6 @@ export interface EntityType {
   description: string
   properties: Property[]
   capabilities: { timeseries_signal: Policy; connection_status: Policy }
-  allowed_children: string[] | null
 }
 export interface Schema {
   name: string
@@ -245,18 +274,6 @@ export const histories = {
   on_change: '变化保存',
   interval: '最小间隔',
   disabled: '不保存',
-}
-export function parents(index: Index, typeId: string, editing?: Entity) {
-  const excluded = new Set<string>()
-  if (editing) {
-    excluded.add(editing.node_id)
-    for (const id of excluded)
-      for (const child of index.children.get(id) ?? []) excluded.add(child.node_id)
-  }
-  return [...index.nodes.values()].filter((n) => {
-    const allowed = index.types.get(n.type_id)?.allowed_children
-    return !excluded.has(n.node_id) && (!allowed || allowed.includes(typeId))
-  })
 }
 export function propertyPayload(type: EntityType, values: Record<string, unknown>) {
   const pairs = []
