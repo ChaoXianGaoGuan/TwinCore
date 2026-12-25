@@ -20,10 +20,8 @@ def plan(snapshot, mapping, rows, with_rules=False, measurement_type=None):
     types = {t["type_id"]: t for t in snapshot["template"]["entity_types"]}
     nodes = {n["node_id"]: n for n in snapshot["nodes"]}
     groups = {g["group_id"]: g for g in snapshot["groups"]}
-    # 服务端整批提交。先在内存确认上批（含随后手动删除的成员），本次待确认区只放新 ID。
     existing = set(nodes) | set(groups) | set(snapshot["relations"])
-    if existing.intersection(mapping.pending.values()):
-        mapping.ids.update(mapping.pending)
+    mapping.confirm_pending(existing)
     ids = mapping.ids.copy()
     entries, rules, deleted, blocked, renamed = [], [], [], [], []
     added_groups, edges = [], []

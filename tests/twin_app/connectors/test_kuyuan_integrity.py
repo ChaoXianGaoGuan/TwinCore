@@ -1,15 +1,21 @@
 """用临时映射和工作台验证目录、整批读数及跨进程重试边界。"""
 
+import json
+from copy import deepcopy
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from connectors.kuyuan import import_model
 from connectors.kuyuan.client import KuyuanClient
 from connectors.kuyuan.collect import Collector
 from connectors.kuyuan.mapping import Mapping, directory, parser
 from connectors.kuyuan.protocol import IncompleteResponse, SignalMismatch
+from twin_app.config import Settings
+from twin_app.server import create_app
 
 
 @pytest.fixture
@@ -29,6 +35,60 @@ def source(tmp_path):
 def imported(client, source):
     import_model.run(client, source, source.args)
     return Mapping(source.args, client.get("/api/tree").json()["model_id"])
+
+
+@pytest.fixture
+def cached_source(source):
+    source.args.refresh = 60
+    source.get_twin_tree = Mock(side_effect=lambda: deepcopy(dict(systems=[source.system])))
+    source.get_signals = lambda ids: [item for item in source.items if item["signalId"] in ids]
+    return source
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_reimport_refreshes_directory_before_collecting_new_devices(client, cached_source, broken):
+    source = cached_source
+    imported(client, source)
+    collector = Collector(client, source, source.args)
+    assert collector.poll()["accepted"] == 1
+    signal = dict(source.signal, signalId="e:q")
+    source.module["devices"].append(dict(deviceId="e", connectionState="running", signals=[signal]))
+    source.module.update(deviceCount=2, signalCount=2)
+    source.items.append(dict(**signal, ok=True, value=17))
+    ids = imported(client, source).ids
+    point, device = ids["signal:e:q"], ids["device:e"]
+    source.get_twin_tree.reset_mock()
+    if broken:
+        source.module.update(deviceCount=1)
+        before = client.get("/api/tree").json()
+        assert collector.poll() is None
+        after = client.get("/api/tree").json()
+        assert "响应不完整" in after["source_errors"]["lab"]
+        assert before["connections"] == after["connections"] and before["latest"] == after["latest"]
+        source.module.update(deviceCount=2)
+    assert collector.poll()["accepted"] == 2
+    tree = client.get("/api/tree").json()
+    assert tree["source_errors"]["lab"] is None and tree["connections"][device]["online"] is True
+    assert tree["latest"][point]["value"] == 17
+    assert [s["quality"] for s in client.get(f"/api/signals/{point}/history").json()] == ["good"]
+    assert all(a["topic"] == "source/lab" for a in client.get("/api/alerts").json())
+    assert collector.poll()["accepted"] == 2
+    assert source.get_twin_tree.call_count == 1 + int(broken)
+
+
+def test_switching_models_invalidates_directory_even_with_identical_keys(client, cached_source):
+    source = cached_source
+    source.device["connectionState"] = "disconnected"
+    imported(client, source)
+    collector = Collector(client, source, source.args)
+    assert collector.poll()["accepted"] == 1
+    with TestClient(create_app(Settings(db=":memory:"))) as other:
+        source.device["connectionState"] = "running"
+        device = imported(other, source).ids["device:d"]
+        collector.http = other
+        assert collector.poll()["accepted"] == 1
+        assert other.get("/api/tree").json()["connections"][device]["online"] is True
+        assert other.get("/api/alerts").json() == []
 
 
 @pytest.mark.parametrize("change", [dict(unit="mA"), dict(unit=""), dict(valueType="boolean"),
@@ -266,3 +326,65 @@ def test_recovery_keeps_prior_commit_separate_from_unsubmitted_batch(client, sou
     final = Mapping(source.args, tree["model_id"])
     assert not final.pending and final.ids == staged.ids | staged.pending
     assert point not in client.get("/api/tree").json()["signals"]
+
+
+def _legacy_mapping(mapping, ids, pending):
+    # 旧版连续中断后，pending 可能含多个批次。按当时的磁盘格式重现。
+    document = dict(model_id=mapping.model_id, source=mapping.source, upstream=mapping.upstream,
+                    ids=ids, pending=pending)
+    mapping.path.write_text(json.dumps(document), encoding="utf8")
+
+
+@pytest.mark.parametrize("removed", [False, True])
+def test_partial_legacy_pending_needs_review_before_preview_or_apply(client, source, removed):
+    source.system["modules"] = [dict(moduleId="m", devices=[])]
+    mapping = imported(client, source)
+    source.system["modules"].append(dict(moduleId="m2", devices=[]))
+    tree = client.get("/api/tree").json()
+    _, ids, _ = import_model.plan(tree, mapping, directory(source.get_twin_tree()))
+    if removed:
+        imported(client, source)
+        version = client.get("/api/tree").json()["structure_revision"]
+        client.post("/api/groups", json=dict(action="dissolve", group_id=ids["module:m2"],
+                                             revision=version)).raise_for_status()
+    # m 已提交。m2 从未提交或提交后解散，两种情况的映射和可见组合无法区分。
+    confirmed = {"system:s": ids["system:s"]}
+    pending = {"module:m": ids["module:m"], "module:m2": ids["module:m2"]}
+    _legacy_mapping(mapping, confirmed, pending)
+    before = mapping.path.read_bytes()
+    version = client.get("/api/tree").json()["structure_revision"]
+    for apply in (False, True):
+        source.args.apply = apply
+        with pytest.raises(ValueError, match="旧映射.*module:m2.*备份"):
+            import_model.run(client, source, source.args)
+        assert mapping.path.read_bytes() == before
+        assert client.get("/api/tree").json()["structure_revision"] == version
+
+    # 人工核对后，仅将已提交过的成员移入 ids，未提交的由导入器重建。
+    _legacy_mapping(mapping, ids if removed else mapping.ids, {})
+    result = import_model.run(client, source, source.args)
+    assert result["新增组合"] == (0 if removed else 1)
+    assert result["跳过已删"] == (["module:m2"] if removed else [])
+    assert Mapping(source.args, mapping.model_id).ids == ids
+
+
+@pytest.mark.parametrize("submitted", [False, True])
+def test_legacy_pending_all_present_or_all_absent(client, source, submitted):
+    source.system["modules"] = []
+    mapping = imported(client, source)
+    source.system["modules"] = [dict(moduleId=k, devices=[]) for k in ("m", "m2")]
+    tree = client.get("/api/tree").json()
+    _, ids, _ = import_model.plan(tree, mapping, directory(source.get_twin_tree()))
+    if submitted:
+        imported(client, source)
+    _legacy_mapping(mapping, mapping.ids, {k: v for k, v in ids.items() if k not in mapping.ids})
+    before = mapping.path.read_bytes()
+    for apply in (False, True):
+        source.args.apply = apply
+        result = import_model.run(client, source, source.args)
+        assert result["新增组合"] == (0 if submitted else 2)
+        if not apply:
+            assert mapping.path.read_bytes() == before
+    final = Mapping(source.args, mapping.model_id)
+    assert final.ids == ids and not final.pending
+    assert len(client.get("/api/tree").json()["groups"]) == 3

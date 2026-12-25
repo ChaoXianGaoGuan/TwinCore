@@ -62,6 +62,7 @@ class Collector:
         """缓存上游目录，来源与库由当前工作台核实。"""
         self.http, self.upstream, self.options = http, upstream, options
         self.source = options.source
+        self.directory_scope = None
         self.next_refresh = 0
         self.previous = None
 
@@ -71,10 +72,14 @@ class Collector:
         mapping = Mapping(self.options, targets["model_id"])
         if not mapping.ids:
             raise ValueError("当前库没有映射，请先导入模型")
-        if time.monotonic() >= self.next_refresh:
+        keys = mapping.directory_keys()
+        scope = (mapping.model_id, keys)
+        # 旧目录不能证明新导入的设备已消失。只有新目录校验通过，才更新缓存归属。
+        if scope != self.directory_scope or time.monotonic() >= self.next_refresh:
             self.rows = directory(self.upstream.get_twin_tree())
+            self.directory_scope = scope
             self.next_refresh = time.monotonic() + self.options.refresh
-        diff = (self.rows.keys() - mapping.directory_keys(), mapping.directory_keys() - self.rows.keys())
+        diff = (self.rows.keys() - keys, keys - self.rows.keys())
         if diff != self.previous:
             print(f"目录新增 {len(diff[0])}，缺失 {len(diff[1])}。用导入命令预览详情。")
             self.previous = diff

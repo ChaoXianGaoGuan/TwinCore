@@ -96,14 +96,30 @@ class Mapping:
             raise ValueError("上游只接受不含凭据或查询参数的 HTTP 地址")
         self.ids = {}
         self.pending = {}
+        self._single_batch = False
         if self.path.exists():
             data = json.loads(self.path.read_text(encoding="utf8"))
             if (data["model_id"], data["source"], data["upstream"]) != (model_id, source, self.upstream):
                 raise ValueError("映射来源不匹配，请使用独立的 --source")
             self.ids = data["ids"]
             self.pending = data["pending"]
+            self._single_batch = data.get("pending_is_single_batch") is True
             if len(set(self.ids.values())) != len(self.ids):
                 raise ValueError("映射中存在重复的内部 ID")
+
+    def confirm_pending(self, existing):
+        """仅在内存中确认上批。预览不落盘，正式提交前再将它与新批分开保存。"""
+        if not existing.intersection(self.pending.values()):
+            return
+        # 旧版连续中断可能把未提交的新成员并入上批，快照无法区分未提交和人工删除。
+        if not self._single_batch:
+            missing = [key for key, uid in self.pending.items() if uid not in existing]
+            if missing:
+                raise ValueError(
+                    f"旧映射 pending 仅部分可见，未确认 {len(missing)} 项（{'、'.join(missing[:5])}）。"
+                    f"请先备份工作台和映射 {self.path}，按 connectors/kuyuan/README.md 核对提交与删除记录。"
+                )
+        self.ids.update(self.pending)
 
     def directory_keys(self):
         """附加的设备组合和监测边不参与上游增删比对。"""
@@ -112,9 +128,13 @@ class Mapping:
     def save(self, ids, pending=None):
         """完整写完再替换，保留已删除实体的映射以识别用户删除。"""
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        document = dict(model_id=self.model_id, source=self.source, upstream=self.upstream,
+                        ids=ids, pending=pending or {})
+        if pending:
+            document["pending_is_single_batch"] = True
         with NamedTemporaryFile(mode="w", encoding="utf8", dir=self.path.parent, delete=False) as f:
-            json.dump(dict(model_id=self.model_id, source=self.source, upstream=self.upstream,
-                           ids=ids, pending=pending or {}), f, ensure_ascii=False, indent=2)
+            json.dump(document, f, ensure_ascii=False, indent=2)
         Path(f.name).replace(self.path)
         self.ids = ids
         self.pending = pending or {}
+        self._single_batch = bool(pending)
