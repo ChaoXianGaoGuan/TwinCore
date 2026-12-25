@@ -11,6 +11,8 @@ from __future__ import annotations
 from typing import Any
 import httpx
 
+from .protocol import IncompleteResponse, check_count, checked_items
+
 
 class KuyuanApiError(RuntimeError):
     """封装底层 API 返回的业务错误（如 401/403/409/429），方便排查。"""
@@ -75,7 +77,12 @@ class KuyuanClient:
                 code, msg = "http_error", resp.text
             raise KuyuanApiError(resp.status_code, code, msg, request_id)
 
-        payload = resp.json()
+        try:
+            payload = resp.json()
+        except ValueError as exc:
+            raise IncompleteResponse("上游未返回有效 JSON") from exc
+        if not isinstance(payload, dict) or "error" in payload or not isinstance(payload.get("data", payload), dict):
+            raise IncompleteResponse("上游响应缺少有效数据")
         return payload.get("data", payload)
 
     def get_twin_tree(self) -> dict[str, Any]:
@@ -118,5 +125,7 @@ class KuyuanClient:
         results: list[dict[str, Any]] = []
         for batch in self._chunk_signal_ids(unique_ids):
             data = self._get_data("/api/v2/signals", params={"ids": ",".join(batch)})
-            results.extend(data.get("items", []))
+            items = checked_items(batch, data.get("items"))
+            check_count(data, "count", len(items))
+            results.extend(items.values())
         return results

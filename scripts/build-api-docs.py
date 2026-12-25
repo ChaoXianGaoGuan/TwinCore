@@ -9,10 +9,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import os
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -67,7 +66,7 @@ NOTES = {
     '/api/console/demo/840/prepare': ('准备840演示场景', '本地复位指定模拟设备并启动必需通道，保留历史及无关通道；有活动任务409，缺少必需测点422。'),
     '/api/v1/bootstrap': ('读取旧版目录', '兼容层裸JSON；含runtimeId及各测点能力链接，不等同v2四级目录。'),
     '/api/v1/health': ('读取旧版健康', '兼容层裸JSON；固定ok/healthy=true，不代表硬件就绪。'),
-    '/api/v1/discovery': ('读取旧版能力', '静态声明不能替代每点access；默认v2目录测点history/realtime未开启。'),
+    '/api/v1/discovery': ('读取旧版能力', '按当前目录汇总能力。至少一个测点支持时为 true，逐点查看 bootstrap 的 access。默认 v2 目录的 history 和 realtime 均为 false。'),
     '/api/v1/modules/{module_id}/latest': ('读取旧版模块数据', '返回timestamp/values/source；未启动的通道不在values中。'),
     '/api/v1/points/{point_id}/latest': ('读取旧版测点', '时间字段为timestamp，未知或没有当前数据404。'),
     '/api/v1/points/{point_id}/history': ('读取旧版模拟历史', 'start/end需带时区，区间为正且不超过24小时；limit为1至5000。仅access.history=true的非波形测点支持；根据本进程采样段按秒重建，不是历史数据库。'),
@@ -135,8 +134,13 @@ def main():
         schemas[name]['minProperties'] = 1
     dynamic = {('/api/console/auth', 'patch'): 'AuthPatch', ('/api/console/auth/tokens', 'post'): 'TokenInput', ('/api/console/devices/{device_id}', 'patch'): 'DevicePatch', ('/api/console/tasks/config', 'patch'): 'TaskConfigPatch', ('/api/v2/test/{device_id}/commands', 'post'): 'TestCommand'}
     source = ROOT / 'tools' / 'kuyuan_simulator'
-    spec['x-source-sha256'] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(source.glob('*.py'))}
-    spec['x-documentation-date'] = '2026-11-27'
+    # Windows 工作区可能使用 CRLF。按仓库的 LF 计算，换机器复核时不产生伪差异。
+    spec['x-source-normalization'] = 'CRLF to LF'
+    spec['x-source-sha256'] = {
+        p.name: hashlib.sha256(p.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
+        for p in sorted(source.glob('*.py'))
+    }
+    spec['x-documentation-date'] = '2026-12-25'
     spec['x-parameter-catalog'] = parameter_schema()
     source_routes = {(r.path_format, method.lower()) for r in app.routes if getattr(r, 'include_in_schema', False) for method in (getattr(r, 'methods', None) or [])}
     seen = set()

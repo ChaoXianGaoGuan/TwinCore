@@ -636,7 +636,7 @@ baseUrl只允许无凭据、路径、查询和片段的HTTP(S)基地址；请求
 
 ### `GET /api/v1/discovery` — 读取旧版能力
 
-静态声明不能替代每点access；默认v2目录测点history/realtime未开启。
+按当前目录汇总能力。至少一个测点支持时为 true，逐点查看 bootstrap 的 access。默认 v2 目录的 history 和 realtime 均为 false。
 
 - **认证**：本机控制台/旧兼容接口不受v2认证中间件保护
 - **状态码**：`200` 成功（完整字段见 openapi.json / examples.json）

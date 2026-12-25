@@ -12,7 +12,6 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any
 
 from fastapi import Request, Depends
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -325,10 +324,16 @@ class TaskSimulator:
                    "completedActionIds": [], "parentRunId": parent, "error": None, "blockedReasons": [],
                    "actionProgress": 0, "lastCompleted": None, "events": [], "scenario": self.config["scenario"],
                    "failActionId": self.config["failActionId"], "actionDurationSec": self.config["actionDurationSec"]}
+            self.event(run, "queued", "模拟任务已受理；尚未执行设备动作")
             self.runs[run_id] = run
             self.idempotency[idem_key] = {"runId": run_id, "fingerprint": fingerprint}
-            self.event(run, "queued", "模拟任务已受理；尚未执行设备动作")
-            self.save()
+            try:
+                self.save()
+            except Exception:
+                # 首次保存和幂等键共同决定是否受理。保存失败时还没有执行器，允许原键重试。
+                del self.runs[run_id]
+                del self.idempotency[idem_key]
+                raise
             worker = asyncio.create_task(self.execute(run_id))
             self.workers.add(worker)
             worker.add_done_callback(self.workers.discard)

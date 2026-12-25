@@ -5907,7 +5907,7 @@
             }
           }
         },
-        "description": "静态声明不能替代每点access；默认v2目录测点history/realtime未开启。",
+        "description": "按当前目录汇总能力。至少一个测点支持时为 true，逐点查看 bootstrap 的 access。默认 v2 目录的 history 和 realtime 均为 false。",
         "tags": [
           "旧版兼容"
         ],
@@ -7654,20 +7654,20 @@
     "description": "OpenAPI 3.1规范",
     "url": "https://spec.openapis.org/oas/v3.1.0.html"
   },
+  "x-source-normalization": "CRLF to LF",
   "x-source-sha256": {
-    "__init__.py": "4e84ee6d90f711da1c8c4ec7b8e7460f23c75c1e1405836a29aa87cd0e470bf1",
-    "__main__.py": "a5920f5c8b3111832a7f5c87908aa3212cfc732139fd6aed8b70e9c42b573a49",
-    "app.py": "486f37618a659b65fb56dfff4ab41feb13376f6100e251bbfb43a54463fe44e4",
-    "auth.py": "3b825e13c426e681d8d25555e595790263f84d9cd95013294c4e137ccfd4da3d",
-    "catalog.py": "27cfd1dac2d0b5f0fa199b26ae9f4b69b2a20889ff2289d930cd68744a56dc4a",
-    "config.py": "dffb5bd8763fcde946ad00b87f80af735e2e3835c735a9c13d69cdd57627c804",
-    "devices.py": "ffc88b40b2eb09f93e2b56dad412b44c7474db7b5456226bb3600f7f0cc72d25",
+    "__init__.py": "2b02048edfa00674fb2fd8d8c6f5414b53256645348b631f5f0c33187fd73435",
+    "__main__.py": "cc3d813e4bf1a871edf1137cbeae6502b01421ad2a4256437cdc3322b602f253",
+    "app.py": "9b7ff13fa6895c264155ca292cd590944764f599287661d1a27955081e0d5227",
+    "auth.py": "5b7c2b96cc3adc8d6fdd89eba049fbca2b9bbf4847ed163cd3fa1e7e8edbb779",
+    "config.py": "0aa083de6f1a6ccf6d06661f4c6d25588932f9429cdfa3296f767b5e445b0d7d",
+    "devices.py": "b037b01c88235f078dbc699360df3289ef00bce45a993ad29db8c31c1c1a36f3",
     "partner_policy.py": "ec3097cc76f95ac004d92c810fec14cb4a6d9ca540102229e98267fc6320216e",
-    "service.py": "ef6ee560c3269c343e74616bfe20ef18125fc1772e60c508f198f71793738bb7",
-    "tasks.py": "c681334a4d91591b764f9d7ae6eda3b43ba5892df9e0127fb32039b49d6d78ff",
-    "v2.py": "7a2167b6a2662bd980c8bfc82e87971d0cbd4147671e3bb2cf03bf965ad3d3bd"
+    "service.py": "d18c6dfab2ea706531f595e2e29683b02f739b9f76e70e99f5402d33dc07e7dd",
+    "tasks.py": "2f90c957dab056c67b4177b2a245875f3a994c634f22219866986564c4fed79d",
+    "v2.py": "c16e282c58b358ca3da952019eedf42205014f5bf80251bce06e3f1479bb9c3b"
   },
-  "x-documentation-date": "2026-11-27",
+  "x-documentation-date": "2026-12-25",
   "x-parameter-catalog": [
     {
       "key": "roles.1844-seed.targetA",

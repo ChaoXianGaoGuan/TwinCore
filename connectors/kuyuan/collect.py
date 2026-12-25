@@ -8,6 +8,7 @@ import httpx
 
 from .client import KuyuanClient
 from .mapping import Mapping, directory, parser, request, token
+from .protocol import IncompleteResponse, SignalMismatch, checked_items, scalar_quality, signal_spec
 
 
 def source_seconds(raw):
@@ -30,19 +31,19 @@ def source_seconds(raw):
         return None
 
 
-def read_samples(upstream, signals, missing, *, unique_source_time=False):
-    """只读取已映射且未缺失的标量；缺测和目录缺失统一记为不可用。"""
-    items = {item["signalId"]: item for item in upstream.get_signals(
-        [key for key in signals if key not in missing])}
+def read_samples(upstream, signals, missing, *, specifications=None, unique_source_time=False):
+    """目录消失或明确单点失败才报告不可用。读数携带的元数据每轮独立核对。"""
+    requested = [key for key in signals if key not in missing]
+    items = checked_items(requested, upstream.get_signals(requested)) if requested else {}
     samples = {}
     now = time.time()
     for key, uid in signals.items():
-        item = items.get(key, {})
-        quality = item.get("quality", "good")
-        if not item.get("ok"):
-            quality = "unavailable"
-        elif item.get("stale"):
-            quality = "stale"
+        item = items.get(key)
+        if item is None or not item["ok"]:
+            samples[uid] = dict(value=None, quality="unavailable", collected_at=now,
+                                source_at=None, observation_id=None)
+            continue
+        quality = scalar_quality(item, specifications[uid] if specifications is not None else None)
         at = source_seconds(item.get("at"))
         # 只在上游承诺同点时间戳唯一时使用时间作为观测标识。
         raw_id = item.get("sampleId")
@@ -66,7 +67,7 @@ class Collector:
 
     def step(self):
         """每轮重新比对可写 ID，用户删除或切换来源后立即停止写入。"""
-        targets = request(self.http, "GET", f"sources/{self.source}/targets")
+        targets = request(self.http, "GET", f"sources/{self.source}/targets?include_specs=true")
         mapping = Mapping(self.options, targets["model_id"])
         if not mapping.ids:
             raise ValueError("当前库没有映射，请先导入模型")
@@ -79,22 +80,28 @@ class Collector:
             self.previous = diff
 
         points, devices = set(targets["signals"]), set(targets["connections"])
+        specs = targets.get("specifications")
+        if not isinstance(specs, dict) or points - specs.keys():
+            raise ValueError("工作台未返回完整测点定义，请检查工作台版本")
         signals, states, missing = {}, {}, set()
         for key, uid in mapping.ids.items():
             row = self.rows.get(key)
             if uid in devices and key.startswith("device:"):
                 states[uid] = bool(row and row["raw"]["connectionState"] == "running")
-            if uid in points and key.startswith("signal:"):
-                if row and row["raw"].get("valueType") == "waveform":
+            if uid in specs and key.startswith("signal:"):
+                if row:
+                    signal_spec(row["raw"], specs[uid])
+                if uid not in points:
                     continue
                 external = key.split(":", 1)[1]
                 signals[external] = uid
                 if not row:
                     missing.add(external)
+        # 整轮读完且校验成功后才更新连接，避免残缺响应产生虚假离线告警。
+        samples = read_samples(self.upstream, signals, missing, specifications=specs,
+                               unique_source_time=getattr(self.options, "unique_source_time", False))
         if states:
             request(self.http, "POST", "connections/batch", dict(source_id=self.source, states=states))
-        samples = read_samples(self.upstream, signals, missing,
-                               unique_source_time=getattr(self.options, "unique_source_time", False))
         return request(self.http, "POST", "samples/batch", dict(source_id=self.source, samples=samples))
 
     def poll(self):
@@ -105,7 +112,8 @@ class Collector:
         except Exception as exc:
             self.next_refresh = 0
             print("采集失败", exc)
-            error = f"采集失败 · {type(exc).__name__}"
+            category = exc.report if isinstance(exc, (IncompleteResponse, SignalMismatch)) else type(exc).__name__
+            error = f"采集失败 · {category}"
             result = None
         try:
             request(self.http, "PUT", f"sources/{self.source}/status", {

@@ -126,11 +126,7 @@ def create_app(settings: SimulatorSettings | None = None, service: SimulatorServ
 
     @app.get("/api/v1/discovery")
     async def discovery():
-        return {
-            "apiVersion": simulator.raw_catalog.get("apiVersion", "1.4.0"),
-            "capabilities": {"telemetry": True, "history": True, "waveform": True, "realtime": True},
-            "source": {"simulated": True},
-        }
+        return simulator.discovery()
 
     @app.get("/api/v1/modules/{module_id}/latest")
     async def module_latest(module_id: str):
@@ -189,12 +185,12 @@ def create_app(settings: SimulatorSettings | None = None, service: SimulatorServ
                 for pid in requested
                 if isinstance(pid, str)
                 and pid in simulator.channels
-                and simulator.channels[pid].access.get("realtime")
+                and simulator.channels[pid].supports_realtime
             }
             selected.update(
                 channel.pointId
                 for channel in simulator.channels.values()
-                if channel.moduleId in modules and channel.access.get("realtime")
+                if channel.moduleId in modules and channel.supports_realtime
             )
             point_ids = sorted(selected)
             runtime_id = simulator.runtime_id

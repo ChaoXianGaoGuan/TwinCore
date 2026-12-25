@@ -149,6 +149,38 @@ def test_permissions_idempotency_and_shutdown_contract(app):
         assert evidence['peak'] == max(evidence['samples']) or evidence['peak'] >= max(evidence['samples'])
 
 
+def test_rejected_save_can_retry_same_key_and_release_device(app, monkeypatch):
+    tasks = app.state.task_simulator
+    save, execute = tasks.save, tasks.execute
+    started = []
+
+    def fail_once():
+        monkeypatch.setattr(tasks, "save", save)
+        raise OSError("模拟首次任务保存中断")
+
+    async def counted(run_id):
+        started.append(run_id)
+        await execute(run_id)
+
+    monkeypatch.setattr(tasks, "save", fail_once)
+    monkeypatch.setattr(tasks, "execute", counted)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert post(client).status_code == 500
+        assert not tasks.runs and not tasks.idempotency and not tasks.workers and not tasks.path.exists()
+        run_id = post(client).json()["data"]["runId"]
+        assert post(client).json()["data"]["runId"] == run_id
+        assert client.post(f"/api/v2/runs/{run_id}/cancel", headers=AUTH).is_success
+        assert wait(client, run_id)["status"] == "cancelled"
+        assert started == [run_id]
+        configure(client, actionDurationSec=.01)
+        next_id = post(client, key="next", body={"actionId": "enable-1844-seed"}).json()["data"]["runId"]
+        assert wait(client, next_id)["status"] == "succeeded"
+        assert started == [run_id, next_id]
+        saved = json.loads(tasks.path.read_text(encoding="utf-8"))
+        assert set(saved["runs"]) == {run_id, next_id}
+        assert len(saved["idempotency"]) == 2
+
+
 def test_single_action_next_parameters_frozen(app):
     with TestClient(app) as client:
         configure(client, actionDurationSec=.04)

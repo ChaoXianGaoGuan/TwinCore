@@ -44,7 +44,7 @@ flowchart LR
 
 - 每次启动通道或修改配置时，若通道正在运行，模拟器会关闭当前 `Segment`（写入 `end`）并追加新的 `Segment`。
 - `random` / `noise` 模式以 `SHA-256(pointId | floor(timestamp) | salt)` 作为随机种子，因此**同一秒内多次查询或历史回放会得到完全一致的读数**。
-- 旧版 `/api/v1/points/{pointId}/history` 接口正是基于 `Channel.segments` 按秒级步长重放生成，单次最多返回 `5000` 点。
+- 旧版 `/api/v1/points/{pointId}/history` 仅向 `access.history=true` 的非波形测点开放，按秒重放 `Channel.segments`，单次最多返回 `5000` 点。默认 v2 目录未开启旧版历史和实时订阅。切换目录后重新查看[兼容能力](api/README.md#8-旧版-v1-与-websocket-实时推送)。
 
 ### 2.3 PDH 统计测点波形派生
 

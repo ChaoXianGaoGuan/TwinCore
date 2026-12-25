@@ -86,6 +86,18 @@ class Channel:
     lastEmittedAt: str | None = None
     emitCount: int = 0
 
+    @property
+    def supports_history(self) -> bool:
+        return self.dataType != "waveform" and self.access.get("history") is True
+
+    @property
+    def supports_waveform(self) -> bool:
+        return self.dataType == "waveform" and self.access.get("waveform") is True
+
+    @property
+    def supports_realtime(self) -> bool:
+        return self.access.get("realtime") is True
+
 
 def legacy_default_config(point: dict[str, Any]) -> ChannelConfig:
     kind = point["dataType"]
@@ -695,7 +707,7 @@ class SimulatorService:
             raise ValueError("历史范围必须为正且不超过 24 小时")
         with self.lock:
             channel = self.require(point_id)
-            if not channel.access.get("history") or channel.dataType == "waveform":
+            if not channel.supports_history:
                 raise ValueError("该测点不支持历史查询")
             samples: list[dict[str, Any]] = []
             first, last = math.ceil(begin), math.floor(finish)
@@ -720,7 +732,7 @@ class SimulatorService:
     def waveform(self, point_id: str) -> dict[str, Any]:
         with self.lock:
             channel = self.require(point_id)
-            if channel.dataType != "waveform" or not channel.access.get("waveform"):
+            if not channel.supports_waveform:
                 raise ValueError("该测点不支持波形")
             now = self.clock()
             segment = self._active_segment(channel, now)
@@ -736,9 +748,28 @@ class SimulatorService:
                 "source": {"simulated": True, "mode": segment.config.mode},
             }
 
+    def discovery(self) -> dict[str, Any]:
+        """旧版能力取当前目录中至少一个测点支持的功能，和通道启停无关。"""
+        with self.lock:
+            channels = self.channels.values()
+            return {
+                "apiVersion": self.raw_catalog.get("apiVersion", "1.4.0"),
+                "capabilities": {
+                    "telemetry": bool(self.channels),
+                    "history": any(c.supports_history for c in channels),
+                    "waveform": any(c.supports_waveform for c in channels),
+                    "realtime": any(c.supports_realtime for c in channels),
+                },
+                "source": {"simulated": True},
+            }
+
     def bootstrap(self) -> dict[str, Any]:
         with self.lock:
             data = copy.deepcopy(self.raw_catalog)
+            capabilities = self.discovery()["capabilities"]
+            # v1 归档在 bootstrap 用复数 waveforms，discovery 沿用单数 waveform。
+            capabilities["waveforms"] = capabilities.pop("waveform")
+            data.setdefault("capabilities", {}).update(capabilities)
             data["runtimeId"] = self.runtime_id
             data["resumeFromSequence"] = self.sequence
             data["simulation"] = {"enabled": True, "generator": "kuyuan-simulator-console"}
@@ -747,8 +778,8 @@ class SimulatorService:
                 "self": "/api/v1/bootstrap",
                 "discovery": "/api/v1/discovery",
                 "health": "/api/v1/health",
-                "realtimeTickets": "/api/v1/realtime-tickets",
-                "realtime": "/api/v1/realtime",
+                "realtimeTickets": "/api/v1/realtime-tickets" if capabilities["realtime"] else None,
+                "realtime": "/api/v1/realtime" if capabilities["realtime"] else None,
             }
             now = self.clock()
             for module in data["modules"]:
@@ -758,7 +789,10 @@ class SimulatorService:
                     for point in device["points"]:
                         pid = point["pointId"]
                         encoded = quote(pid, safe="")
-                        access = point.get("access", {})
+                        channel = self.channels[pid]
+                        access = point["access"]
+                        access.update(history=channel.supports_history, waveform=channel.supports_waveform,
+                                      realtime=channel.supports_realtime)
                         point["links"] = {
                             "latest": f"/api/v1/points/{encoded}/latest",
                             "history": f"/api/v1/points/{encoded}/history" if access.get("history") else None,

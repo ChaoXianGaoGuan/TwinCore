@@ -7,6 +7,7 @@ import httpx
 
 from .client import KuyuanClient
 from .mapping import Mapping, directory, parser, request, token
+from .protocol import signal_spec
 
 TYPES = (
     dict(type_id="device", name="设备", capabilities=dict(connection_status="required")),
@@ -19,11 +20,11 @@ def plan(snapshot, mapping, rows, with_rules=False, measurement_type=None):
     types = {t["type_id"]: t for t in snapshot["template"]["entity_types"]}
     nodes = {n["node_id"]: n for n in snapshot["nodes"]}
     groups = {g["group_id"]: g for g in snapshot["groups"]}
-    ids = mapping.ids.copy()
-    # 服务端整批提交。响应丢失时，找回该批的所有映射，包括随后被手动删除的成员。
+    # 服务端整批提交。先在内存确认上批（含随后手动删除的成员），本次待确认区只放新 ID。
     existing = set(nodes) | set(groups) | set(snapshot["relations"])
     if existing.intersection(mapping.pending.values()):
-        ids.update(mapping.pending)
+        mapping.ids.update(mapping.pending)
+    ids = mapping.ids.copy()
     entries, rules, deleted, blocked, renamed = [], [], [], [], []
     added_groups, edges = [], []
     choices = [r["relation_type_id"] for r in snapshot["template"]["relation_types"]
@@ -44,6 +45,10 @@ def plan(snapshot, mapping, rows, with_rules=False, measurement_type=None):
         parent = ids.get(row["parent"])
         if key in ids:
             item = (groups if folder else nodes).get(ids[key])
+            if kind == "signal":
+                bound = snapshot["signals"].get(ids[key])
+                if bound and bound["source_id"] == mapping.source:
+                    signal_spec(raw, bound)
             if not item:
                 deleted.append(key)
             elif item["name"] != row["name"] or (item.get("parent_group_id") if folder else item["group_id"]) != (
@@ -81,8 +86,7 @@ def plan(snapshot, mapping, rows, with_rules=False, measurement_type=None):
         if kind == "device":
             entry["connection"] = dict(source_id=mapping.source, online=raw["connectionState"] == "running")
         if kind == "signal":
-            entry["signal"] = dict(source_id=mapping.source, unit=raw.get("unit") or "",
-                                   value_type=raw.get("valueType") or "number")
+            entry["signal"] = dict(source_id=mapping.source, **signal_spec(raw))
             if with_rules and raw.get("signal") == "is_lock":
                 rules.append(dict(rule_id="r" + uid, node_id=uid, name="失锁", operator="eq", threshold=False))
         entries.append(entry)

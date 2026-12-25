@@ -2,6 +2,8 @@
 
 本文档面向接入 TwinCore 本地模拟器的后端与测试开发者，直接提炼自 `tools/kuyuan_simulator/` 源码与回归测试契约。
 
+[openapi.json](openapi.json) 以 `x-source-sha256` 记录模拟器源码摘要。复核时只把各个 Python 文件的 CRLF 转成 LF，保留其余字节，避免不同系统的检出换行造成误差。
+
 - **逐接口速查与 31 项启动参数字典**：见自动生成的 [逐接口参考](REFERENCE.md)。
 - **机器可读契约与实跑样本**：见 [openapi.json](openapi.json) 与 [examples.json](examples.json)。
 - **设备模型、默认工况与真实线上差异**：见 [模拟器内部原理与兼容范围](../simulator-internals.md)。
@@ -150,6 +152,7 @@ Invoke-RestMethod "$Base/api/v2/runs/$($run.runId)/observation" -Headers $ReadHd
   - 相同键 + 相同指纹 → 返回原任务（HTTP `202`）；
   - 相同键 + 不同指纹 → `409 idempotency_conflict`。
 - **单活动任务互斥**：除全局配置 `scenario = "blocked"` 外，任意时刻只允许存在一个活动任务（`queued` / `running` / `cancellation_requested`），并发提交返回 `409 device_busy`。
+- 新任务和幂等键首次保存成功后才启动执行器。首次保存失败时撤销两项内存记录，恢复存储后可用原键和原请求重试。
 
 ### 5.3 任务状态机与单步推进
 
@@ -201,7 +204,16 @@ stateDiagram-v2
 
 ## 8. 旧版 v1 与 WebSocket 实时推送
 
-除 `/api/v2` 外，模拟器保留 `/api/v1/*` 兼容路由（详见 [REFERENCE.md](REFERENCE.md)），其中实时推送流程如下：
+模拟器保留 [旧版兼容路由](REFERENCE.md)。先读 `GET /api/v1/discovery`。能力为真表示当前目录至少一个测点支持该功能，通道是否正在运行另查。具体测点以 `GET /api/v1/bootstrap` 的 `access` 为准。
+
+| 模拟器加载的目录 | 测点数 | v1 实时订阅 | v1 历史查询 |
+| --- | ---: | ---: | ---: |
+| 默认 v2 归档（2026-10-30） | 189 | 0 | 0 |
+| 旧版 v1 归档（2026-10-14） | 148 | 148 | 142 |
+
+默认目录下 `history` 和 `realtime` 均为 `false`，启动通道后可轮询最新值。旧版历史请求会返回 `422`，直接订阅只收到 `acceptedPoints=0` 和心跳。工作台的[酷原连接器](../../connectors/kuyuan/README.md)使用 v2 批量轮询，独立保存历史。
+
+仅当 `realtime=true` 时，按以下步骤订阅支持实时推送的测点。
 
 1. 调用 `POST /api/v1/realtime-tickets` 获取一次性短时票据 `ticket`（有效期 30 秒，仅可消费一次）。
 2. 连接 `ws://127.0.0.1:8790/api/v1/realtime?ticket=<ticket>`（无效或过期票据直接以 WebSocket 关闭码 `1008` 断开）。

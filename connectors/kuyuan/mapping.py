@@ -4,9 +4,12 @@ import argparse
 import json
 import os
 import re
-from urllib.parse import urlsplit
+from collections import Counter
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from urllib.parse import urlsplit
+
+from .protocol import IncompleteResponse, check_count, check_endpoints
 
 BRANCHES = (("systems", "system", "name"), ("modules", "module", "name"),
             ("devices", "device", "displayName"), ("signals", "signal", "label"))
@@ -36,20 +39,39 @@ def request(http, method, path, body=None):
 
 
 def directory(tree):
-    """按厂商目录组织父子引用，缺失必需字段和重复 ID 都会中止解析。"""
+    """先核实各层列表、身份与声明数量，完整空目录才可用于判断实体消失。"""
+    if not isinstance(tree, dict) or tree.get("schemaVersion", "twin.v1") != "twin.v1":
+        raise IncompleteResponse("目录格式或版本无效")
     rows = {}
 
     def visit(parent, parent_key, depth):
         children, kind, label = BRANCHES[depth]
+        if not isinstance(parent.get(children), list):
+            raise IncompleteResponse(f"目录缺少完整的 {children} 列表")
+        counts = Counter()
+        devices = []
         for raw in parent[children]:
-            external = raw[kind + "Id"]
+            external = raw.get(kind + "Id") if isinstance(raw, dict) else None
             key = f"{kind}:{external}"
-            if not isinstance(external, str) or not external or key in rows:
-                raise ValueError(f"外部标识重复或无效 {key}")
+            if (not isinstance(external, str) or not external or external != external.strip()
+                    or key in rows or (kind == "signal" and "," in external)):
+                raise IncompleteResponse(f"外部标识重复或无效 {key}")
+            if kind == "device":
+                if raw.get("connectionState") not in ("running", "disconnected", "error"):
+                    raise IncompleteResponse(f"{key} 缺少有效的 connectionState")
+                devices.append(raw)
             rows[key] = dict(kind=kind, external=external, parent=parent_key,
                              name=raw.get(label) or external, raw=raw)
+            counts[kind] += 1
             if depth + 1 < len(BRANCHES):
-                visit(raw, key, depth + 1)
+                subcounts, endpoints = visit(raw, key, depth + 1)
+                counts.update(subcounts)
+                devices.extend(endpoints)
+        for _, descendant, _ in BRANCHES[depth:]:
+            check_count(parent, descendant + "Count", counts[descendant])
+        if kind != "signal":
+            check_endpoints(parent, devices)
+        return counts, devices
 
     visit(tree, None, 0)
     return rows
@@ -95,3 +117,4 @@ class Mapping:
                            ids=ids, pending=pending or {}), f, ensure_ascii=False, indent=2)
         Path(f.name).replace(self.path)
         self.ids = ids
+        self.pending = pending or {}
