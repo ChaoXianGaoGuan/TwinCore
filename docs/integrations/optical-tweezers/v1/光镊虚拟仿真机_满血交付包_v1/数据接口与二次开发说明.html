@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>光镊满血版虚拟仿真机 · 数据接口与二次开发说明</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f4f3ef;--paper:#fff;--soft:#f8f7f3;--ink:#142129;--text:#394954;--muted:#6a7b86;
+  --line:#e2ded5;--teal:#0d6e68;--teal-deep:#084541;--teal-bg:#e7f5f3;--teal-line:#b6ddd7;
+  --blue:#1d5a8a;--blue-bg:#edf5fc;--purple:#6b3f96;--purple-bg:#f4eefb;
+  --mono:Consolas,"Cascadia Mono",monospace;--sans:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+}
+body{margin:0;background:var(--bg);color:var(--text);font:14.8px/1.7 var(--sans)}
+h1,h2,h3,p,pre{margin:0}
+h1,h2,h3,strong{color:var(--ink)}
+code{font:600 12.4px var(--mono);color:var(--teal-deep);background:var(--teal-bg);padding:1px 6px;border-radius:4px}
+.wrap{max-width:1120px;margin:0 auto;padding:24px 20px 60px}
+.hero{background:linear-gradient(132deg,#0a3638 0%,#125252 58%,#1d5b7c 100%);color:#fff;border-radius:16px;padding:28px 32px;margin-bottom:20px}
+.hero h1{color:#fff;font-size:26px;margin-bottom:8px}
+.hero p{color:#dff1ee;font-size:14.8px;max-width:820px}
+.hero strong{color:#ffe4a1}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px;box-shadow:0 4px 16px rgba(18,32,40,.04)}
+.kicker{font:700 11.8px var(--mono);color:var(--teal);background:var(--teal-bg);border:1px solid var(--teal-line);display:inline-block;padding:2px 9px;border-radius:999px;margin-bottom:8px}
+.card h2{font-size:20px;margin-bottom:10px}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:11px;margin-top:12px}
+table{width:100%;border-collapse:collapse;min-width:760px;font-size:13.4px}
+thead{background:var(--soft)}
+th{text-align:left;padding:10px 12px;border-bottom:2px solid var(--line);color:var(--ink);font-size:12.6px}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:none}
+.pill{font:700 11.2px var(--mono);padding:2px 8px;border-radius:999px;white-space:nowrap;display:inline-block}
+.get{background:var(--teal-bg);color:var(--teal-deep)}
+.post{background:var(--blue-bg);color:var(--blue)}
+pre{
+  background:#122027;color:#dcf1ee;font:12.6px/1.6 var(--mono);
+  padding:14px 16px;border-radius:10px;overflow-x:auto;margin-top:10px;
+}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+.box{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:13px 15px;font-size:13.4px}
+.box h3{font-size:14.8px;margin-bottom:6px;color:var(--teal-deep)}
+@media (max-width:820px){.two-col{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="hero">
+    <h1>光镊满血版虚拟仿真机 · 数据接口与二次开发说明</h1>
+    <p>本仿真机同时提供 <strong>① Python 原生源码 SDK</strong>（进程内零延迟直接调用）和 <strong>② 本地 HTTP REST API</strong>（图形界面启动即自动开放，LabVIEW / Python / MATLAB / C# / 数字孪生数据采集端均可直接跨语言实时拉流与下发控制）。</p>
+  </section>
+
+  <!-- 1. Folder map -->
+  <section class="card">
+    <span class="kicker">01 · 源码结构</span>
+    <h2>交付包目录一览（100% 独立，无外部项目路径依赖）</h2>
+<pre>光镊虚拟仿真机_满血交付包_v1/
+├── 启动图形仿真机.bat                 # Windows 一键启动脚本
+├── gui_server.py                     # 图形操作台与本地 HTTP REST API 服务 (默认 127.0.0.1:8765)
+├── web_ui/index.html                 # 纯离线图形操作界面前端
+├── requirements.txt                  # 仅需 numpy>=1.24, scipy>=1.10
+├── 操作使用说明.html                   # 图形界面入门与 8 套预设图解指南
+├── 数据接口与二次开发说明.html          # 本文档（SDK + REST API 全参考）
+├── tweezer_sim_core/                 # 满血独立物理内核源码
+│   ├── protocol.py                   # 数据类、Zernike 8 阶顺序、PathState、DisturbanceSchedule
+│   ├── hologram.py                   # 256 级量化 WGS 全息、像素串扰、LUT 非线性、8-bit SLM 灰度图导出
+│   ├── optics.py                     # 830nm 三段复光场 FFT 传播 + 空间场曲/离轴彗差/渐晕 + 780nm sCMOS + Ramsey
+│   └── rig.py                        # 连续物理时钟引擎、8 套实验室预设、ZIP 数据包导出
+├── examples/
+│   ├── demo_python_sdk.py            # 进程内 Python SDK 调用完整示例
+│   └── demo_digital_twin_client.py   # 跨进程 HTTP 实时拉取快/慢环数据 + 下发调控指令示例
+└── tests/
+    └── test_standalone_sim.py        # 独立物理与接口全套自检测试</pre>
+  </section>
+
+  <!-- 2. Python SDK -->
+  <section class="card">
+    <span class="kicker">02 · 方式一：Python 原生 SDK（最高效）</span>
+    <h2>5 行代码接入满血仿真内核</h2>
+    <p>把当前交付包目录加入 <code>sys.path</code>（或在包根目录运行），即可直接导入 <code>VirtualTweezerRig</code>。完整可运行代码见 <code>examples/demo_python_sdk.py</code>：</p>
+<pre>from tweezer_sim_core import VirtualTweezerRig, PathState, DisturbanceSchedule
+
+# 1. 创建满血仿真机（可选 compact_64 / wide_64 / wide_400）
+rig = VirtualTweezerRig(array="wide_64", seed=42)
+
+# 2. 一键加载预设（或自由注入三段像差、空间场曲、慢漂/抖动/阶跃/振动）
+rig.load_preset("thermal_slow_drift")
+rig.set_base_state(main_curvature_rad=0.45, na_ratio=0.90)
+
+# 3. 推进连续物理时钟（每次拍照/切SLM也会真实推进时间）
+rig.advance_time(60.0)
+
+# 4. 读取快环（后置/前置 CCD 无损 uint16 + 功率计 PD + 8-bit SLM 相位图）
+post_frame = rig.capture_ccd(camera="post", probe_rad=0.0, noise=True)   # image: (512, 512) uint16
+pre_frame  = rig.capture_ccd(camera="pre",  probe_rad=0.0, noise=True)   # 备选前置对比
+slm_gray   = rig.get_slm_phase_uint8()                                   # (128, 128) uint8 (0~255)
+
+# 5. 读取慢环（780 nm sCMOS 荧光 + 温度/振动遥测）与低频 Ramsey 真值
+scmos = rig.capture_scmos(n_shots=16, is_piggyback=True)                 # loading_rate, mean_patch
+ramsey = rig.run_ramsey(n_shots=20)                                      # scores: (64,) float32
+telemetry = rig.get_telemetry()                                          # 温度、功率PD、时间戳
+truth = rig.get_ground_truth().to_summary_dict()                         # 真实阱深/XY/Z/Strehl
+
+# 6. 下发调控指令（支持改总功率 + SLM 配方，或直接塞一张 8-bit SLM 灰度图 phase_map_uint8）
+rig.apply_params({
+    "power_scale": 1.04,
+    "zernike_coeffs": [-0.12, 0.0, 0.05, 0.0, -0.08, 0.0, 0.0, 0.0],
+    "field_curvature_rad": -0.35,
+})</pre>
+  </section>
+
+  <!-- 3. HTTP REST API -->
+  <section class="card">
+    <span class="kicker">03 · 方式二：本地 HTTP REST API（数字孪生跨语言对接推荐）</span>
+    <h2>启动 <code>gui_server.py</code> 后即自动开放，与图形界面实时联动</h2>
+    <p>师弟的数字孪生采集端可以直接向 <code>http://127.0.0.1:8765</code> 发标准 HTTP 请求，在图形界面里实时看着数据流动与画面变化（完整示例见 <code>examples/demo_digital_twin_client.py</code>）：</p>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:76px">方法</th>
+            <th style="width:265px">接口路径</th>
+            <th style="width:105px">所属环路</th>
+            <th>请求参数 &amp; 返回数据格式</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="pill get">GET</span></td>
+            <td><code>/api/info</code></td>
+            <td>静态握手</td>
+            <td>返回阵列维度、<code>site_centers_px</code> 格点坐标、<code>param_bounds</code> 安全上下界、全部 8 套预设说明。</td>
+          </tr>
+          <tr>
+            <td><span class="pill get">GET</span></td>
+            <td><code>/api/state</code></td>
+            <td>全景状态</td>
+            <td>返回当前时刻 <code>t_s</code>、执行器回读 <code>params</code>、<code>telemetry</code>（功率 PD/温度/振动）、<code>ground_truth</code> 与历史折线。</td>
+          </tr>
+          <tr>
+            <td><span class="pill get">GET</span></td>
+            <td><code>/api/ccd?camera=post&amp;probe_rad=0&amp;format=json|npy</code></td>
+            <td>⚡ 快环</td>
+            <td><code>camera=post</code>（默认后置）或 <code>pre</code>（备选前置）；<code>format=npy</code> 直下无损 <code>uint16 .npy</code>，<code>json</code> 返回 <code>image_b64</code> + 曝光起止时间 + <code>sensors.power_pd</code>。</td>
+          </tr>
+          <tr>
+            <td><span class="pill get">GET</span></td>
+            <td><code>/api/slm_phase?probe_rad=0&amp;format=json|npy</code></td>
+            <td>⚡ 快环</td>
+            <td>返回当前硬件屏上显示的精确 <code>uint8</code> (0~255) SLM 灰度相位图（可直下 <code>.npy</code>）。</td>
+          </tr>
+          <tr>
+            <td><span class="pill post">POST</span></td>
+            <td><code>/api/apply_params</code></td>
+            <td>🎛 调控下发</td>
+            <td>JSON 体支持 <code>power_scale</code>、<code>zernike_coeffs[8]</code>、<code>weights[N]</code>、<code>field_curvature_rad</code>、<code>lateral_shift_um[2]</code>、或直传 <code>phase_map_b64</code>（8-bit 灰度图），自动推进 0.03 s 并做安全限幅校验。</td>
+          </tr>
+          <tr>
+            <td><span class="pill post">POST</span></td>
+            <td><code>/api/set_disturbance</code></td>
+            <td>扰动注入</td>
+            <td>JSON 体含 <code>base_state</code>（三段像差、场曲、离轴彗差、渐晕、外环、NA、旋转角、相机假离焦、原子源等）与 <code>schedule</code>（慢漂、OU 抖动、阶跃、振动）。</td>
+          </tr>
+          <tr>
+            <td><span class="pill post">POST</span></td>
+            <td><code>/api/load_preset</code></td>
+            <td>快捷场景</td>
+            <td>传入 <code>{"preset_id": "coma_4f_cancel_trap", "array": "wide_64"}</code> 一键切换预设与阵列规模。</td>
+          </tr>
+          <tr>
+            <td><span class="pill post">POST</span></td>
+            <td><code>/api/step_time</code></td>
+            <td>时钟推进</td>
+            <td>传入 <code>{"dt_s": 10.0}</code> 推进连续物理时钟并记录一条轨迹快照。</td>
+          </tr>
+          <tr>
+            <td><span class="pill post">POST</span></td>
+            <td><code>/api/capture_scmos</code></td>
+            <td>🐢 慢环</td>
+            <td>传入 <code>{"n_shots": 16, "defocus_probe_rad": 0.0}</code>，返回 780 nm 荧光平均像斑、逐格计数与单原子装载率。</td>
+          </tr>
+          <tr>
+            <td><span class="pill post">POST</span></td>
+            <td><code>/api/run_ramsey</code></td>
+            <td>🎯 定标</td>
+            <td>传入 <code>{"n_shots": 20}</code>，推进 20 s 物理时钟，返回逐格点有限发 Ramsey 分数、均值与最差 5%。</td>
+          </tr>
+          <tr>
+            <td><span class="pill get">GET</span></td>
+            <td><code>/api/export_snapshot</code></td>
+            <td>打包归档</td>
+            <td>直接下载当前时刻完整 <code>.zip</code> 无损数据包（含前/后 CCD、SLM 灰度图、sCMOS、真值数组与校验清单）。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4. Physical Conventions -->
+  <section class="card">
+    <span class="kicker">04 · 物理坐标系与像差下标约定</span>
+    <h2>对接数字孪生时务必对齐的 4 个细节</h2>
+    <div class="two-col">
+      <div class="box">
+        <h3>① 8 阶泽尼克像差顺序（Noll j = 4 ~ 11）</h3>
+        <p><code>[0] 离焦 (2,0)</code> · <code>[1] 斜像散 (2,-2)</code> · <code>[2] 正像散 (2,2)</code> · <code>[3] 垂彗差 (3,-1)</code> · <code>[4] 水彗差 (3,1)</code> · <code>[5] 斜三叶草 (3,-3)</code> · <code>[6] 正三叶草 (3,3)</code> · <code>[7] 初级球差 (4,0)</code>。单位均为单位圆瞳 RMS 弧度；SLM 取反号即补偿。</p>
+      </div>
+      <div class="box">
+        <h3>② 图像与阵列展平顺序</h3>
+        <p>CCD 图像为 <code>image[row, col]</code>（原点左上角，<code>uint16</code>，范围 0~4095，暗底 50）；<code>site_centers_px</code> 为 <code>(col, row)</code>；所有逐光阱数组（<code>weights</code>、<code>loading_rate</code>、<code>scores</code>）严格按 <strong>row-major（从左上到右下逐行）</strong> 排列。</p>
+      </div>
+      <div class="box">
+        <h3>③ 物理时钟推进与防糊帧</h3>
+        <p>单帧 CCD 耗 <code>0.05 s</code>，切换 SLM 耗 <code>0.03 s</code>，一次 Ramsey 耗 <code>20 s</code>。每帧返回 <code>t_exp_start_s / t_exp_end_s / slm_settled_t_s</code>，与真机数据对齐逻辑完全一致。</p>
+      </div>
+      <div class="box">
+        <h3>④ 满血版支持的所有扰动维度</h3>
+        <p>静态偏差 + 线性慢漂 + OU 相关随机抖动 + 突发阶跃 + 正弦周期振动；支持三段（上游/主镜/后镜）独立像差、边缘场曲、离轴径向彗差、渐晕、外环抛光相位、后镜 NA 裁切、任意旋转安装角、光束横移、SLM 非线性、相机假离焦/横移与原子源掉线。</p>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

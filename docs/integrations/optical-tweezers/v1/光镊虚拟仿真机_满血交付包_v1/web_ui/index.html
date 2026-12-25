@@ -1,0 +1,1053 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>光镊阵列满血版虚拟仿真机 · 图形操作台</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f2f3f0;
+  --panel:#ffffff;
+  --soft:#f7f8f6;
+  --ink:#142129;
+  --text:#374752;
+  --muted:#697a85;
+  --line:#dfe3de;
+  --teal:#0d6e68;
+  --teal-deep:#084541;
+  --teal-bg:#e6f5f2;
+  --teal-line:#b6ddd7;
+  --blue:#1d5a8a;
+  --blue-bg:#ecf4fc;
+  --purple:#6b3f96;
+  --purple-bg:#f4eefb;
+  --orange:#d45b24;
+  --orange-bg:#fdf2eb;
+  --red:#b82e2e;
+  --red-bg:#fdeeee;
+  --mono:Consolas,"Cascadia Mono",monospace;
+  --sans:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+}
+body{margin:0;background:var(--bg);color:var(--text);font:13.8px/1.55 var(--sans);overflow-x:hidden}
+h1,h2,h3,h4,p{margin:0}
+h1,h2,h3,h4,strong{color:var(--ink)}
+button,select,input{font:inherit}
+button{
+  cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);
+  border-radius:8px;padding:5px 11px;transition:.14s;font-weight:600;
+}
+button:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-bg)}
+button.primary{background:var(--teal);color:#fff;border-color:var(--teal)}
+button.primary:hover{background:var(--teal-deep);color:#fff}
+button.warn{background:var(--orange-bg);color:#993d12;border-color:#efc6ae}
+button.purple{background:var(--purple-bg);color:var(--purple);border-color:#d4bfe8}
+button.danger{background:var(--red-bg);color:var(--red);border-color:#efbaba}
+select{
+  border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff;color:var(--ink);font-weight:600;
+}
+
+/* Header Toolbar */
+.topbar{
+  position:sticky;top:0;z-index:50;
+  background:#11262c;color:#e6f4f1;border-bottom:2px solid #0d6e68;
+  padding:9px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.tb-left{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tb-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#fff}
+.tb-dot{width:10px;height:10px;border-radius:50%;background:#3de69c;box-shadow:0 0 8px #3de69c}
+.tb-ctrl{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.tb-ctrl select{background:#1b3942;color:#eef9f7;border-color:#2d5863;font-size:12.8px}
+.tb-clock{
+  font:700 13px var(--mono);background:#0b1a1f;border:1px solid #2b545e;color:#8ef2e3;
+  padding:5px 11px;border-radius:8px;min-width:110px;text-align:center;
+}
+.tb-btn{background:#1b3942;color:#e8f7f5;border-color:#305e6a;font-size:12.6px}
+.tb-btn:hover{background:#0d6e68;color:#fff;border-color:#54d1c2}
+.tb-btn.playing{background:#b8431b;border-color:#f08c65;color:#fff}
+.tb-btn.export{background:#0d6e68;border-color:#4ec9ba;color:#fff}
+
+/* Main 3-column workbench */
+.grid{
+  max-width:1580px;margin:0 auto;padding:14px;
+  display:grid;grid-template-columns:320px minmax(460px,1fr) 360px;gap:14px;align-items:start;
+}
+.panel{
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:13px 14px;box-shadow:0 3px 12px rgba(15,30,36,.04);
+}
+.panel-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding-bottom:9px;margin-bottom:10px;border-bottom:1px solid var(--line);
+}
+.panel-head h2{font-size:14.6px;display:flex;align-items:center;gap:6px}
+.pill{font:700 11px var(--mono);padding:2px 7px;border-radius:999px;background:var(--teal-bg);color:var(--teal-deep)}
+.pill.o{background:var(--orange-bg);color:#9c3e12}
+.pill.p{background:var(--purple-bg);color:var(--purple)}
+
+/* Sliders */
+.group-box{
+  background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:10px;
+}
+.group-title{font-size:12.4px;font-weight:700;color:var(--teal-deep);margin-bottom:7px;display:flex;justify-content:space-between;align-items:center}
+.sl-row{display:grid;grid-template-columns:96px 1fr 52px;gap:7px;align-items:center;margin-bottom:5px;font-size:12.4px}
+.sl-row:last-child{margin-bottom:0}
+.sl-row label{color:var(--text);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl-row input[type=range]{width:100%;accent-color:var(--teal);cursor:pointer;margin:0}
+.sl-val{font:700 11.8px var(--mono);color:var(--ink);text-align:right}
+
+/* Tabs */
+.tabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{font-size:12.2px;padding:4px 10px;border-radius:999px;background:var(--soft)}
+.tabs button.active{background:var(--teal-deep);color:#fff;border-color:var(--teal-deep)}
+
+/* Center Canvas Stage */
+.canvas-shell{
+  background:#0c171d;border-radius:11px;padding:10px;border:1px solid #243942;
+  display:grid;grid-template-columns:1fr 164px;gap:10px;align-items:start;
+}
+.main-canvas-box{position:relative;width:100%;aspect-ratio:1/1;background:#071014;border-radius:8px;overflow:hidden}
+#view-canvas{width:100%;height:100%;display:block;image-rendering:pixelated;cursor:crosshair}
+.canvas-overlay{
+  position:absolute;left:8px;top:8px;background:rgba(10,24,30,.82);color:#ccf5ee;
+  font:600 11.4px var(--mono);padding:3px 8px;border-radius:6px;pointer-events:none;
+}
+.side-inspect{display:flex;flex-direction:column;gap:8px;color:#d6e8ec;font-size:12px}
+#zoom-canvas{width:100%;aspect-ratio:1/1;background:#050c10;border:1px solid #2a4652;border-radius:7px;image-rendering:pixelated;display:block}
+.ins-kv{background:#12242c;border:1px solid #213c47;border-radius:7px;padding:7px 8px;line-height:1.55}
+.ins-kv b{color:#8ef2e3;display:block;font-size:11.4px;margin-bottom:2px}
+.ins-kv span{font-family:var(--mono);font-size:11.6px;display:block}
+
+/* KPI Strip */
+.kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.kpi{
+  background:var(--soft);border:1px solid var(--line);border-left:3.5px solid var(--teal);
+  border-radius:8px;padding:8px 10px;
+}
+.kpi.warn{border-left-color:var(--orange);background:#fff9f5}
+.kpi.bad{border-left-color:var(--red);background:#fff6f6}
+.kpi .k-lbl{font-size:11.6px;color:var(--muted);font-weight:600}
+.kpi .k-val{font:700 17.5px var(--mono);color:var(--ink);line-height:1.25;margin-top:1px}
+.kpi .k-sub{font-size:11.2px;color:var(--muted)}
+
+/* Sparkline Trend */
+.trend-box{
+  margin-top:10px;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:8px 10px;
+}
+.trend-head{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--ink);margin-bottom:4px}
+#trend-svg{width:100%;height:78px;display:block;background:#fff;border:1px solid #e4e8e4;border-radius:6px}
+
+/* Action Bar & Toast */
+.act-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.act-row button{flex:1;min-width:110px;font-size:12.4px;padding:7px 9px}
+.res-banner{
+  margin-top:9px;padding:8px 10px;border-radius:8px;background:var(--blue-bg);
+  border:1px solid #c3dcf2;font-size:12.4px;color:#1b4466;display:none;
+}
+.res-banner.show{display:block}
+
+/* Preset note */
+.preset-desc{
+  font-size:12.2px;color:#1e4a47;background:var(--teal-bg);border:1px solid var(--teal-line);
+  border-radius:8px;padding:7px 9px;margin-bottom:10px;line-height:1.5;
+}
+
+/* API panel */
+.api-list{font:11.8px/1.6 var(--mono);background:#122027;color:#cfeae6;padding:9px 10px;border-radius:8px;overflow-x:auto}
+.api-list b{color:#7ee8d8}
+.api-log{
+  margin-top:8px;max-height:180px;overflow-y:auto;font:11.4px/1.5 var(--mono);
+  background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:7px 9px;
+}
+
+@media (max-width:1220px){
+  .grid{grid-template-columns:300px 1fr}
+  .right-col{grid-column:1 / -1}
+}
+@media (max-width:820px){
+  .grid{grid-template-columns:1fr}
+  .canvas-shell{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-left">
+    <div class="tb-title"><span class="tb-dot"></span>光镊阵列满血版虚拟仿真机</div>
+    <div class="tb-ctrl">
+      <select id="sel-array" title="选择阵列规模">
+        <option value="compact_64">compact_64 (8×8 紧凑)</option>
+        <option value="wide_64" selected>wide_64 (8×8 大视场)</option>
+        <option value="wide_400">wide_400 (20×20 大阵列)</option>
+      </select>
+      <select id="sel-preset" title="一键加载典型实验室扰动预设"></select>
+    </div>
+  </div>
+  <div class="tb-ctrl">
+    <div class="tb-clock" id="clock-display">t = 0.0 s</div>
+    <button type="button" class="tb-btn" id="btn-play">▶ 自动走时</button>
+    <button type="button" class="tb-btn" id="btn-step">+10 s</button>
+    <button type="button" class="tb-btn" id="btn-reset">↺ 重置</button>
+    <button type="button" class="tb-btn export" id="btn-export">⬇ 导出数据包 (.zip)</button>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- LEFT COLUMN: HARDWARE CONTROL (2 PHYSICAL ACTUATORS) -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>🎛 硬件调控端</h2>
+      <span class="pill o">物理仅 2 硬件</span>
+    </div>
+
+    <!-- Actuator 1: Laser Power -->
+    <div class="group-box">
+      <div class="group-title"><span>① 激光总功率 (AOM)</span><span id="lbl-power-pd" style="font-family:var(--mono);color:var(--muted)">PD: 1.000</span></div>
+      <div class="sl-row">
+        <label>总功率倍率</label>
+        <input type="range" id="ctrl-power" min="0.70" max="1.30" step="0.005" value="1.00">
+        <span class="sl-val" id="val-ctrl-power">1.000</span>
+      </div>
+    </div>
+
+    <!-- Actuator 2: SLM Phase Layers -->
+    <div class="group-box">
+      <div class="group-title">
+        <span>② SLM 波前与空间补偿</span>
+        <button type="button" id="btn-zero-ctrl" style="padding:2px 8px;font-size:11.4px">全部归零</button>
+      </div>
+      <div id="ctrl-zernike-list"></div>
+      <div style="border-top:1px dashed var(--line);margin:7px 0;padding-top:7px">
+        <div class="sl-row">
+          <label>SLM 场曲补偿</label>
+          <input type="range" id="ctrl-curv" min="-1.20" max="1.20" step="0.02" value="0">
+          <span class="sl-val" id="val-ctrl-curv">0.00</span>
+        </div>
+        <div class="sl-row">
+          <label>阵列平移 X (µm)</label>
+          <input type="range" id="ctrl-sx" min="-1.5" max="1.5" step="0.05" value="0">
+          <span class="sl-val" id="val-ctrl-sx">0.00</span>
+        </div>
+        <div class="sl-row">
+          <label>阵列平移 Y (µm)</label>
+          <input type="range" id="ctrl-sy" min="-1.5" max="1.5" step="0.05" value="0">
+          <span class="sl-val" id="val-ctrl-sy">0.00</span>
+        </div>
+      </div>
+      <div class="act-row">
+        <button type="button" class="primary" id="btn-apply-ctrl">下发调控指令</button>
+        <button type="button" class="warn" id="btn-probe-toggle">微离焦探针 (+0.35)</button>
+      </div>
+    </div>
+
+    <!-- Slow-Loop / Calibration Measurements -->
+    <div class="group-box" style="margin-bottom:0">
+      <div class="group-title"><span>⚛ 慢环与原子定标触发</span><span class="pill p">sCMOS / Ramsey</span></div>
+      <div class="act-row" style="margin-top:0">
+        <button type="button" class="purple" id="btn-scmos">拍 sCMOS 荧光 (16发)</button>
+        <button type="button" class="danger" id="btn-ramsey">测 Ramsey 真值 (20发)</button>
+      </div>
+      <div id="meas-banner" class="res-banner"></div>
+    </div>
+  </section>
+
+  <!-- CENTER COLUMN: LIVE CAMERAS & PHYSICAL GROUND TRUTH -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>🔬 实时相机画面与原子端真值体检</h2>
+      <div class="tabs" id="view-tabs" style="margin:0">
+        <button type="button" class="active" data-view="post">📷 后置 CCD（默认）</button>
+        <button type="button" data-view="pre">📷 前置 CCD</button>
+        <button type="button" data-view="slm">🎛 SLM 灰度图</button>
+        <button type="button" data-view="scmos">✨ sCMOS 荧光</button>
+        <button type="button" data-view="truth">📊 逐阱热图</button>
+      </div>
+    </div>
+
+    <div class="canvas-shell">
+      <div class="main-canvas-box">
+        <canvas id="view-canvas" width="512" height="512"></canvas>
+        <div class="canvas-overlay" id="canvas-badge">后置 CCD · 830 nm</div>
+      </div>
+      <div class="side-inspect">
+        <div style="font-weight:700;color:#9ef2e4">🔍 点选光阱放大镜</div>
+        <canvas id="zoom-canvas" width="126" height="126"></canvas>
+        <div class="ins-kv" id="site-inspect">
+          <b>点击左侧任意光斑</b>
+          <span>可查看该格点编号、坐标、真实阱深、Strehl 与三维偏移。</span>
+        </div>
+        <div class="ins-kv" id="cam-stats">
+          <b>相机统计</b>
+          <span>等待加载...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6 Real-Time Physical Ground Truth KPIs -->
+    <div class="kpi-grid">
+      <div class="kpi" id="kpi-valid">
+        <div class="k-lbl">有效合格光阱率（硬标准）</div>
+        <div class="k-val" id="v-valid">--%</div>
+        <div class="k-sub">阱深±20% · Strehl≥0.8 · XY/Z达标</div>
+      </div>
+      <div class="kpi" id="kpi-depth">
+        <div class="k-lbl">真实势阱深度 RMS 误差</div>
+        <div class="k-val" id="v-depth">--%</div>
+        <div class="k-sub" id="v-cv">均匀度 CV: --%</div>
+      </div>
+      <div class="kpi" id="kpi-strehl">
+        <div class="k-lbl">光斑聚焦锐度 Strehl</div>
+        <div class="k-val" id="v-strehl">--</div>
+        <div class="k-sub" id="v-strehl-tail">最差 5%: --</div>
+      </div>
+      <div class="kpi" id="kpi-xy">
+        <div class="k-lbl">横向真实偏移 XY RMS</div>
+        <div class="k-val" id="v-xy">-- nm</div>
+        <div class="k-sub">寻址合格线 ≤ 80 nm</div>
+      </div>
+      <div class="kpi" id="kpi-z">
+        <div class="k-lbl">轴向焦面偏移 Z RMS</div>
+        <div class="k-val" id="v-z">-- nm</div>
+        <div class="k-sub">焦面合格线 ≤ 350 nm</div>
+      </div>
+      <div class="kpi" id="kpi-ram">
+        <div class="k-lbl">理想 Ramsey / 镜筒温度</div>
+        <div class="k-val" id="v-ram">--%</div>
+        <div class="k-sub" id="v-temp">主镜: -- ℃ · 后镜: -- ℃</div>
+      </div>
+    </div>
+
+    <!-- Trend Curve -->
+    <div class="trend-box">
+      <div class="trend-head">
+        <span>📈 连续时钟演化趋势（绿线：有效光阱率 % ｜ 橙线：轴向偏移 Z nm）</span>
+        <span id="trend-info" style="font-family:var(--mono);color:var(--muted)">0 个时间点</span>
+      </div>
+      <svg id="trend-svg" viewBox="0 0 600 78" preserveAspectRatio="none"></svg>
+    </div>
+  </section>
+
+  <!-- RIGHT COLUMN: FULL-BLOODED ABERRATION & DISTURBANCE INJECTOR -->
+  <section class="panel right-col">
+    <div class="panel-head">
+      <h2>⚡ 满血物理扰动与像差注入台</h2>
+      <span class="pill">全光路可调</span>
+    </div>
+
+    <div class="preset-desc" id="preset-desc">正在加载预设说明...</div>
+
+    <div class="tabs" id="dist-tabs">
+      <button type="button" class="active" data-dtab="global">① 三段像差</button>
+      <button type="button" data-dtab="spatial">② 空间与失配</button>
+      <button type="button" data-dtab="time">③ 漂移与抖动</button>
+      <button type="button" data-dtab="api">④ 本地 API</button>
+    </div>
+
+    <!-- Tab 1: Upstream / Main / Rear 8-mode Zernike -->
+    <div class="dtab-pane" id="pane-global">
+      <div class="group-box">
+        <div class="group-title">
+          <span>像差注入光路位置</span>
+          <select id="sel-z-loc" style="font-size:12px;padding:3px 7px">
+            <option value="main_z" selected>主物镜 / 前窗 (main_z)</option>
+            <option value="upstream_z">上游光路 (upstream_z)</option>
+            <option value="rear_z">后收集镜 (rear_z · 假故障)</option>
+          </select>
+        </div>
+        <div id="dist-zernike-list"></div>
+      </div>
+      <div class="group-box" style="margin-bottom:0">
+        <div class="group-title"><span>上游基础功率与原子源</span></div>
+        <div class="sl-row">
+          <label>激光波动倍率</label>
+          <input type="range" id="d-up-power" min="0.60" max="1.35" step="0.01" value="1.00">
+          <span class="sl-val" id="v-d-up-power">1.00</span>
+        </div>
+        <div class="sl-row">
+          <label>原子源健康度</label>
+          <input type="range" id="d-atom-src" min="0.00" max="1.00" step="0.05" value="1.00">
+          <span class="sl-val" id="v-d-atom-src">1.00</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Spatial Aberrations, Mounting & Hardware Distortion -->
+    <div class="dtab-pane" id="pane-spatial" style="display:none">
+      <div class="group-box">
+        <div class="group-title"><span>空间非均匀像差（主物镜）</span></div>
+        <div class="sl-row"><label>边缘场曲 (rad)</label><input type="range" id="d-m-curv" min="-1.0" max="1.0" step="0.05" value="0"><span class="sl-val" id="v-d-m-curv">0.00</span></div>
+        <div class="sl-row"><label>离轴彗差 (rad)</label><input type="range" id="d-m-fcoma" min="-1.0" max="1.0" step="0.05" value="0"><span class="sl-val" id="v-d-m-fcoma">0.00</span></div>
+        <div class="sl-row"><label>边缘暗角渐晕</label><input type="range" id="d-m-vig" min="0" max="0.60" step="0.02" value="0"><span class="sl-val" id="v-d-m-vig">0.00</span></div>
+        <div class="sl-row"><label>外环高阶相位</label><input type="range" id="d-outer" min="0" max="1.5" step="0.05" value="0"><span class="sl-val" id="v-d-outer">0.00</span></div>
+      </div>
+      <div class="group-box">
+        <div class="group-title"><span>后收集镜口径与装调朝向</span></div>
+        <div class="sl-row"><label>后镜 NA 比例</label><input type="range" id="d-na" min="0.65" max="1.00" step="0.05" value="1.00"><span class="sl-val" id="v-d-na">1.00</span></div>
+        <div class="sl-row">
+          <label>前后镜朝向</label>
+          <select id="d-orient" style="font-size:12px;padding:3px 6px">
+            <option value="symmetric_4f">对称 4f (0° · 彗差抵消)</option>
+            <option value="same_sign_asymmetric">同号非对称 (180°)</option>
+            <option value="rotated">自定义旋转角</option>
+          </select>
+          <span class="sl-val" id="v-d-rot">0°</span>
+        </div>
+        <div class="sl-row"><label>旋转角 (deg)</label><input type="range" id="d-rot" min="0" max="180" step="15" value="0"><span class="sl-val" id="v-d-rot2">0°</span></div>
+        <div class="sl-row"><label>后路透射率</label><input type="range" id="d-rtrans" min="0.30" max="1.00" step="0.05" value="1.00"><span class="sl-val" id="v-d-rtrans">1.00</span></div>
+      </div>
+      <div class="group-box" style="margin-bottom:0">
+        <div class="group-title"><span>上游与诊断端硬件畸变 / 假故障</span></div>
+        <div class="sl-row"><label>光束横移 X</label><input type="range" id="d-bshift" min="-0.30" max="0.30" step="0.02" value="0"><span class="sl-val" id="v-d-bshift">0.00</span></div>
+        <div class="sl-row"><label>SLM LUT 非线性</label><input type="range" id="d-lut" min="0" max="0.40" step="0.02" value="0"><span class="sl-val" id="v-d-lut">0.00</span></div>
+        <div class="sl-row"><label>相机假离焦 (µm)</label><input type="range" id="d-cdef" min="-6.0" max="6.0" step="0.5" value="0"><span class="sl-val" id="v-d-cdef">0.0</span></div>
+        <div class="sl-row"><label>相机横移 X (µm)</label><input type="range" id="d-cshift" min="-2.0" max="2.0" step="0.1" value="0"><span class="sl-val" id="v-d-cshift">0.0</span></div>
+      </div>
+    </div>
+
+    <!-- Tab 3: Temporal Drift / Jitter / Step / Vibration -->
+    <div class="dtab-pane" id="pane-time" style="display:none">
+      <div class="group-box">
+        <div class="group-title"><span>线性热慢漂（每 200 s 变化量）</span></div>
+        <div class="sl-row">
+          <label>慢漂发生段</label>
+          <select id="s-dtarget" style="font-size:12px;padding:3px 6px">
+            <option value="main">主物镜 (main)</option>
+            <option value="upstream">上游 (upstream)</option>
+            <option value="rear">后收集镜 (rear)</option>
+            <option value="coupled_both">前后双镜联动</option>
+          </select>
+          <span class="sl-val"></span>
+        </div>
+        <div class="sl-row"><label>离焦慢漂</label><input type="range" id="s-dz0" min="-0.80" max="0.80" step="0.04" value="0"><span class="sl-val" id="v-s-dz0">0.00</span></div>
+        <div class="sl-row"><label>水平彗差慢漂</label><input type="range" id="s-dz4" min="-0.80" max="0.80" step="0.04" value="0"><span class="sl-val" id="v-s-dz4">0.00</span></div>
+        <div class="sl-row"><label>功率慢漂</label><input type="range" id="s-dp" min="-0.35" max="0.25" step="0.02" value="0"><span class="sl-val" id="v-s-dp">0.00</span></div>
+      </div>
+      <div class="group-box">
+        <div class="group-title"><span>连续随机浮动（OU + 快抖）与振动</span></div>
+        <div class="sl-row"><label>波前抖动 RMS</label><input type="range" id="s-jz" min="0" max="0.15" step="0.01" value="0"><span class="sl-val" id="v-s-jz">0.00</span></div>
+        <div class="sl-row"><label>功率抖动 RMS</label><input type="range" id="s-jp" min="0" max="0.06" step="0.005" value="0"><span class="sl-val" id="v-s-jp">0.000</span></div>
+        <div class="sl-row"><label>机械振动周期(s)</label><input type="range" id="s-vper" min="0" max="60" step="6" value="0"><span class="sl-val" id="v-s-vper">关</span></div>
+        <div class="sl-row"><label>振动离焦幅值</label><input type="range" id="s-vz0" min="0" max="0.30" step="0.02" value="0"><span class="sl-val" id="v-s-vz0">0.00</span></div>
+      </div>
+      <div class="group-box" style="margin-bottom:0">
+        <div class="group-title"><span>突发阶跃偏移（Step Jump）</span></div>
+        <div class="sl-row"><label>跳变时刻 (s)</label><input type="range" id="s-stime" min="10" max="160" step="10" value="50"><span class="sl-val" id="v-s-stime">50 s</span></div>
+        <div class="sl-row"><label>离焦突跳 (rad)</label><input type="range" id="s-sz0" min="-0.80" max="0.80" step="0.05" value="0"><span class="sl-val" id="v-s-sz0">0.00</span></div>
+        <div class="sl-row"><label>功率突跳</label><input type="range" id="s-sp" min="-0.30" max="0.30" step="0.02" value="0"><span class="sl-val" id="v-s-sp">0.00</span></div>
+      </div>
+    </div>
+
+    <!-- Tab 4: Live Local HTTP API -->
+    <div class="dtab-pane" id="pane-api" style="display:none">
+      <div class="api-list" id="api-endpoints"></div>
+      <div style="font-size:12px;font-weight:700;margin-top:8px;color:var(--ink)">最近实时接口调用记录：</div>
+      <div class="api-log" id="api-log">等待请求...</div>
+    </div>
+
+    <div class="act-row" id="dist-apply-row">
+      <button type="button" class="primary" id="btn-apply-dist">应用扰动设置并刷新画面</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+const Z_NAMES = [
+  '离焦 (2,0)', '斜像散 (2,-2)', '正像散 (2,2)', '垂彗差 (3,-1)',
+  '水彗差 (3,1)', '斜三叶 (3,-3)', '正三叶 (3,3)', '球差 (4,0)'
+];
+
+let info = null;
+let state = null;
+let activeView = 'post';
+let probeActive = false;
+let playTimer = null;
+let lastFrameData = null; // {arr, width, height, kind}
+let lastScmosData = null;
+let selectedSiteIdx = 0;
+
+// Inferno-like scientific colormap LUT (256 x RGB)
+const LUT_INFERNO = new Uint8Array(256 * 3);
+const LUT_GRAY = new Uint8Array(256 * 3);
+(() => {
+  const stops = [
+    [0, 5, 8, 22], [52, 42, 16, 92], [110, 128, 32, 108],
+    [168, 206, 68, 70], [220, 248, 152, 34], [255, 253, 252, 198]
+  ];
+  for (let i = 0; i < 256; i++) {
+    LUT_GRAY[i*3] = LUT_GRAY[i*3+1] = LUT_GRAY[i*3+2] = i;
+    let a = stops[0], b = stops[stops.length - 1];
+    for (let k = 0; k < stops.length - 1; k++) {
+      if (i >= stops[k][0] && i <= stops[k+1][0]) { a = stops[k]; b = stops[k+1]; break; }
+    }
+    const f = (i - a[0]) / Math.max(1, b[0] - a[0]);
+    LUT_INFERNO[i*3]   = Math.round(a[1] + f * (b[1] - a[1]));
+    LUT_INFERNO[i*3+1] = Math.round(a[2] + f * (b[2] - a[2]));
+    LUT_INFERNO[i*3+2] = Math.round(a[3] + f * (b[3] - a[3]));
+  }
+})();
+
+async function apiGet(path) {
+  const r = await fetch(path);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+async function apiPost(path, body) {
+  const r = await fetch(path, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body || {})
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function b64ToUint16(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Uint16Array(bytes.buffer);
+}
+function b64ToUint8(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+function b64ToFloat32(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Float32Array(bytes.buffer);
+}
+
+// Build Zernike sliders dynamically
+function buildZernikeSliders(containerId, prefix, minV, maxV) {
+  const box = document.getElementById(containerId);
+  box.innerHTML = Z_NAMES.map((name, i) => `
+    <div class="sl-row">
+      <label>${name}</label>
+      <input type="range" id="${prefix}${i}" min="${minV}" max="${maxV}" step="0.02" value="0">
+      <span class="sl-val" id="v-${prefix}${i}">0.00</span>
+    </div>
+  `).join('');
+  for (let i = 0; i < 8; i++) {
+    const el = document.getElementById(prefix + i);
+    el.addEventListener('input', () => {
+      document.getElementById('v-' + prefix + i).textContent = Number(el.value).toFixed(2);
+    });
+  }
+}
+buildZernikeSliders('ctrl-zernike-list', 'cz-', -1.2, 1.2);
+buildZernikeSliders('dist-zernike-list', 'dz-', -1.0, 1.0);
+
+function bindSliderLabel(id, valId, fmt) {
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => {
+    document.getElementById(valId).textContent = fmt(Number(el.value));
+  });
+}
+bindSliderLabel('ctrl-power', 'val-ctrl-power', v => v.toFixed(3));
+bindSliderLabel('ctrl-curv', 'val-ctrl-curv', v => v.toFixed(2));
+bindSliderLabel('ctrl-sx', 'val-ctrl-sx', v => v.toFixed(2));
+bindSliderLabel('ctrl-sy', 'val-ctrl-sy', v => v.toFixed(2));
+bindSliderLabel('d-up-power', 'v-d-up-power', v => v.toFixed(2));
+bindSliderLabel('d-atom-src', 'v-d-atom-src', v => v.toFixed(2));
+bindSliderLabel('d-m-curv', 'v-d-m-curv', v => v.toFixed(2));
+bindSliderLabel('d-m-fcoma', 'v-d-m-fcoma', v => v.toFixed(2));
+bindSliderLabel('d-m-vig', 'v-d-m-vig', v => v.toFixed(2));
+bindSliderLabel('d-outer', 'v-d-outer', v => v.toFixed(2));
+bindSliderLabel('d-na', 'v-d-na', v => v.toFixed(2));
+bindSliderLabel('d-rot', 'v-d-rot2', v => v.toFixed(0) + '°');
+bindSliderLabel('d-rtrans', 'v-d-rtrans', v => v.toFixed(2));
+bindSliderLabel('d-bshift', 'v-d-bshift', v => v.toFixed(2));
+bindSliderLabel('d-lut', 'v-d-lut', v => v.toFixed(2));
+bindSliderLabel('d-cdef', 'v-d-cdef', v => v.toFixed(1));
+bindSliderLabel('d-cshift', 'v-d-cshift', v => v.toFixed(1));
+bindSliderLabel('s-dz0', 'v-s-dz0', v => v.toFixed(2));
+bindSliderLabel('s-dz4', 'v-s-dz4', v => v.toFixed(2));
+bindSliderLabel('s-dp', 'v-s-dp', v => v.toFixed(2));
+bindSliderLabel('s-jz', 'v-s-jz', v => v.toFixed(2));
+bindSliderLabel('s-jp', 'v-s-jp', v => v.toFixed(3));
+bindSliderLabel('s-vper', 'v-s-vper', v => v > 0 ? v.toFixed(0) + ' s' : '关');
+bindSliderLabel('s-vz0', 'v-s-vz0', v => v.toFixed(2));
+bindSliderLabel('s-stime', 'v-s-stime', v => v.toFixed(0) + ' s');
+bindSliderLabel('s-sz0', 'v-s-sz0', v => v.toFixed(2));
+bindSliderLabel('s-sp', 'v-s-sp', v => v.toFixed(2));
+
+function syncSlidersFromState() {
+  if (!state) return;
+  if (info && info.presets && info.presets[state.active_preset]) {
+    document.getElementById('sel-preset').value = state.active_preset;
+  }
+  document.getElementById('sel-array').value = state.array;
+  const p = state.params;
+  document.getElementById('ctrl-power').value = p.power_scale;
+  document.getElementById('val-ctrl-power').textContent = p.power_scale.toFixed(3);
+  document.getElementById('ctrl-curv').value = p.field_curvature_rad;
+  document.getElementById('val-ctrl-curv').textContent = p.field_curvature_rad.toFixed(2);
+  document.getElementById('ctrl-sx').value = p.lateral_shift_um[0];
+  document.getElementById('val-ctrl-sx').textContent = p.lateral_shift_um[0].toFixed(2);
+  document.getElementById('ctrl-sy').value = p.lateral_shift_um[1];
+  document.getElementById('val-ctrl-sy').textContent = p.lateral_shift_um[1].toFixed(2);
+  p.zernike_coeffs.forEach((v, i) => {
+    document.getElementById('cz-' + i).value = v;
+    document.getElementById('v-cz-' + i).textContent = Number(v).toFixed(2);
+  });
+
+  const bs = state.base_state;
+  const loc = document.getElementById('sel-z-loc').value;
+  bs[loc].forEach((v, i) => {
+    document.getElementById('dz-' + i).value = v;
+    document.getElementById('v-dz-' + i).textContent = Number(v).toFixed(2);
+  });
+  const setV = (id, vid, val, fmt) => {
+    document.getElementById(id).value = val;
+    document.getElementById(vid).textContent = fmt(val);
+  };
+  setV('d-up-power', 'v-d-up-power', bs.upstream_power, v => v.toFixed(2));
+  setV('d-atom-src', 'v-d-atom-src', bs.atom_source_scale, v => v.toFixed(2));
+  setV('d-m-curv', 'v-d-m-curv', bs.main_curvature_rad, v => v.toFixed(2));
+  setV('d-m-fcoma', 'v-d-m-fcoma', bs.main_field_coma_rad, v => v.toFixed(2));
+  setV('d-m-vig', 'v-d-m-vig', bs.main_vignetting, v => v.toFixed(2));
+  setV('d-outer', 'v-d-outer', bs.outer_rad, v => v.toFixed(2));
+  setV('d-na', 'v-d-na', bs.na_ratio, v => v.toFixed(2));
+  document.getElementById('d-orient').value = bs.orient;
+  document.getElementById('v-d-rot').textContent = bs.rotation_deg.toFixed(0) + '°';
+  setV('d-rot', 'v-d-rot2', bs.rotation_deg, v => v.toFixed(0) + '°');
+  setV('d-rtrans', 'v-d-rtrans', bs.rear_transmission, v => v.toFixed(2));
+  setV('d-bshift', 'v-d-bshift', bs.beam_shift_norm[0], v => v.toFixed(2));
+  setV('d-lut', 'v-d-lut', bs.slm_lut_nonlinearity, v => v.toFixed(2));
+  setV('d-cdef', 'v-d-cdef', bs.camera_defocus_um, v => v.toFixed(1));
+  setV('d-cshift', 'v-d-cshift', bs.ccd_shift_um[0], v => v.toFixed(1));
+
+  const sc = state.schedule;
+  document.getElementById('s-dtarget').value = sc.drift_target;
+  setV('s-dz0', 'v-s-dz0', sc.drift_z_per_200s[0], v => v.toFixed(2));
+  setV('s-dz4', 'v-s-dz4', sc.drift_z_per_200s[4], v => v.toFixed(2));
+  setV('s-dp', 'v-s-dp', sc.drift_power_per_200s, v => v.toFixed(2));
+  setV('s-jz', 'v-s-jz', sc.jitter_z_rms_rad, v => v.toFixed(2));
+  setV('s-jp', 'v-s-jp', sc.jitter_power_rms, v => v.toFixed(3));
+  setV('s-vper', 'v-s-vper', sc.vibration_period_s, v => v > 0 ? v.toFixed(0) + ' s' : '关');
+  setV('s-vz0', 'v-s-vz0', sc.vibration_z_amp_rad[0], v => v.toFixed(2));
+  setV('s-stime', 'v-s-stime', sc.step_time_s, v => v.toFixed(0) + ' s');
+  setV('s-sz0', 'v-s-sz0', sc.step_z_rad[0], v => v.toFixed(2));
+  setV('s-sp', 'v-s-sp', sc.step_power_delta, v => v.toFixed(2));
+}
+
+function renderKPIs() {
+  if (!state) return;
+  const gt = state.ground_truth;
+  const tel = state.telemetry;
+  document.getElementById('clock-display').textContent = 't = ' + state.t_s.toFixed(1) + ' s';
+  document.getElementById('lbl-power-pd').textContent = 'PD: ' + tel.power_pd.toFixed(3);
+
+  const setKpi = (boxId, valId, text, level) => {
+    document.getElementById(valId).textContent = text;
+    const el = document.getElementById(boxId);
+    el.classList.remove('warn', 'bad');
+    if (level) el.classList.add(level);
+  };
+  setKpi('kpi-valid', 'v-valid', gt.valid_trap_pct.toFixed(1) + '%',
+    gt.valid_trap_pct >= 95 ? '' : (gt.valid_trap_pct >= 60 ? 'warn' : 'bad'));
+  setKpi('kpi-depth', 'v-depth', gt.well_depth_rms_pct.toFixed(2) + '%',
+    gt.well_depth_rms_pct <= 15 ? '' : (gt.well_depth_rms_pct <= 25 ? 'warn' : 'bad'));
+  document.getElementById('v-cv').textContent = '均匀度 CV: ' + gt.uniformity_cv_pct.toFixed(2) + '%';
+  setKpi('kpi-strehl', 'v-strehl', gt.strehl_mean.toFixed(3),
+    gt.strehl_mean >= 0.85 ? '' : (gt.strehl_mean >= 0.70 ? 'warn' : 'bad'));
+  document.getElementById('v-strehl-tail').textContent = '最差 5%: ' + gt.strehl_worst5.toFixed(3);
+  setKpi('kpi-xy', 'v-xy', gt.xy_rms_nm.toFixed(1) + ' nm',
+    gt.xy_rms_nm <= 80 ? '' : (gt.xy_rms_nm <= 140 ? 'warn' : 'bad'));
+  setKpi('kpi-z', 'v-z', gt.z_rms_nm.toFixed(1) + ' nm',
+    gt.z_rms_nm <= 350 ? '' : (gt.z_rms_nm <= 600 ? 'warn' : 'bad'));
+  setKpi('kpi-ram', 'v-ram', gt.ramsey_mean_pct.toFixed(1) + '%',
+    gt.ramsey_mean_pct >= 93 ? '' : (gt.ramsey_mean_pct >= 80 ? 'warn' : 'bad'));
+  const tc = tel.temperature_c;
+  document.getElementById('v-temp').textContent = `主镜 ${tc.main_obj}℃ · 后镜 ${tc.rear_obj}℃`;
+
+  // Update preset description
+  if (info && info.presets && info.presets[state.active_preset]) {
+    document.getElementById('preset-desc').innerHTML =
+      '<strong>' + info.presets[state.active_preset].name + '：</strong>' + info.presets[state.active_preset].desc;
+  } else {
+    document.getElementById('preset-desc').innerHTML =
+      '<strong>自定义满血扰动工况：</strong>已应用手动调节的像差、失配或时间演化参数。';
+  }
+
+  // API log
+  document.getElementById('api-log').innerHTML = (state.api_log || []).slice().reverse().map(x =>
+    `<div>[${x.time}] ${x.method} ${x.path} → ${x.status}</div>`
+  ).join('') || '暂无记录';
+
+  renderTrend();
+  renderSiteInspector(selectedSiteIdx);
+}
+
+function renderTrend() {
+  const hist = state.history || [];
+  document.getElementById('trend-info').textContent = hist.length + ' 个时间点';
+  const svg = document.getElementById('trend-svg');
+  if (hist.length < 2) {
+    svg.innerHTML = '<text x="300" y="44" text-anchor="middle" font-size="11.5" fill="#8b9aa3">点击顶部「+10 s」或「▶ 自动走时」即可观察连续物理时钟演化曲线</text>';
+    return;
+  }
+  const n = hist.length;
+  const ptsValid = [], ptsZ = [];
+  const zMax = Math.max(400, ...hist.map(h => h.ground_truth.z_rms_nm));
+  for (let i = 0; i < n; i++) {
+    const x = 14 + (572 * i) / (n - 1);
+    const yV = 70 - (62 * Math.min(100, Math.max(0, hist[i].ground_truth.valid_trap_pct))) / 100;
+    const yZ = 70 - (62 * Math.min(zMax, hist[i].ground_truth.z_rms_nm)) / zMax;
+    ptsValid.push(x.toFixed(1) + ',' + yV.toFixed(1));
+    ptsZ.push(x.toFixed(1) + ',' + yZ.toFixed(1));
+  }
+  svg.innerHTML = `
+    <line x1="14" y1="11" x2="586" y2="11" stroke="#dce5e2" stroke-dasharray="3 3"/>
+    <polyline points="${ptsZ.join(' ')}" fill="none" stroke="#d45b24" stroke-width="2"/>
+    <polyline points="${ptsValid.join(' ')}" fill="none" stroke="#0d6e68" stroke-width="2.4"/>
+  `;
+}
+
+function drawArrayToCanvas(canvas, arr, w, h, vmin, vmax, lut) {
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const d = img.data;
+  const span = Math.max(1e-6, vmax - vmin);
+  for (let i = 0; i < arr.length; i++) {
+    const idx = Math.max(0, Math.min(255, Math.round(((arr[i] - vmin) / span) * 255))) * 3;
+    d[i*4] = lut[idx];
+    d[i*4+1] = lut[idx+1];
+    d[i*4+2] = lut[idx+2];
+    d[i*4+3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function renderSiteInspector(idx) {
+  if (!info || !state) return;
+  const n = info.n_sites;
+  idx = Math.max(0, Math.min(n - 1, idx));
+  selectedSiteIdx = idx;
+  const c = info.site_centers_px[idx];
+  const wd = state.site_well_depths[idx];
+  const st = state.site_strehl[idx];
+  const xy = state.site_xy_err_nm[idx];
+  const zz = state.site_z_err_nm[idx];
+  document.getElementById('site-inspect').innerHTML = `
+    <b>光阱 #${idx}（row-major）</b>
+    <span>像素: (${c[0].toFixed(1)}, ${c[1].toFixed(1)})</span>
+    <span>真实阱深: ${wd.toFixed(3)}</span>
+    <span>Strehl: ${st.toFixed(3)}</span>
+    <span>XY 偏移: ${xy.toFixed(1)} nm</span>
+    <span>Z 偏移: ${zz.toFixed(1)} nm</span>
+  `;
+  // Draw zoomed patch if CCD is loaded
+  if (lastFrameData && (lastFrameData.kind === 'post' || lastFrameData.kind === 'pre')) {
+    const zc = document.getElementById('zoom-canvas');
+    const r = 10, side = 2 * r + 1;
+    const cx = Math.round(c[0]), cy = Math.round(c[1]);
+    const patch = new Float32Array(side * side);
+    let mx = 51;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const y = Math.max(0, Math.min(lastFrameData.height - 1, cy + dy));
+        const x = Math.max(0, Math.min(lastFrameData.width - 1, cx + dx));
+        const val = lastFrameData.arr[y * lastFrameData.width + x];
+        patch[(dy + r) * side + (dx + r)] = val;
+        if (val > mx) mx = val;
+      }
+    }
+    drawArrayToCanvas(zc, patch, side, side, 45, Math.max(300, mx), LUT_INFERNO);
+  }
+}
+
+async function refreshCanvasView() {
+  const cv = document.getElementById('view-canvas');
+  const badge = document.getElementById('canvas-badge');
+  const stats = document.getElementById('cam-stats');
+  if (activeView === 'post' || activeView === 'pre') {
+    const probe = probeActive ? 0.35 : 0.0;
+    const res = await apiGet(`/api/ccd?camera=${activeView}&probe_rad=${probe}&noise=1&advance=0`);
+    const arr = b64ToUint16(res.image_b64);
+    const [h, w] = res.shape;
+    lastFrameData = {arr, width: w, height: h, kind: activeView};
+    drawArrayToCanvas(cv, arr, w, h, 45, Math.max(400, res.max), LUT_INFERNO);
+    badge.textContent = (activeView === 'post' ? '后置 CCD（默认）' : '前置 CCD（备选）') +
+      ` · ${w}×${h} · ${probe ? '探针 +0.35 rad' : '正焦'}`;
+    stats.innerHTML = `
+      <b>${activeView === 'post' ? '后置' : '前置'} CCD 读数</b>
+      <span>范围: ${res.min} ~ ${res.max} ADU</span>
+      <span>功率 PD: ${res.sensors.power_pd.toFixed(4)}</span>
+      <span>曝光时刻: ${res.t_exp_end_s.toFixed(2)} s</span>
+    `;
+    renderSiteInspector(selectedSiteIdx);
+  } else if (activeView === 'slm') {
+    const probe = probeActive ? 0.35 : 0.0;
+    const res = await apiGet(`/api/slm_phase?probe_rad=${probe}`);
+    const arr = b64ToUint8(res.image_b64);
+    const [h, w] = res.shape;
+    lastFrameData = {arr, width: w, height: h, kind: 'slm'};
+    drawArrayToCanvas(cv, arr, w, h, 0, 255, LUT_GRAY);
+    badge.textContent = `SLM 8-bit 灰度相位图 · ${w}×${h} (0~255 → 0~2π)`;
+    stats.innerHTML = `<b>SLM 相位图</b><span>量化: 8-bit (256级)</span><span>尺寸: ${w}×${h}</span><span>可经 API 下载 .npy</span>`;
+  } else if (activeView === 'scmos') {
+    if (!lastScmosData) {
+      lastScmosData = await apiPost('/api/capture_scmos', {n_shots: 16, is_piggyback: true, advance_clock: false});
+      state = lastScmosData.state;
+      renderKPIs();
+    }
+    const arr = b64ToFloat32(lastScmosData.mean_patch_b64);
+    const [h, w] = lastScmosData.mean_patch_shape;
+    drawArrayToCanvas(cv, arr, w, h, lastScmosData.mean_patch_min, Math.max(2, lastScmosData.mean_patch_max), LUT_INFERNO);
+    badge.textContent = `sCMOS 780 nm 原子荧光平均像斑 · ${lastScmosData.n_shots} 发叠加`;
+    stats.innerHTML = `
+      <b>sCMOS 慢环汇总</b>
+      <span>平均装载率: ${(100 * lastScmosData.loading_mean).toFixed(1)}%</span>
+      <span>峰值光子: ${lastScmosData.mean_patch_max.toFixed(2)}</span>
+      <span>发数: ${lastScmosData.n_shots} shots</span>
+    `;
+  } else if (activeView === 'truth') {
+    const side = info.grid_shape[0];
+    const arr = new Float32Array(state.site_well_depths);
+    drawArrayToCanvas(cv, arr, side, side, 0.5, 1.3, LUT_INFERNO);
+    badge.textContent = `原子端真实势阱深度热图 · ${side}×${side}（范围 0.5 ~ 1.3）`;
+    stats.innerHTML = `
+      <b>真实势阱分布</b>
+      <span>均值: ${state.ground_truth.well_depth_mean.toFixed(3)}</span>
+      <span>CV: ${state.ground_truth.uniformity_cv_pct.toFixed(2)}%</span>
+      <span>合格阱: ${state.ground_truth.valid_trap_pct.toFixed(1)}%</span>
+    `;
+  }
+}
+
+// Click on CCD canvas to select nearest trap
+document.getElementById('view-canvas').addEventListener('click', e => {
+  if (!info || !lastFrameData || (lastFrameData.kind !== 'post' && lastFrameData.kind !== 'pre')) return;
+  const rect = e.target.getBoundingClientRect();
+  const px = ((e.clientX - rect.left) / rect.width) * lastFrameData.width;
+  const py = ((e.clientY - rect.top) / rect.height) * lastFrameData.height;
+  let best = 0, bestD = 1e18;
+  info.site_centers_px.forEach((c, i) => {
+    const d = (c[0] - px) ** 2 + (c[1] - py) ** 2;
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  renderSiteInspector(best);
+});
+
+// Event listeners
+document.querySelectorAll('#view-tabs button').forEach(b => b.addEventListener('click', async () => {
+  activeView = b.dataset.view;
+  document.querySelectorAll('#view-tabs button').forEach(x => x.classList.toggle('active', x === b));
+  await refreshCanvasView();
+}));
+
+document.querySelectorAll('#dist-tabs button').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.dtab;
+  document.querySelectorAll('#dist-tabs button').forEach(x => x.classList.toggle('active', x === b));
+  ['global', 'spatial', 'time', 'api'].forEach(p => {
+    document.getElementById('pane-' + p).style.display = (p === k) ? 'block' : 'none';
+  });
+  document.getElementById('dist-apply-row').style.display = (k === 'api') ? 'none' : 'flex';
+}));
+
+document.getElementById('sel-z-loc').addEventListener('change', () => {
+  if (!state) return;
+  const loc = document.getElementById('sel-z-loc').value;
+  state.base_state[loc].forEach((v, i) => {
+    document.getElementById('dz-' + i).value = v;
+    document.getElementById('v-dz-' + i).textContent = Number(v).toFixed(2);
+  });
+});
+
+document.getElementById('btn-apply-ctrl').addEventListener('click', async () => {
+  const z = Array.from({length: 8}, (_, i) => Number(document.getElementById('cz-' + i).value));
+  const payload = {
+    power_scale: Number(document.getElementById('ctrl-power').value),
+    field_curvature_rad: Number(document.getElementById('ctrl-curv').value),
+    lateral_shift_um: [Number(document.getElementById('ctrl-sx').value), Number(document.getElementById('ctrl-sy').value)],
+    zernike_coeffs: z
+  };
+  const res = await apiPost('/api/apply_params', payload);
+  state = res.state;
+  lastScmosData = null;
+  renderKPIs();
+  await refreshCanvasView();
+});
+
+document.getElementById('btn-zero-ctrl').addEventListener('click', async () => {
+  const res = await apiPost('/api/reset', {reset_clock: false, reset_params: true});
+  state = res.state;
+  lastScmosData = null;
+  syncSlidersFromState();
+  renderKPIs();
+  await refreshCanvasView();
+});
+
+document.getElementById('btn-probe-toggle').addEventListener('click', async () => {
+  probeActive = !probeActive;
+  const btn = document.getElementById('btn-probe-toggle');
+  btn.textContent = probeActive ? '退出探针（恢复正焦）' : '微离焦探针 (+0.35)';
+  btn.classList.toggle('primary', probeActive);
+  await refreshCanvasView();
+});
+
+document.getElementById('btn-apply-dist').addEventListener('click', async () => {
+  const loc = document.getElementById('sel-z-loc').value;
+  const dz = Array.from({length: 8}, (_, i) => Number(document.getElementById('dz-' + i).value));
+  const orient = document.getElementById('d-orient').value;
+  const basePatch = {
+    [loc]: dz,
+    upstream_power: Number(document.getElementById('d-up-power').value),
+    atom_source_scale: Number(document.getElementById('d-atom-src').value),
+    main_curvature_rad: Number(document.getElementById('d-m-curv').value),
+    main_field_coma_rad: Number(document.getElementById('d-m-fcoma').value),
+    main_vignetting: Number(document.getElementById('d-m-vig').value),
+    outer_rad: Number(document.getElementById('d-outer').value),
+    na_ratio: Number(document.getElementById('d-na').value),
+    orient: orient,
+    rotation_deg: orient === 'rotated' ? Number(document.getElementById('d-rot').value) : 0,
+    rear_transmission: Number(document.getElementById('d-rtrans').value),
+    beam_shift_norm: [Number(document.getElementById('d-bshift').value), 0.0],
+    slm_lut_nonlinearity: Number(document.getElementById('d-lut').value),
+    camera_defocus_um: Number(document.getElementById('d-cdef').value),
+    ccd_shift_um: [Number(document.getElementById('d-cshift').value), 0.0],
+  };
+  const driftZ = [Number(document.getElementById('s-dz0').value), 0, 0, 0, Number(document.getElementById('s-dz4').value), 0, 0, 0];
+  const vibZ = [Number(document.getElementById('s-vz0').value), 0, 0, 0, 0, 0, 0, 0];
+  const stepZ = [Number(document.getElementById('s-sz0').value), 0, 0, 0, 0, 0, 0, 0];
+  const schPatch = {
+    drift_target: document.getElementById('s-dtarget').value,
+    drift_z_per_200s: driftZ,
+    drift_power_per_200s: Number(document.getElementById('s-dp').value),
+    jitter_z_rms_rad: Number(document.getElementById('s-jz').value),
+    jitter_power_rms: Number(document.getElementById('s-jp').value),
+    vibration_period_s: Number(document.getElementById('s-vper').value),
+    vibration_z_amp_rad: vibZ,
+    step_time_s: Number(document.getElementById('s-stime').value),
+    step_z_rad: stepZ,
+    step_power_delta: Number(document.getElementById('s-sp').value),
+  };
+  const res = await apiPost('/api/set_disturbance', {base_state: basePatch, schedule: schPatch});
+  state = res.state;
+  lastScmosData = null;
+  renderKPIs();
+  await refreshCanvasView();
+});
+
+document.getElementById('sel-preset').addEventListener('change', async () => {
+  const presetId = document.getElementById('sel-preset').value;
+  const arr = document.getElementById('sel-array').value;
+  const res = await apiPost('/api/load_preset', {preset_id: presetId, array: arr, reset_params: true});
+  state = res.state;
+  lastScmosData = null;
+  syncSlidersFromState();
+  renderKPIs();
+  await refreshCanvasView();
+});
+
+document.getElementById('sel-array').addEventListener('change', async () => {
+  const arr = document.getElementById('sel-array').value;
+  const presetId = document.getElementById('sel-preset').value;
+  const res = await apiPost('/api/load_preset', {preset_id: presetId, array: arr, reset_params: true});
+  info = await apiGet('/api/info');
+  state = res.state;
+  lastScmosData = null;
+  selectedSiteIdx = 0;
+  syncSlidersFromState();
+  renderKPIs();
+  await refreshCanvasView();
+});
+
+async function stepClock(dt) {
+  const res = await apiPost('/api/step_time', {dt_s: dt});
+  state = res.state;
+  lastScmosData = null;
+  renderKPIs();
+  await refreshCanvasView();
+}
+
+document.getElementById('btn-step').addEventListener('click', () => stepClock(10.0));
+document.getElementById('btn-play').addEventListener('click', () => {
+  const btn = document.getElementById('btn-play');
+  if (playTimer) {
+    clearInterval(playTimer);
+    playTimer = null;
+    btn.textContent = '▶ 自动走时';
+    btn.classList.remove('playing');
+  } else {
+    btn.textContent = '⏸ 暂停走时';
+    btn.classList.add('playing');
+    playTimer = setInterval(() => stepClock(5.0), 1200);
+  }
+});
+
+document.getElementById('btn-reset').addEventListener('click', async () => {
+  if (playTimer) document.getElementById('btn-play').click();
+  const res = await apiPost('/api/reset', {reset_clock: true, reset_params: true});
+  state = res.state;
+  lastScmosData = null;
+  syncSlidersFromState();
+  renderKPIs();
+  await refreshCanvasView();
+});
+
+document.getElementById('btn-scmos').addEventListener('click', async () => {
+  lastScmosData = await apiPost('/api/capture_scmos', {n_shots: 16, is_piggyback: true, advance_clock: false});
+  state = lastScmosData.state;
+  renderKPIs();
+  const b = document.getElementById('meas-banner');
+  b.innerHTML = `<strong>sCMOS 荧光结果：</strong>平均装载率 <b>${(100 * lastScmosData.loading_mean).toFixed(1)}%</b>，峰值光子 ${lastScmosData.mean_patch_max.toFixed(1)}（点击顶部「✨ sCMOS 荧光」可看平均像斑）`;
+  b.classList.add('show');
+  if (activeView === 'scmos') await refreshCanvasView();
+});
+
+document.getElementById('btn-ramsey').addEventListener('click', async () => {
+  const r = await apiPost('/api/run_ramsey', {n_shots: 20, advance_clock: true});
+  state = r.state;
+  renderKPIs();
+  const b = document.getElementById('meas-banner');
+  b.innerHTML = `<strong>Ramsey 原子实测 (20 发，推进 20 s)：</strong>全阵均值 <b>${r.mean_score_pct.toFixed(1)}%</b>，最差 5% 光阱 <b>${r.worst5_score_pct.toFixed(1)}%</b>`;
+  b.classList.add('show');
+  await refreshCanvasView();
+});
+
+document.getElementById('btn-export').addEventListener('click', () => {
+  window.location.href = '/api/export_snapshot';
+});
+
+// Init
+(async () => {
+  info = await apiGet('/api/info');
+  const selP = document.getElementById('sel-preset');
+  selP.innerHTML = Object.entries(info.presets).map(([k, v]) =>
+    `<option value="${k}">${v.name}</option>`
+  ).join('');
+  const origin = window.location.origin;
+  document.getElementById('api-endpoints').innerHTML = `
+    <div><b>API 根地址：</b>${origin}/api/</div>
+    <div>GET  /api/info                  # 握手配置与坐标</div>
+    <div>GET  /api/state                 # 状态/遥测/真值</div>
+    <div>GET  /api/ccd?camera=post       # 后置CCD原图(.npy/json)</div>
+    <div>GET  /api/ccd?camera=pre        # 前置CCD原图(备选)</div>
+    <div>GET  /api/slm_phase             # SLM 8-bit灰度图</div>
+    <div>POST /api/apply_params          # 下发功率+SLM指令</div>
+    <div>POST /api/set_disturbance       # 注入像差/扰动</div>
+    <div>POST /api/step_time             # 推进物理时钟</div>
+    <div>POST /api/capture_scmos         # 慢环荧光批次</div>
+    <div>POST /api/run_ramsey            # 原子Ramsey定标</div>
+    <div>GET  /api/export_snapshot       # 导出完整.zip包</div>
+  `;
+  state = await apiGet('/api/state');
+  syncSlidersFromState();
+  renderKPIs();
+  await refreshCanvasView();
+})();
+})();
+</script>
+</body>
+</html>

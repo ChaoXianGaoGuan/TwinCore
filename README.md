@@ -6,6 +6,8 @@ TwinCore 包含一个可离线运行的数字孪生工作台和一个独立的�
 
 [后端架构演进设计文档](docs/twin/backend-evolution.md) · [V2.1 后端开发需求](docs/twin/v2.1-backend-requirements.md) · [后端冗余字段与过度设计专项审查](docs/twin/backend-field-review.md)
 
+课题对接参考 · [中性原子光镊阵列闭环稳控：原始资料、可行性与功能缺口](docs/integrations/optical-tweezers/README.md)
+
 ## 启动孪生工作台
 
 在 PowerShell 7 中使用 Python 3.12 和 Node.js 24。启动脚本在首次执行时安装前端依赖，每次启动前构建 Vue 工作台。已有项目虚拟环境时可直接运行最后一行。

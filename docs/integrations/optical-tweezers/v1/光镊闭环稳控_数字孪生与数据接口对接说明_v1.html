@@ -1,0 +1,1738 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="中性原子光镊闭环稳控：数字孪生与数据接口对接说明（v1）。纯离线单文件，默认展示真空腔后置 CCD 主线光路（附前置与前后双 CCD 备选构型），完整列出快环/慢环/低频定标采集数据表、调控输出指令格式、JSON 协议样例与时间对齐护栏规范。">
+<title>光镊闭环稳控 · 数字孪生与数据接口对接说明（v1）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f5f4f0;
+  --paper:#ffffff;
+  --soft:#f8f7f3;
+  --ink:#16222a;
+  --text:#374650;
+  --muted:#63737d;
+  --line:#e1ddd4;
+  --teal:#0d6e68;
+  --teal-deep:#084440;
+  --teal-bg:#e8f5f3;
+  --teal-line:#b6dcd6;
+  --blue:#1f5785;
+  --blue-bg:#edf4fb;
+  --blue-line:#c2d8ee;
+  --purple:#6b3f96;
+  --purple-bg:#f4eefb;
+  --purple-line:#d6c3eb;
+  --clay:#b55022;
+  --clay-bg:#fdf2eb;
+  --clay-line:#efc9b3;
+  --amber:#9e5c10;
+  --amber-bg:#fef6e7;
+  --amber-line:#efd2a2;
+  --red:#a62b2b;
+  --red-bg:#fdeeee;
+  --red-line:#efc1c1;
+  --mono:Consolas,"Cascadia Mono","SFMono-Regular",monospace;
+  --sans:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",system-ui,-apple-system,sans-serif;
+}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.72 var(--sans);font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4,p,ul,ol,figure,pre{margin:0}
+h1,h2,h3,h4,strong,b{color:var(--ink)}
+h1,h2,h3{line-height:1.32;letter-spacing:-.01em}
+code{
+  font:600 12.6px var(--mono);color:var(--teal-deep);
+  background:var(--teal-bg);padding:1px 6px;border-radius:5px;
+}
+button{
+  font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);
+  border-radius:8px;padding:.42em .9em;transition:all .15s ease;
+}
+button:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-bg)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+#progress-bar{
+  position:fixed;top:0;left:0;height:3px;width:0%;z-index:100;
+  background:linear-gradient(90deg,var(--teal),#2288b5);
+}
+
+/* Topbar */
+.topbar{
+  position:sticky;top:0;z-index:80;
+  background:rgba(255,255,255,.94);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);
+}
+.topbar-inner{
+  max-width:1200px;margin:0 auto;padding:10px 20px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;color:var(--ink)}
+.brand-mark{
+  width:30px;height:30px;border-radius:8px;background:var(--teal-deep);
+  display:grid;place-items:center;flex:none;
+}
+.brand small{display:block;font-weight:500;font-size:11.5px;color:var(--muted)}
+.nav-links{display:flex;gap:5px;flex-wrap:wrap}
+.nav-links a{
+  text-decoration:none;color:var(--text);font-size:13.2px;font-weight:600;
+  padding:5px 11px;border-radius:999px;transition:.15s;
+}
+.nav-links a:hover{background:var(--teal-bg);color:var(--teal)}
+.nav-links a.active{background:var(--teal-deep);color:#fff}
+.print-btn{font-size:12.6px;font-weight:600;padding:5px 11px;background:var(--teal-bg);border-color:var(--teal-line);color:var(--teal-deep)}
+
+.wrap{max-width:1200px;margin:0 auto;padding:22px 20px 60px}
+.section{
+  background:var(--paper);border:1px solid var(--line);border-radius:14px;
+  padding:clamp(20px,3vw,34px);margin-bottom:22px;
+  box-shadow:0 4px 16px rgba(20,34,42,.04);
+}
+.sec-kicker{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--teal);margin-bottom:8px;
+}
+.sec-kicker .num{
+  font-family:var(--mono);background:var(--teal-bg);border:1px solid var(--teal-line);
+  color:var(--teal-deep);padding:1px 8px;border-radius:999px;
+}
+.sec-title{font-size:clamp(20px,2.1vw,25px);margin-bottom:8px}
+.sec-lead{font-size:14.6px;color:var(--text);max-width:920px;margin-bottom:16px}
+
+/* Hero */
+.hero{
+  background:linear-gradient(132deg,#093335 0%,#104c4b 54%,#1a5574 100%);
+  color:#fff;border:none;position:relative;overflow:hidden;
+  padding:clamp(24px,3.6vw,42px);
+}
+.hero::after{
+  content:"";position:absolute;right:-70px;top:-70px;width:320px;height:320px;border-radius:50%;
+  background:radial-gradient(circle,rgba(154,232,216,.18) 0%,rgba(154,232,216,0) 70%);pointer-events:none;
+}
+.chip-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:13px}
+.chip{
+  font-size:12px;font-weight:600;padding:3px 11px;border-radius:999px;
+  background:rgba(255,255,255,.13);color:#e8faf6;border:1px solid rgba(255,255,255,.22);
+}
+.chip.gold{background:rgba(255,214,160,.18);color:#ffe4bd;border-color:rgba(255,214,160,.36)}
+.hero h1{color:#fff;font-size:clamp(23px,2.8vw,34px);margin-bottom:11px;max-width:860px}
+.hero strong,.hero b{color:#ffe3a3}
+.hero-sub{color:#dff1ee;font-size:15px;line-height:1.74;max-width:860px;margin-bottom:20px}
+.summary-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;position:relative;z-index:1}
+.sum-card{
+  background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.20);
+  border-radius:11px;padding:13px 14px;
+}
+.sum-card .s-tag{font:700 11.4px var(--mono);color:#9be7dc;display:block;margin-bottom:4px}
+.sum-card h3{color:#fff;font-size:15px;margin-bottom:4px}
+.sum-card p{color:#d8eeea;font-size:12.8px;line-height:1.58}
+
+/* Optical Diagram Controls */
+.loop-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-bottom:12px;
+}
+.btn-strip{display:flex;gap:7px;flex-wrap:wrap}
+.btn-strip button{font-size:13px;font-weight:600;border-radius:999px;padding:6px 13px;background:var(--soft)}
+.btn-strip button.active{background:var(--teal-deep);color:#fff;border-color:var(--teal-deep)}
+
+.alt-toggle-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-bottom:12px;padding:9px 13px;border-radius:10px;
+  background:var(--soft);border:1px solid var(--line);
+}
+.alt-toggle-left{font-size:13.2px;color:var(--text)}
+.alt-toggle-left b{color:var(--teal-deep)}
+.alt-drawer-btn{
+  font-size:12.6px;font-weight:700;padding:5px 12px;border-radius:999px;
+  background:#fff;border-color:var(--blue-line);color:var(--blue);
+}
+.alt-drawer-btn:hover{background:var(--blue-bg);border-color:var(--blue);color:var(--blue)}
+.alt-drawer{
+  display:none;margin-bottom:12px;padding:12px 14px;border-radius:10px;
+  background:var(--blue-bg);border:1px solid var(--blue-line);
+}
+.alt-drawer.open{display:block}
+.alt-drawer-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-bottom:8px;font-size:13.2px;color:#1b3e5c;
+}
+.alt-mode-btns{display:flex;gap:7px;flex-wrap:wrap}
+.alt-mode-btns button{font-size:12.6px;font-weight:700;border-radius:999px;padding:5px 12px;background:#fff;border-color:var(--blue-line);color:var(--blue)}
+.alt-mode-btns button.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.alt-compare-mini{
+  margin-top:9px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;font-size:12.6px;
+}
+.alt-mini-card{
+  background:#fff;border:1px solid var(--blue-line);border-radius:8px;padding:9px 11px;line-height:1.58;
+}
+.alt-mini-card.current{border-color:var(--teal);background:var(--teal-bg)}
+.alt-mini-card h4{font-size:13.2px;margin-bottom:3px;color:var(--ink)}
+
+.loop-note{
+  padding:11px 14px;border-radius:10px;background:var(--teal-bg);border:1px solid var(--teal-line);
+  margin-bottom:12px;font-size:13.8px;color:#123b39;line-height:1.66;
+}
+.arch-frame{border:1px solid var(--line);border-radius:12px;background:#fcfbf8;padding:12px;overflow-x:auto}
+.arch-legend{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
+  margin-bottom:8px;font-size:12.2px;color:var(--muted);
+}
+.legend-items{display:flex;gap:12px;flex-wrap:wrap}
+.legend-items span{display:inline-flex;align-items:center;gap:5px}
+.swatch{width:16px;height:3px;border-radius:2px;display:inline-block}
+.arch-svg{width:100%;min-width:820px;height:auto;display:block;user-select:none}
+.svg-node{cursor:pointer;transition:filter .15s ease}
+.svg-node:hover{filter:drop-shadow(0 3px 6px rgba(13,110,104,.22))}
+.svg-node.selected .sel-ring{stroke:var(--clay);stroke-width:2.6;stroke-opacity:1}
+.sel-ring{fill:none;stroke:transparent;stroke-width:2.2;stroke-opacity:0;transition:.15s}
+.flow-anim{stroke-dasharray:8 5;animation:flowDash 1.45s linear infinite}
+@keyframes flowDash{to{stroke-dashoffset:-26}}
+.node-inspector{
+  margin-top:10px;padding:12px 15px;border-radius:9px;background:var(--soft);border:1px solid var(--line);
+  display:grid;grid-template-columns:210px 1fr;gap:12px;align-items:baseline;font-size:13.5px;
+}
+.node-inspector .ni-name{font-weight:700;color:var(--teal-deep)}
+
+/* Tables */
+.table-toolbar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;
+}
+.count-tag{font:600 12.6px var(--mono);color:var(--muted)}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:11px}
+.tier-block{margin-bottom:18px}
+.tier-block:last-child{margin-bottom:0}
+.tier-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-bottom:9px;
+}
+.tier-title{display:flex;align-items:center;gap:8px;font-size:15.2px;font-weight:700;color:var(--ink)}
+.tier-badge{
+  font:700 11.4px var(--mono);padding:2px 9px;border-radius:999px;
+  background:var(--teal-bg);color:var(--teal-deep);border:1px solid var(--teal-line);
+}
+.tier-badge.b2{background:var(--blue-bg);color:var(--blue);border-color:var(--blue-line)}
+.tier-badge.b3{background:var(--soft);color:var(--muted);border-color:var(--line)}
+.tier-sub{font-size:13px;color:var(--muted)}
+.hw-highlight{
+  margin-bottom:16px;padding:12px 15px;border-radius:10px;
+  background:var(--teal-bg);border:1px solid var(--teal-line);border-left:4px solid var(--teal);
+  font-size:13.8px;color:#113d3a;line-height:1.68;
+}
+.hw-highlight b{color:var(--teal-deep)}
+.detail-toggle-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:11px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line);
+  margin-bottom:10px;
+}
+.detail-toggle-btn{
+  font-size:12.8px;font-weight:700;padding:5px 13px;border-radius:999px;
+  background:#fff;border-color:var(--teal-line);color:var(--teal-deep);
+}
+.detail-body{display:none}
+.detail-body.open{display:block}
+table.spec-table{width:100%;border-collapse:collapse;min-width:920px;font-size:13.4px}
+table.simple-table{width:100%;border-collapse:collapse;min-width:660px;font-size:13.8px}
+.simple-table thead{background:var(--soft)}
+.simple-table th{
+  text-align:left;padding:10px 13px;font-size:12.6px;font-weight:700;color:var(--ink);
+  border-bottom:2px solid var(--line);white-space:nowrap;
+}
+.simple-table td{padding:10px 13px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.64}
+.simple-table tbody tr:last-child td{border-bottom:none}
+.simple-table tbody tr.row-main{background:#f7fbfa}
+.simple-table tbody tr.row-opt{background:#fbfaf7;color:var(--muted)}
+.spec-table thead{background:var(--soft)}
+.spec-table th{
+  text-align:left;padding:11px 12px;font-size:12.5px;font-weight:700;color:var(--ink);
+  border-bottom:2px solid var(--line);white-space:nowrap;
+}
+.spec-table td{
+  padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.62;
+}
+.spec-table tbody tr:last-child td{border-bottom:none}
+.spec-table tbody tr:hover{background:#f8fbfa}
+.spec-table tbody tr.is-opt{background:#fbfaf7}
+.field-title{font-weight:700;color:var(--ink);display:block;margin-bottom:3px}
+.field-key{font:600 11.8px var(--mono);color:var(--teal-deep);background:var(--teal-bg);padding:1px 6px;border-radius:4px;display:inline-block}
+.fmt-mono{font:600 12.2px var(--mono);color:#1f3f58;display:block;margin-bottom:3px}
+.freq-main{font-weight:700;color:var(--ink);display:block;margin-bottom:2px}
+.freq-sub{font-size:12.3px;color:var(--muted)}
+
+/* Pills */
+.pill{display:inline-block;font-size:11.6px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.p-fast{background:var(--teal-bg);color:var(--teal-deep);border:1px solid var(--teal-line)}
+.p-slow{background:var(--purple-bg);color:var(--purple);border:1px solid var(--purple-line)}
+.p-cal{background:var(--red-bg);color:var(--red);border:1px solid var(--red-line)}
+.p-env{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-line)}
+.p-opt{background:#eef2f5;color:#4a5d68;border:1px solid #d5dfe6}
+.p-p0{background:#dff3eb;color:#0a5a48}
+.p-p1{background:#edf4fb;color:#1f5785}
+.p-p2{background:#fef1d8;color:#8f4c09}
+
+/* Zernike 8-mode compact strip */
+.zernike-box{
+  margin-top:16px;padding:14px 16px;border-radius:11px;
+  background:var(--soft);border:1px solid var(--line);
+}
+.zernike-box h4{font-size:14.6px;margin-bottom:8px}
+.z-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.z-item{
+  background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;
+}
+.z-item .z-idx{font:700 11.5px var(--mono);color:var(--teal-deep)}
+.z-item b{display:block;font-size:13px;margin:2px 0}
+.z-item span{color:var(--muted);font-size:12px}
+
+/* Dual Delivery Cards */
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.mode-card{border-radius:11px;padding:15px 17px;border:1px solid var(--line);background:var(--soft)}
+.mode-card.rec{background:var(--teal-bg);border-color:var(--teal-line)}
+.mode-card h4{font-size:15px;margin-bottom:6px}
+.mode-card p{font-size:13.3px;line-height:1.65}
+
+/* Protocol JSON & Sync Guardrails */
+.code-tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.code-tabs button{font-size:12.8px;font-weight:700;border-radius:999px;padding:5px 12px;background:var(--soft)}
+.code-tabs button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.code-shell{
+  position:relative;border-radius:11px;background:#131e26;color:#e6f2f5;
+  border:1px solid #263945;overflow:hidden;
+}
+.code-head{
+  display:flex;align-items:center;justify-content:space-between;padding:8px 14px;
+  background:#1c2b36;border-bottom:1px solid #2a3e4d;font:600 12px var(--mono);color:#9be7dc;
+}
+.copy-btn{
+  font:600 11.8px var(--sans);padding:3px 10px;border-radius:6px;
+  background:#284150;border:1px solid #3d5d70;color:#e6f5f2;
+}
+.copy-btn:hover{background:#0d6e68;border-color:#53c4b7;color:#fff}
+.code-shell pre{
+  padding:14px 16px;overflow-x:auto;font:12.6px/1.62 var(--mono);color:#dceef2;
+}
+
+.guard-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:16px}
+.guard-card{
+  background:var(--soft);border:1px solid var(--line);border-left:4px solid var(--teal);
+  border-radius:0 10px 10px 0;padding:13px 15px;
+}
+.guard-card.amber{border-left-color:var(--amber);background:var(--amber-bg);border-color:var(--amber-line)}
+.guard-card.blue{border-left-color:var(--blue)}
+.guard-card.clay{border-left-color:var(--clay)}
+.guard-card h4{font-size:14.4px;margin-bottom:4px}
+.guard-card p{font-size:13.2px;line-height:1.64}
+
+.callout{
+  margin-top:14px;padding:12px 15px;border-radius:10px;
+  background:var(--amber-bg);border:1px solid var(--amber-line);border-left:4px solid var(--amber);
+  font-size:13.4px;color:#4f320d;line-height:1.68;
+}
+.callout.teal{background:var(--teal-bg);border-color:var(--teal-line);border-left-color:var(--teal);color:#113d3a}
+
+footer{text-align:center;font-size:12.5px;color:var(--muted);padding-top:6px}
+
+@media (max-width:960px){
+  .summary-grid,.z-grid,.alt-compare-mini{grid-template-columns:repeat(2,1fr)}
+  .mode-grid,.guard-grid{grid-template-columns:1fr}
+  .node-inspector{grid-template-columns:1fr}
+}
+@media (max-width:600px){
+  .summary-grid,.z-grid,.alt-compare-mini{grid-template-columns:1fr}
+}
+@media print{
+  .topbar,.print-btn,#progress-bar,.copy-btn,.detail-toggle-btn,.alt-drawer-btn{display:none!important}
+  body{background:#fff}
+  .section{box-shadow:none;break-inside:avoid}
+  .detail-body{display:block!important}
+}
+</style>
+</head>
+<body>
+<div id="progress-bar"></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="8.5" stroke="#8ef0e3" stroke-width="1.8"/>
+          <circle cx="12" cy="12" r="3" fill="#fff"/>
+          <path d="M12 2V5M12 19V22M2 12H5M19 12H22" stroke="#8ef0e3" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        光镊闭环稳控 · 数字孪生与数据接口对接说明
+        <small>v1 · 默认后置 CCD 主线光路 · 快/慢环采集清单与调控指令规格</small>
+      </div>
+    </div>
+    <nav class="nav-links" aria-label="章节导航">
+      <a href="#sec-optics">01 光路与双环</a>
+      <a href="#sec-inputs">02 采集数据清单</a>
+      <a href="#sec-outputs">03 调控输出清单</a>
+      <a href="#sec-protocol">04 协议与时间同步</a>
+    </nav>
+    <button type="button" class="print-btn" onclick="window.print()">打印 / 导出 PDF</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ==================== HERO ==================== -->
+  <section class="section hero">
+    <div class="chip-row">
+      <span class="chip">面向：硬件数字孪生 &amp; 闭环数据对接</span>
+      <span class="chip">当前主线：真空腔后置 CCD 透射监测</span>
+      <span class="chip gold">纯离线单文件 · 对齐 Protocol 1.0 实码接口</span>
+    </div>
+    <h1>中性原子光镊闭环稳控：光路构型、采集数据与调控指令总览</h1>
+    <p class="hero-sub">
+      本文档供硬件数字孪生与系统对接同学快速对齐：<strong>① 我们的光路怎么搭</strong>（默认展示贴合当前实验台的<strong>真空腔后置 CCD 主线光路</strong>，前置与前后双 CCD 作为升级备选按需展开）；<strong>② 闭环需要采集哪些快环 / 慢环 / 遥测数据</strong>，各自是什么格式与预估频率；<strong>③ 算法会往硬件下发哪些调控指令</strong>，以及防糊帧、时间对齐和安全限幅的接口硬约定。
+    </p>
+    <div class="summary-grid">
+      <div class="sum-card">
+        <span class="s-tag">OPTICAL LAYOUT</span>
+        <h3>默认：腔后置 CCD</h3>
+        <p>830 nm 光束穿过主物镜与真空腔后进入后置 CCD，780 nm 荧光由 sCMOS 回收互证；前置/双 CCD 列为备选。</p>
+      </div>
+      <div class="sum-card">
+        <span class="s-tag">FAST LOOP · 快环</span>
+        <h3>0.1 ~ 20 Hz 光学监测</h3>
+        <p>后置 CCD 无损原图 + 激光功率计 PD + 执行器实时回读，支撑毫秒～秒级漂移追踪与防糊帧过滤。</p>
+      </div>
+      <div class="sum-card">
+        <span class="s-tag">SLOW LOOP · 慢环</span>
+        <h3>15 s ~ 分钟级原子互证</h3>
+        <p>顺带收集 sCMOS 原子荧光、装载率与光学部件温度遥测；Ramsey 仅开机标定与红灯仲裁时按需触发。</p>
+      </div>
+      <div class="sum-card">
+        <span class="s-tag">ACTUATION · 调控输出</span>
+        <h3>就控 2 样物理硬件</h3>
+        <p>真正动手的只有「激光总功率」和「1 张 SLM 灰度图」；其余参数只是合成这张灰度图的内部配方。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 01: OPTICAL PATH ==================== -->
+  <section id="sec-optics" class="section">
+    <div class="sec-kicker"><span class="num">01</span> 实验光路与快慢环信号流向</div>
+    <h2 class="sec-title">默认光路构型：真空腔后置 CCD + 荧光 sCMOS + 数字孪生数据闭环</h2>
+    <p class="sec-lead">
+      当前实验台前光路空间紧凑，监测 CCD 置于<strong>真空腔后方</strong>接收透射的 830 nm 光镊光束。下方默认只展示这套主线光路；点击上方<strong>快/慢环高亮按钮</strong>可看清不同采集频率的数据走向，点击<strong>任意光学器件或模块</strong>可查看该节点的采集字段与物理注意点。
+    </p>
+
+    <!-- Primary fast/slow loop filter -->
+    <div class="loop-bar">
+      <div class="btn-strip" id="loop-btns" role="tablist">
+        <button type="button" class="active" data-loop="all">全景闭环（全部通道）</button>
+        <button type="button" data-loop="fast">⚡ 仅高亮快环（ms ~ s 级）</button>
+        <button type="button" data-loop="slow">🐢 仅高亮慢环（15 s ~ 分钟级）</button>
+        <button type="button" data-loop="cal">🎯 低频真值定标（开机 / 按需）</button>
+      </div>
+    </div>
+
+    <!-- Collapsible optional alternative optical layouts (hidden by default!) -->
+    <div class="alt-toggle-bar">
+      <div class="alt-toggle-left">
+        当前显示：<b id="arch-current-label">★ 主线默认 · 真空腔后置 CCD 构型</b>
+        <span style="color:var(--muted);margin-left:6px">（备选项：前置分束 CCD / 前后双 CCD 协同，默认折叠）</span>
+      </div>
+      <button type="button" class="alt-drawer-btn" id="alt-drawer-toggle" aria-expanded="false">▸ 展开查看备选升级光路（前置 / 前后双 CCD）</button>
+    </div>
+
+    <div class="alt-drawer" id="alt-drawer">
+      <div class="alt-drawer-head">
+        <span><strong>硬件构型备选说明：</strong>前置与前后双 CCD 在局部可观测性上各有优势（尤其双 CCD 可直接解耦前后故障），受限于前光路安装空间暂列为备选升级构型，数字孪生接口预留兼容字段即可。</span>
+        <div class="alt-mode-btns" id="alt-mode-btns">
+          <button type="button" class="active" data-arch="post">★ 默认：后置 CCD</button>
+          <button type="button" data-arch="front">备选 A：前置分束 CCD</button>
+          <button type="button" data-arch="dual">备选 B：前后双 CCD（推荐升级）</button>
+        </div>
+      </div>
+      <div class="alt-compare-mini">
+        <div class="alt-mini-card current" data-mini="post">
+          <h4>★ 默认 · 真空腔后置 CCD</h4>
+          可看到上游 + 主物镜/前窗大多数动态漂移，无需前光路加分束镜；但需防后收集镜自漂（假故障）及 4f 对称彗差抵消，靠 sCMOS 与开机 Ramsey 互证兜底。
+        </div>
+        <div class="alt-mini-card" data-mini="front">
+          <h4>备选 A · 前置分束 CCD</h4>
+          在主物镜前抽束监测，完全不受后收集镜与真空腔后段干扰；但对主高倍物镜和前玻璃窗的发热变形是盲区，必须高度依赖 sCMOS 荧光补盲。
+        </div>
+        <div class="alt-mini-card" data-mini="dual">
+          <h4>备选 B · 前后双 CCD 协同（最优解耦）</h4>
+          前置锁死上游激光/SLM 漂移，后置看穿主物镜与真空腔；两台相机实时差分，可直接把“上游漂移 / 主镜漂移 / 后镜假故障”拆开，未来空间允许时强烈推荐。
+        </div>
+      </div>
+    </div>
+
+    <div id="loop-note" class="loop-note"></div>
+
+    <div class="arch-frame">
+      <div class="arch-legend">
+        <strong id="arch-legend-title">主线默认光路 · 真空腔后置 CCD + 荧光 sCMOS + 数字孪生采集总线（点击任意器件查看采集点详情）</strong>
+        <div class="legend-items">
+          <span><i class="swatch" style="background:#d9622b"></i>830 nm 成阱光</span>
+          <span><i class="swatch" style="background:#2b82b8"></i>780 nm 原子荧光</span>
+          <span><i class="swatch" style="background:#0d6e68"></i>⚡ 快环数据与控制</span>
+          <span><i class="swatch" style="background:#6b3f96"></i>🐢 慢环荧光与遥测</span>
+          <span><i class="swatch" style="background:#b92d2d"></i>🎯 低频原子真值定标</span>
+        </div>
+      </div>
+
+      <!-- ================= SVG 1 (DEFAULT): POST-CHAMBER CCD ================= -->
+      <svg id="svg-post" class="arch-svg" viewBox="0 0 960 492" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="主线默认光路图：真空腔后置 CCD 与数字孪生快慢环闭环">
+        <defs>
+          <linearGradient id="g-dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4b5a66"/><stop offset="50%" stop-color="#28343d"/><stop offset="100%" stop-color="#19232a"/></linearGradient>
+          <linearGradient id="g-silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f2f6f8"/><stop offset="50%" stop-color="#cfd9e0"/><stop offset="100%" stop-color="#9fb0bc"/></linearGradient>
+          <linearGradient id="g-slm" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3a8bd6"/><stop offset="35%" stop-color="#48c4b8"/><stop offset="70%" stop-color="#7c63d6"/><stop offset="100%" stop-color="#2c5f99"/></linearGradient>
+          <radialGradient id="g-atom" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff"/><stop offset="45%" stop-color="#60d5ff" stop-opacity=".85"/><stop offset="100%" stop-color="#2b82b8" stop-opacity="0"/></radialGradient>
+          <marker id="ar-830" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#d9622b"/></marker>
+          <marker id="ar-780" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#2b82b8"/></marker>
+          <marker id="ar-fast" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#0d6e68"/></marker>
+          <marker id="ar-slow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#6b3f96"/></marker>
+          <marker id="ar-cal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#b92d2d"/></marker>
+        </defs>
+
+        <!-- Zones -->
+        <rect x="12" y="10" width="612" height="244" rx="12" fill="#f3faf8" stroke="#b6dcd6" stroke-dasharray="5 4"/>
+        <text x="24" y="30" font-size="11.8" font-weight="700" fill="#0d5c58">830 nm 成阱主光路与真空原子区（激光 / AOM / SLM / 主物镜 / 石英真空腔 · 透射至腔后）</text>
+
+        <rect x="636" y="10" width="312" height="244" rx="12" fill="#f2f6fc" stroke="#c2d5eb" stroke-dasharray="5 4"/>
+        <text x="648" y="30" font-size="11.8" font-weight="700" fill="#275078">真空腔后监测支路（后窗 + 后收集物镜 + 后置 CCD）</text>
+
+        <rect x="12" y="276" width="936" height="214" rx="12" fill="#f7faf9" stroke="#c2deda"/>
+        <text x="480" y="481" text-anchor="middle" font-size="11.4" font-weight="700" fill="#0d5c58">硬件数字孪生数据总线 &amp; 算法闭环模块（双进程文件/接口解耦 · 统一单调时间戳对齐）</text>
+
+        <!-- Optical Beams -->
+        <g>
+          <rect x="116" y="104" width="66" height="8" fill="#e66b32" fill-opacity=".22"/>
+          <line x1="116" y1="108" x2="178" y2="108" stroke="#d9622b" stroke-width="2.6" marker-end="url(#ar-830)"/>
+          <rect x="238" y="104" width="144" height="8" fill="#e66b32" fill-opacity=".20"/>
+          <line x1="238" y1="108" x2="294" y2="108" stroke="#d9622b" stroke-width="2.6" marker-end="url(#ar-830)"/>
+          <line x1="324" y1="108" x2="379" y2="108" stroke="#d9622b" stroke-width="2.6" marker-end="url(#ar-830)"/>
+          <polygon points="448,91 552,108 448,125" fill="#e66b32" fill-opacity=".20"/>
+          <line x1="448" y1="91" x2="552" y2="108" stroke="#d9622b" stroke-width="1.8"/>
+          <line x1="448" y1="125" x2="552" y2="108" stroke="#d9622b" stroke-width="1.8"/>
+          <polygon points="552,108 662,91 662,125" fill="#e66b32" fill-opacity=".18"/>
+          <line x1="552" y1="108" x2="662" y2="91" stroke="#d9622b" stroke-width="1.7" stroke-dasharray="6 3"/>
+          <line x1="552" y1="108" x2="662" y2="125" stroke="#d9622b" stroke-width="1.7" stroke-dasharray="6 3"/>
+          <rect x="725" y="104" width="76" height="8" fill="#e66b32" fill-opacity=".18"/>
+          <line x1="725" y1="108" x2="798" y2="108" stroke="#d9622b" stroke-width="2.5" marker-end="url(#ar-830)"/>
+        </g>
+        <!-- 780 nm Return Fluorescence -->
+        <g>
+          <polygon points="552,114 448,101 448,129" fill="#38a2e0" fill-opacity=".15"/>
+          <line x1="540" y1="116" x2="320" y2="116" stroke="#2b82b8" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#ar-780)"/>
+          <line x1="311" y1="118" x2="311" y2="165" stroke="#2b82b8" stroke-width="2.4" marker-end="url(#ar-780)"/>
+        </g>
+
+        <!-- Data & Control Flows -->
+        <!-- Fast loop: PD + Post-CCD -> Fast Engine -> Guard -> SLM & Laser/AOM -->
+        <path class="f-fast" d="M866 158 V298" stroke="#0d6e68" stroke-width="2.6" marker-end="url(#ar-fast)"/>
+        <path class="f-fast" d="M138 154 V263 H844 V298" fill="none" stroke="#0d6e68" stroke-width="1.9" stroke-dasharray="5 3" marker-end="url(#ar-fast)"/>
+        <path class="f-fast" d="M792 434 V457 H136 V438" fill="none" stroke="#0d6e68" stroke-width="2.6" marker-end="url(#ar-fast)"/>
+        <path class="f-fast" d="M210 298 V176" fill="none" stroke="#0d6e68" stroke-width="2.6" marker-end="url(#ar-fast)"/>
+        <path class="f-fast" d="M72 298 V172" fill="none" stroke="#0d6e68" stroke-width="2.1" stroke-dasharray="4 3" marker-end="url(#ar-fast)"/>
+        <!-- Slow loop: sCMOS + Temp telemetry -> Slow Monitor -> Guard -->
+        <path class="f-slow" d="M311 236 V298" stroke="#6b3f96" stroke-width="2.5" marker-end="url(#ar-slow)"/>
+        <path class="f-slow" d="M416 176 V256 H386 V298" fill="none" stroke="#6b3f96" stroke-width="1.9" stroke-dasharray="4 3" marker-end="url(#ar-slow)"/>
+        <path class="f-slow" d="M266 368 H248" stroke="#6b3f96" stroke-width="2.4" stroke-dasharray="5 3" marker-end="url(#ar-slow)"/>
+        <!-- Calibration loop: Atoms -> Ramsey Referee -> Fast Loop -->
+        <path class="f-cal" d="M552 194 V298" stroke="#b92d2d" stroke-width="2.3" stroke-dasharray="6 4" marker-end="url(#ar-cal)"/>
+        <path class="f-cal" d="M642 368 H656" stroke="#b92d2d" stroke-width="2.3" stroke-dasharray="5 3" marker-end="url(#ar-cal)"/>
+
+        <!-- Devices -->
+        <!-- 1. Laser + AOM + Power PD -->
+        <g class="svg-node" data-node="laser">
+          <rect class="sel-ring" x="18" y="68" width="144" height="102" rx="10"/>
+          <rect x="24" y="88" width="76" height="40" rx="6" fill="url(#g-dark)" stroke="#1a242c" stroke-width="1.4"/>
+          <g stroke="#687a87" stroke-width="1.3"><line x1="33" y1="93" x2="33" y2="123"/><line x1="40" y1="93" x2="40" y2="123"/><line x1="47" y1="93" x2="47" y2="123"/></g>
+          <circle cx="86" cy="98" r="2.8" fill="#4ce38a"/>
+          <rect x="61" y="110" width="30" height="11" rx="2" fill="#e66b32" fill-opacity=".28" stroke="#f09265" stroke-width=".9"/>
+          <text x="76" y="118.5" text-anchor="middle" font-size="7.6" font-weight="700" fill="#ffd9c4">830nm</text>
+          <rect x="100" y="99" width="16" height="18" rx="2" fill="url(#g-silver)" stroke="#506270" stroke-width="1.2"/>
+          <!-- Small PD tap icon -->
+          <rect x="122" y="128" width="32" height="24" rx="5" fill="#e8f5f3" stroke="#0d6e68" stroke-width="1.4"/>
+          <text x="138" y="143" text-anchor="middle" font-size="9.5" font-weight="700" fill="#084440">PD</text>
+          <line x1="138" y1="112" x2="138" y2="128" stroke="#d9622b" stroke-width="1.4" stroke-dasharray="3 2"/>
+          <text x="72" y="152" text-anchor="middle" font-size="11.2" font-weight="700" fill="#16222a">830 nm 激光</text>
+          <text x="72" y="165" text-anchor="middle" font-size="9.6" fill="#63737d">+ AOM 功率 / PD</text>
+        </g>
+
+        <!-- 2. SLM -->
+        <g class="svg-node" data-node="slm">
+          <rect class="sel-ring" x="172" y="64" width="76" height="114" rx="10"/>
+          <rect x="204" y="134" width="12" height="13" fill="#6b7c88"/>
+          <rect x="190" y="145" width="40" height="5" rx="2" fill="#3a4954"/>
+          <polygon points="183,78 235,72 241,130 189,136" fill="url(#g-dark)" stroke="#1e2a33" stroke-width="1.5"/>
+          <polygon points="190,84 229,79 234,124 195,129" fill="url(#g-slm)" stroke="#9be7dc" stroke-width="1.2"/>
+          <g stroke="#fff" stroke-opacity=".55" stroke-width="1"><line x1="196" y1="91" x2="226" y2="87"/><line x1="197" y1="101" x2="227" y2="97"/><line x1="198" y1="111" x2="228" y2="107"/><line x1="199" y1="121" x2="229" y2="117"/></g>
+          <text x="210" y="167" text-anchor="middle" font-size="11.5" font-weight="700" fill="#16222a">调光板 SLM</text>
+        </g>
+
+        <!-- 3. Dichroic + sCMOS -->
+        <g class="svg-node" data-node="scmos">
+          <rect class="sel-ring" x="266" y="76" width="90" height="162" rx="10"/>
+          <line x1="296" y1="124" x2="326" y2="92" stroke="#2b82b8" stroke-width="4.2" stroke-linecap="round"/>
+          <line x1="296" y1="124" x2="326" y2="92" stroke="#9be3ff" stroke-width="1.4" stroke-linecap="round"/>
+          <text x="311" y="85" text-anchor="middle" font-size="10.4" font-weight="700" fill="#2c597d">二向色镜</text>
+          <ellipse cx="311" cy="154" rx="18" ry="4.5" fill="#e5d7f7" stroke="#6b3f96" stroke-width="1.3"/>
+          <rect x="297" y="166" width="28" height="10" rx="2" fill="url(#g-silver)" stroke="#5b4a70" stroke-width="1.2"/>
+          <rect x="271" y="176" width="80" height="38" rx="6" fill="#5e3687" stroke="#3c1f59" stroke-width="1.5"/>
+          <text x="311" y="193" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">sCMOS</text>
+          <text x="311" y="206" text-anchor="middle" font-size="9" fill="#e6d6f7">780nm 荧光</text>
+          <text x="311" y="231" text-anchor="middle" font-size="11" font-weight="700" fill="#4f296e">荧光 sCMOS（慢环）</text>
+        </g>
+
+        <!-- 4. Main Objective + Temp Sensor -->
+        <g class="svg-node" data-node="obj1">
+          <rect class="sel-ring" x="376" y="70" width="82" height="108" rx="10"/>
+          <rect x="382" y="86" width="14" height="44" rx="2" fill="url(#g-silver)" stroke="#4c5c68" stroke-width="1.2"/>
+          <rect x="396" y="82" width="34" height="52" rx="3" fill="url(#g-dark)" stroke="#1b262e" stroke-width="1.4"/>
+          <rect x="407" y="82" width="5.5" height="52" fill="#eab354"/>
+          <polygon points="430,84 446,90 446,126 430,132" fill="url(#g-silver)" stroke="#4c5c68" stroke-width="1.3"/>
+          <path d="M446,91 Q453,108 446,125 Z" fill="#9de3fb" stroke="#2c7ca3" stroke-width="1.2"/>
+          <text x="416" y="152" text-anchor="middle" font-size="11.4" font-weight="700" fill="#16222a">主高倍物镜</text>
+          <rect x="386" y="158" width="60" height="16" rx="8" fill="#edf4fb" stroke="#1f5785" stroke-width="1"/>
+          <text x="416" y="169.5" text-anchor="middle" font-size="8.8" font-weight="700" fill="#1f5785">🌡 温度点</text>
+        </g>
+
+        <!-- 5. Quartz Vacuum Cell + Atoms -->
+        <g class="svg-node" data-node="atoms">
+          <rect class="sel-ring" x="484" y="64" width="136" height="132" rx="12"/>
+          <rect x="492" y="72" width="120" height="82" rx="8" fill="#fff" fill-opacity=".86" stroke="#537894" stroke-width="2"/>
+          <rect x="492" y="72" width="11" height="82" fill="#b7d5e8" stroke="#4d708a" stroke-width="1.2"/>
+          <rect x="601" y="72" width="11" height="82" fill="#b7d5e8" stroke="#4d708a" stroke-width="1.2"/>
+          <rect x="507" y="78" width="90" height="70" rx="4" fill="#0f2330"/>
+          <g>
+            <circle cx="524" cy="96" r="5.5" fill="url(#g-atom)"/><circle cx="524" cy="96" r="2" fill="#fff"/>
+            <circle cx="542" cy="96" r="5.5" fill="url(#g-atom)"/><circle cx="542" cy="96" r="2" fill="#fff"/>
+            <circle cx="560" cy="96" r="5.5" fill="url(#g-atom)"/><circle cx="560" cy="96" r="2" fill="#fff"/>
+            <circle cx="578" cy="96" r="5.5" fill="url(#g-atom)"/><circle cx="578" cy="96" r="2" fill="#fff"/>
+            <circle cx="524" cy="113" r="5.5" fill="url(#g-atom)"/><circle cx="524" cy="113" r="2" fill="#fff"/>
+            <circle cx="542" cy="113" r="5.5" fill="url(#g-atom)"/><circle cx="542" cy="113" r="2" fill="#fff"/>
+            <circle cx="560" cy="113" r="5.5" fill="url(#g-atom)"/><circle cx="560" cy="113" r="2" fill="#fff"/>
+            <circle cx="578" cy="113" r="5.5" fill="url(#g-atom)"/><circle cx="578" cy="113" r="2" fill="#fff"/>
+            <circle cx="524" cy="130" r="5.5" fill="url(#g-atom)"/><circle cx="524" cy="130" r="2" fill="#fff"/>
+            <circle cx="542" cy="130" r="5.5" fill="url(#g-atom)"/><circle cx="542" cy="130" r="2" fill="#fff"/>
+            <circle cx="560" cy="130" r="5.5" fill="url(#g-atom)"/><circle cx="560" cy="130" r="2" fill="#fff"/>
+            <circle cx="578" cy="130" r="5.5" fill="url(#g-atom)"/><circle cx="578" cy="130" r="2" fill="#fff"/>
+          </g>
+          <text x="498" y="167" text-anchor="middle" font-size="9.4" font-weight="700" fill="#4d708a">前窗</text>
+          <text x="607" y="167" text-anchor="middle" font-size="9.4" font-weight="700" fill="#4d708a">后窗</text>
+          <text x="552" y="185" text-anchor="middle" font-size="11.4" font-weight="700" fill="#16222a">石英真空腔与原子阵列</text>
+        </g>
+
+        <!-- 6. Rear Objective + Attenuator -->
+        <g class="svg-node" data-node="obj2">
+          <rect class="sel-ring" x="652" y="70" width="130" height="106" rx="10"/>
+          <path d="M664,91 Q657,108 664,125 Z" fill="#9de3fb" stroke="#2c7ca3" stroke-width="1.2"/>
+          <polygon points="664,90 680,84 680,132 664,126" fill="url(#g-silver)" stroke="#4c5c68" stroke-width="1.3"/>
+          <rect x="680" y="82" width="32" height="52" rx="3" fill="url(#g-dark)" stroke="#1b262e" stroke-width="1.4"/>
+          <rect x="693" y="82" width="5" height="52" fill="#48c4b8"/>
+          <rect x="712" y="86" width="13" height="44" rx="2" fill="url(#g-silver)" stroke="#4c5c68" stroke-width="1.2"/>
+          <text x="696" y="152" text-anchor="middle" font-size="11.2" font-weight="700" fill="#16222a">后收集物镜</text>
+          <rect x="666" y="158" width="60" height="16" rx="8" fill="#edf4fb" stroke="#1f5785" stroke-width="1"/>
+          <text x="696" y="169.5" text-anchor="middle" font-size="8.8" font-weight="700" fill="#1f5785">🌡 温度点</text>
+          <rect x="758" y="86" width="8" height="44" rx="2" fill="#9de3d8" stroke="#0d6e68" stroke-width="1.3"/>
+          <text x="762" y="144" text-anchor="middle" font-size="9.4" font-weight="700" fill="#0d6e68">衰减滤光</text>
+        </g>
+
+        <!-- 7. Post-Chamber CCD -->
+        <g class="svg-node" data-node="postccd">
+          <rect class="sel-ring" x="794" y="72" width="140" height="90" rx="10"/>
+          <rect x="800" y="97" width="12" height="22" rx="2" fill="url(#g-silver)" stroke="#4c606d" stroke-width="1.2"/>
+          <rect x="812" y="84" width="108" height="48" rx="7" fill="#0d6e68" stroke="#084440" stroke-width="1.6"/>
+          <rect x="821" y="96" width="24" height="24" rx="3" fill="#083633" stroke="#7fe3d5" stroke-width="1"/>
+          <g fill="#8ef5e5">
+            <circle cx="827" cy="102" r="1.6"/><circle cx="833" cy="102" r="1.6"/><circle cx="839" cy="102" r="1.6"/>
+            <circle cx="827" cy="108" r="1.6"/><circle cx="833" cy="108" r="1.6"/><circle cx="839" cy="108" r="1.6"/>
+            <circle cx="827" cy="114" r="1.6"/><circle cx="833" cy="114" r="1.6"/><circle cx="839" cy="114" r="1.6"/>
+          </g>
+          <text x="882" y="105" text-anchor="middle" font-size="11.4" font-weight="700" fill="#fff">后置 CCD</text>
+          <text x="882" y="120" text-anchor="middle" font-size="9.2" fill="#c7f2eb">⚡ 快环主采</text>
+          <text x="866" y="152" text-anchor="middle" font-size="11.4" font-weight="700" fill="#084440">后置监测 CCD（默认）</text>
+        </g>
+
+        <!-- Bottom Twin / Control Modules -->
+        <g class="svg-node" data-node="guard">
+          <rect class="sel-ring" x="22" y="294" width="228" height="148" rx="12"/>
+          <rect x="28" y="300" width="216" height="136" rx="10" fill="#fff" stroke="#b55022" stroke-width="2"/>
+          <text x="136" y="324" text-anchor="middle" font-size="13" font-weight="700" fill="#7c2f0f">指令下发与安全护栏</text>
+          <text x="136" y="348" text-anchor="middle" font-size="11.2" fill="#433128">· 下发 JSON 参数包 / SLM 相位图</text>
+          <text x="136" y="368" text-anchor="middle" font-size="11.2" fill="#433128">· 越界拦截 + 单步限幅 + 急停锁死</text>
+          <text x="136" y="388" text-anchor="middle" font-size="11.2" fill="#433128">· 回读 slm_settled_ts_ns 滤糊帧</text>
+          <text x="136" y="416" text-anchor="middle" font-size="10.8" font-weight="700" fill="#0d6e68">支持只读旁听 / 人工确认 / 自动</text>
+        </g>
+
+        <g class="svg-node" data-node="slowbus">
+          <rect class="sel-ring" x="256" y="294" width="202" height="148" rx="12"/>
+          <rect x="262" y="300" width="190" height="136" rx="10" fill="#fff" stroke="#6b3f96" stroke-width="2"/>
+          <text x="357" y="324" text-anchor="middle" font-size="12.6" font-weight="700" fill="#4f296e">🐢 慢环采集与互证层</text>
+          <text x="357" y="348" text-anchor="middle" font-size="11" fill="#374650">· sCMOS 原子荧光 (15s~2min/批)</text>
+          <text x="357" y="368" text-anchor="middle" font-size="11" fill="#374650">· 装载率 / 存活率统计</text>
+          <text x="357" y="388" text-anchor="middle" font-size="11" fill="#374650">· 温度/振动遥测 (0.05~1 Hz)</text>
+          <text x="357" y="416" text-anchor="middle" font-size="10.6" font-weight="700" fill="#6b3f96">揭穿后镜假漂 · 孪生热漂建模</text>
+        </g>
+
+        <g class="svg-node" data-node="ramsey">
+          <rect class="sel-ring" x="464" y="294" width="184" height="148" rx="12"/>
+          <rect x="470" y="300" width="172" height="136" rx="10" fill="#fff" stroke="#b92d2d" stroke-width="2"/>
+          <text x="556" y="324" text-anchor="middle" font-size="12.6" font-weight="700" fill="#992424">🎯 低频真值定标</text>
+          <text x="556" y="348" text-anchor="middle" font-size="11" fill="#374650">· 原子 Ramsey / 光频移</text>
+          <text x="556" y="368" text-anchor="middle" font-size="11" fill="#374650">· 开机标定 1 次 + 异常仲裁</text>
+          <text x="556" y="388" text-anchor="middle" font-size="11" fill="#374650">· 吸收后窗与后镜固定差</text>
+          <text x="556" y="416" text-anchor="middle" font-size="10.6" font-weight="700" fill="#b92d2d">白天正常稳控 0 Hz 零打扰</text>
+        </g>
+
+        <g class="svg-node" data-node="fastbus">
+          <rect class="sel-ring" x="654" y="294" width="280" height="148" rx="12"/>
+          <rect x="660" y="300" width="268" height="136" rx="10" fill="#fff" stroke="#0d6e68" stroke-width="2"/>
+          <text x="794" y="324" text-anchor="middle" font-size="12.8" font-weight="700" fill="#084440">⚡ 快环采集与光学稳控引擎</text>
+          <text x="794" y="348" text-anchor="middle" font-size="11.1" fill="#374650">· 后置 CCD 无损原图 (0.1~20 Hz)</text>
+          <text x="794" y="368" text-anchor="middle" font-size="11.1" fill="#374650">· 功率计 PD + 实验空档标志同步</text>
+          <text x="794" y="388" text-anchor="middle" font-size="11.1" fill="#374650">· 日常慢漂用稳健 PID / 大跳变切 AI</text>
+          <text x="794" y="416" text-anchor="middle" font-size="10.8" font-weight="700" fill="#0d6e68">高频快抖自动冻结报警 · 防追噪</text>
+        </g>
+      </svg>
+
+      <!-- ================= SVG 2 (OPTIONAL A): PRE-CHAMBER CCD ================= -->
+      <svg id="svg-front" class="arch-svg" style="display:none" viewBox="0 0 960 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="备选构型 A：前置分束 CCD 光路图">
+        <defs>
+          <linearGradient id="f-dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4b5a66"/><stop offset="50%" stop-color="#28343d"/><stop offset="100%" stop-color="#19232a"/></linearGradient>
+          <linearGradient id="f-silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f2f6f8"/><stop offset="50%" stop-color="#cfd9e0"/><stop offset="100%" stop-color="#9fb0bc"/></linearGradient>
+          <linearGradient id="f-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#d7f0fb" stop-opacity=".85"/><stop offset="100%" stop-color="#8ec7e6" stop-opacity=".55"/></linearGradient>
+          <linearGradient id="f-slm" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3a8bd6"/><stop offset="35%" stop-color="#48c4b8"/><stop offset="70%" stop-color="#7c63d6"/><stop offset="100%" stop-color="#2c5f99"/></linearGradient>
+          <radialGradient id="f-atom" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff"/><stop offset="45%" stop-color="#60d5ff" stop-opacity=".85"/><stop offset="100%" stop-color="#2b82b8" stop-opacity="0"/></radialGradient>
+        </defs>
+        <rect x="12" y="10" width="460" height="236" rx="12" fill="#fffaf4" stroke="#e8d6c3" stroke-dasharray="5 4"/>
+        <text x="26" y="30" font-size="11.8" font-weight="700" fill="#8b5932">备选 A · 上游分束区（前置 CCD 仅监测主物镜之前 · 零后镜干扰）</text>
+        <rect x="484" y="10" width="464" height="236" rx="12" fill="#f2f8fc" stroke="#c8dceb" stroke-dasharray="5 4"/>
+        <text x="498" y="30" font-size="11.8" font-weight="700" fill="#2c597d">后端真空区（主物镜与前窗对前置 CCD 不可见 · 需 sCMOS 重点补盲）</text>
+        <rect x="12" y="268" width="936" height="196" rx="12" fill="#f6faf9" stroke="#c2deda"/>
+        <text x="480" y="454" text-anchor="middle" font-size="11.4" font-weight="700" fill="#0d5c58">备选 A 数据闭环：前置快环锁上游 + sCMOS 慢环补后端（数字孪生字段与默认构型完全兼容）</text>
+
+        <!-- Beams -->
+        <rect x="130" y="104" width="60" height="8" fill="#e66b32" fill-opacity=".22"/>
+        <line x1="130" y1="108" x2="186" y2="108" stroke="#d9622b" stroke-width="2.6" marker-end="url(#ar-830)"/>
+        <rect x="258" y="104" width="332" height="8" fill="#e66b32" fill-opacity=".20"/>
+        <line x1="258" y1="108" x2="354" y2="108" stroke="#d9622b" stroke-width="2.6" marker-end="url(#ar-830)"/>
+        <line x1="408" y1="108" x2="588" y2="108" stroke="#d9622b" stroke-width="2.6" marker-end="url(#ar-830)"/>
+        <line x1="382" y1="132" x2="382" y2="165" stroke="#d9622b" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#ar-830)"/>
+        <polygon points="662,90 792,108 662,126" fill="#e66b32" fill-opacity=".20"/>
+        <line x1="662" y1="90" x2="792" y2="108" stroke="#d9622b" stroke-width="1.8"/>
+        <line x1="662" y1="126" x2="792" y2="108" stroke="#d9622b" stroke-width="1.8"/>
+        <polygon points="792,114 662,102 662,130" fill="#38a2e0" fill-opacity=".16"/>
+        <line x1="780" y1="118" x2="540" y2="118" stroke="#2b82b8" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#ar-780)"/>
+        <line x1="530" y1="120" x2="530" y2="165" stroke="#2b82b8" stroke-width="2.4" marker-end="url(#ar-780)"/>
+
+        <!-- Flows -->
+        <path class="f-fast" d="M382 232 V296" stroke="#0d6e68" stroke-width="2.5" marker-end="url(#ar-fast)"/>
+        <path class="f-fast" d="M300 364 H270" stroke="#0d6e68" stroke-width="2.5" marker-end="url(#ar-fast)"/>
+        <path class="f-fast" d="M150 296 V250 H226 V162" fill="none" stroke="#0d6e68" stroke-width="2.5" marker-end="url(#ar-fast)"/>
+        <path class="f-slow" d="M530 232 V296" stroke="#6b3f96" stroke-width="2.5" marker-end="url(#ar-slow)"/>
+        <path class="f-slow" d="M498 364 H470" stroke="#6b3f96" stroke-width="2.4" stroke-dasharray="5 3" marker-end="url(#ar-slow)"/>
+        <path class="f-cal" d="M826 184 V296" stroke="#b92d2d" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#ar-cal)"/>
+        <path class="f-cal" d="M736 364 H706" stroke="#b92d2d" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#ar-cal)"/>
+
+        <!-- Devices -->
+        <g class="svg-node" data-node="laser">
+          <rect class="sel-ring" x="20" y="72" width="114" height="88" rx="10"/>
+          <rect x="28" y="88" width="82" height="40" rx="6" fill="url(#f-dark)" stroke="#1a242c" stroke-width="1.4"/>
+          <circle cx="96" cy="98" r="2.8" fill="#4ce38a"/>
+          <text x="69" y="114" text-anchor="middle" font-size="9" font-weight="700" fill="#ffd9c4">830 nm</text>
+          <rect x="110" y="99" width="18" height="18" rx="2" fill="url(#f-silver)" stroke="#506270" stroke-width="1.2"/>
+          <text x="76" y="148" text-anchor="middle" font-size="11.5" font-weight="700" fill="#16222a">830 nm 激光 + PD</text>
+        </g>
+        <g class="svg-node" data-node="slm">
+          <rect class="sel-ring" x="184" y="64" width="84" height="106" rx="10"/>
+          <polygon points="196,78 252,72 258,130 202,136" fill="url(#f-dark)" stroke="#1e2a33" stroke-width="1.5"/>
+          <polygon points="203,84 246,79 251,124 208,129" fill="url(#f-slm)" stroke="#9be7dc" stroke-width="1.2"/>
+          <text x="226" y="160" text-anchor="middle" font-size="11.5" font-weight="700" fill="#16222a">调光板 SLM</text>
+        </g>
+        <g class="svg-node" data-node="preccd">
+          <rect class="sel-ring" x="326" y="74" width="112" height="162" rx="10"/>
+          <rect x="360" y="86" width="44" height="44" rx="4" fill="url(#f-glass)" stroke="#3d7ea1" stroke-width="1.6"/>
+          <line x1="363" y1="127" x2="401" y2="89" stroke="#1f5785" stroke-width="2.2"/>
+          <text x="382" y="80" text-anchor="middle" font-size="10.6" font-weight="700" fill="#3a596e">分束立方</text>
+          <ellipse cx="382" cy="156" rx="18" ry="4.5" fill="#d3f1fb" stroke="#2f7c9e" stroke-width="1.3"/>
+          <rect x="346" y="174" width="72" height="38" rx="6" fill="#0d6e68" stroke="#084440" stroke-width="1.5"/>
+          <text x="382" y="191" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">前置 CCD</text>
+          <text x="382" y="204" text-anchor="middle" font-size="9" fill="#c7f2eb">⚡ 上游快环</text>
+          <text x="382" y="230" text-anchor="middle" font-size="11" font-weight="700" fill="#084440">前置分束 CCD</text>
+        </g>
+        <g class="svg-node" data-node="scmos">
+          <rect class="sel-ring" x="486" y="76" width="88" height="160" rx="10"/>
+          <line x1="515" y1="124" x2="545" y2="92" stroke="#2b82b8" stroke-width="4.2" stroke-linecap="round"/>
+          <text x="530" y="85" text-anchor="middle" font-size="10.4" font-weight="700" fill="#2c597d">二向色镜</text>
+          <rect x="490" y="174" width="80" height="38" rx="6" fill="#5e3687" stroke="#3c1f59" stroke-width="1.5"/>
+          <text x="530" y="191" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">sCMOS</text>
+          <text x="530" y="204" text-anchor="middle" font-size="9" fill="#e6d6f7">🐢 后端补盲</text>
+          <text x="530" y="230" text-anchor="middle" font-size="11" font-weight="700" fill="#4f296e">荧光 sCMOS</text>
+        </g>
+        <g class="svg-node" data-node="obj1">
+          <rect class="sel-ring" x="588" y="70" width="84" height="92" rx="10"/>
+          <rect x="594" y="86" width="14" height="44" rx="2" fill="url(#f-silver)" stroke="#4c5c68" stroke-width="1.2"/>
+          <rect x="608" y="82" width="36" height="52" rx="3" fill="url(#f-dark)" stroke="#1b262e" stroke-width="1.4"/>
+          <rect x="620" y="82" width="5.5" height="52" fill="#eab354"/>
+          <polygon points="644,84 660,90 660,126 644,132" fill="url(#f-silver)" stroke="#4c5c68" stroke-width="1.3"/>
+          <text x="630" y="154" text-anchor="middle" font-size="11.4" font-weight="700" fill="#16222a">主高倍物镜</text>
+        </g>
+        <g class="svg-node" data-node="atoms">
+          <rect class="sel-ring" x="742" y="64" width="174" height="126" rx="12"/>
+          <rect x="752" y="74" width="152" height="84" rx="8" fill="#fff" fill-opacity=".86" stroke="#537894" stroke-width="2"/>
+          <rect x="752" y="74" width="12" height="84" fill="#b7d5e8" stroke="#4d708a" stroke-width="1.2"/>
+          <rect x="892" y="74" width="12" height="84" fill="#b7d5e8" stroke="#4d708a" stroke-width="1.2"/>
+          <rect x="768" y="80" width="120" height="72" rx="4" fill="#0f2330"/>
+          <g fill="#fff">
+            <circle cx="798" cy="100" r="5.5" fill="url(#f-atom)"/><circle cx="798" cy="100" r="2"/>
+            <circle cx="828" cy="100" r="5.5" fill="url(#f-atom)"/><circle cx="828" cy="100" r="2"/>
+            <circle cx="858" cy="100" r="5.5" fill="url(#f-atom)"/><circle cx="858" cy="100" r="2"/>
+            <circle cx="798" cy="126" r="5.5" fill="url(#f-atom)"/><circle cx="798" cy="126" r="2"/>
+            <circle cx="828" cy="126" r="5.5" fill="url(#f-atom)"/><circle cx="828" cy="126" r="2"/>
+            <circle cx="858" cy="126" r="5.5" fill="url(#f-atom)"/><circle cx="858" cy="126" r="2"/>
+          </g>
+          <text x="828" y="180" text-anchor="middle" font-size="11.4" font-weight="700" fill="#16222a">石英真空腔与原子阵列</text>
+        </g>
+
+        <!-- Bottom Boxes -->
+        <g class="svg-node" data-node="guard">
+          <rect class="sel-ring" x="28" y="294" width="242" height="142" rx="12"/>
+          <rect x="34" y="300" width="230" height="130" rx="10" fill="#fff" stroke="#b55022" stroke-width="2"/>
+          <text x="149" y="325" text-anchor="middle" font-size="12.8" font-weight="700" fill="#7c2f0f">指令下发与安全护栏</text>
+          <text x="149" y="350" text-anchor="middle" font-size="11.1" fill="#433128">· 统一写入 SLM / AOM 执行器</text>
+          <text x="149" y="372" text-anchor="middle" font-size="11.1" fill="#433128">· 仅 1 个写入口，绝不前后端打架</text>
+          <text x="149" y="400" text-anchor="middle" font-size="10.8" font-weight="700" fill="#0d6e68">协议字段与默认后置版完全一致</text>
+        </g>
+        <g class="svg-node" data-node="fastbus">
+          <rect class="sel-ring" x="296" y="294" width="174" height="142" rx="12"/>
+          <rect x="302" y="300" width="162" height="130" rx="10" fill="#fff" stroke="#0d6e68" stroke-width="2"/>
+          <text x="383" y="325" text-anchor="middle" font-size="12.4" font-weight="700" fill="#084440">⚡ 前置快环引擎</text>
+          <text x="383" y="350" text-anchor="middle" font-size="11" fill="#374650">· 锁死上游激光/SLM</text>
+          <text x="383" y="372" text-anchor="middle" font-size="11" fill="#374650">· 无后镜假故障风险</text>
+          <text x="383" y="400" text-anchor="middle" font-size="10.4" font-weight="700" fill="#0d6e68">0.1 ~ 20 Hz</text>
+        </g>
+        <g class="svg-node" data-node="slowbus">
+          <rect class="sel-ring" x="494" y="294" width="212" height="142" rx="12"/>
+          <rect x="500" y="300" width="200" height="130" rx="10" fill="#fff" stroke="#6b3f96" stroke-width="2"/>
+          <text x="600" y="325" text-anchor="middle" font-size="12.4" font-weight="700" fill="#4f296e">🐢 sCMOS 慢环补盲</text>
+          <text x="600" y="350" text-anchor="middle" font-size="11" fill="#374650">· 必须承担主物镜+前窗纠偏</text>
+          <text x="600" y="372" text-anchor="middle" font-size="11" fill="#374650">· 依赖多帧荧光叠加 + 探针</text>
+          <text x="600" y="400" text-anchor="middle" font-size="10.4" font-weight="700" fill="#6b3f96">每 15 s ~ 数分钟更新</text>
+        </g>
+        <g class="svg-node" data-node="ramsey">
+          <rect class="sel-ring" x="730" y="294" width="198" height="142" rx="12"/>
+          <rect x="736" y="300" width="186" height="130" rx="10" fill="#fff" stroke="#b92d2d" stroke-width="2"/>
+          <text x="829" y="325" text-anchor="middle" font-size="12.4" font-weight="700" fill="#992424">🎯 低频真值定标</text>
+          <text x="829" y="350" text-anchor="middle" font-size="11" fill="#374650">· 开机确立真实势阱深度</text>
+          <text x="829" y="372" text-anchor="middle" font-size="11" fill="#374650">· 异常红灯时一锤定音</text>
+          <text x="829" y="400" text-anchor="middle" font-size="10.4" font-weight="700" fill="#b92d2d">开机 / 按需触发</text>
+        </g>
+      </svg>
+
+      <!-- ================= SVG 3 (OPTIONAL B): DUAL PRE + POST CCD ================= -->
+      <svg id="svg-dual" class="arch-svg" style="display:none" viewBox="0 0 960 492" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="备选构型 B：前后双 CCD 协同终极解耦光路图">
+        <defs>
+          <linearGradient id="d-dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4b5a66"/><stop offset="50%" stop-color="#28343d"/><stop offset="100%" stop-color="#19232a"/></linearGradient>
+          <linearGradient id="d-silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f2f6f8"/><stop offset="50%" stop-color="#cfd9e0"/><stop offset="100%" stop-color="#9fb0bc"/></linearGradient>
+          <linearGradient id="d-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#d7f0fb" stop-opacity=".85"/><stop offset="100%" stop-color="#8ec7e6" stop-opacity=".55"/></linearGradient>
+          <linearGradient id="d-slm" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3a8bd6"/><stop offset="35%" stop-color="#48c4b8"/><stop offset="70%" stop-color="#7c63d6"/><stop offset="100%" stop-color="#2c5f99"/></linearGradient>
+          <radialGradient id="d-atom" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff"/><stop offset="45%" stop-color="#60d5ff" stop-opacity=".85"/><stop offset="100%" stop-color="#2b82b8" stop-opacity="0"/></radialGradient>
+        </defs>
+        <rect x="12" y="10" width="322" height="244" rx="12" fill="#fffaf4" stroke="#e8d6c3" stroke-dasharray="5 4"/>
+        <text x="24" y="30" font-size="11.4" font-weight="700" fill="#8b5932">备选 B · 上游段（前置 CCD 独立监控）</text>
+        <rect x="344" y="10" width="310" height="244" rx="12" fill="#f3faf8" stroke="#b6dcd6" stroke-dasharray="5 4"/>
+        <text x="356" y="30" font-size="11.4" font-weight="700" fill="#0d5c58">中段原子区（主物镜 + 真空腔 + 荧光）</text>
+        <rect x="664" y="10" width="284" height="244" rx="12" fill="#f2f6fc" stroke="#c2d5eb" stroke-dasharray="5 4"/>
+        <text x="676" y="30" font-size="11.4" font-weight="700" fill="#275078">腔后段（后收集镜 + 后置 CCD）</text>
+        <rect x="12" y="276" width="936" height="214" rx="12" fill="#f7faf9" stroke="#c2deda"/>
+        <text x="480" y="481" text-anchor="middle" font-size="11.4" font-weight="700" fill="#0d5c58">前后双 CCD 实时差分诊断：上游 / 主物镜 / 后收集镜三段故障彻底解耦（未来空间允许时强烈推荐）</text>
+
+        <!-- Beams -->
+        <rect x="104" y="102" width="54" height="7" fill="#e66b32" fill-opacity=".22"/>
+        <line x1="104" y1="105.5" x2="154" y2="105.5" stroke="#d9622b" stroke-width="2.5" marker-end="url(#ar-830)"/>
+        <rect x="210" y="102" width="234" height="7" fill="#e66b32" fill-opacity=".20"/>
+        <line x1="210" y1="105.5" x2="262" y2="105.5" stroke="#d9622b" stroke-width="2.5" marker-end="url(#ar-830)"/>
+        <line x1="306" y1="105.5" x2="442" y2="105.5" stroke="#d9622b" stroke-width="2.5" marker-end="url(#ar-830)"/>
+        <line x1="284" y1="128" x2="284" y2="164" stroke="#d9622b" stroke-width="2.1" stroke-dasharray="5 3" marker-end="url(#ar-830)"/>
+        <polygon points="502,90 584,105.5 502,121" fill="#e66b32" fill-opacity=".20"/>
+        <line x1="502" y1="90" x2="584" y2="105.5" stroke="#d9622b" stroke-width="1.7"/>
+        <line x1="502" y1="121" x2="584" y2="105.5" stroke="#d9622b" stroke-width="1.7"/>
+        <polygon points="584,105.5 684,90 684,121" fill="#e66b32" fill-opacity=".18"/>
+        <line x1="584" y1="105.5" x2="684" y2="90" stroke="#d9622b" stroke-width="1.6" stroke-dasharray="6 3"/>
+        <line x1="584" y1="105.5" x2="684" y2="121" stroke="#d9622b" stroke-width="1.6" stroke-dasharray="6 3"/>
+        <rect x="742" y="102" width="76" height="7" fill="#e66b32" fill-opacity=".18"/>
+        <line x1="742" y1="105.5" x2="814" y2="105.5" stroke="#d9622b" stroke-width="2.4" marker-end="url(#ar-830)"/>
+        <!-- 780 nm return -->
+        <line x1="572" y1="114" x2="394" y2="114" stroke="#2b82b8" stroke-width="2.1" stroke-dasharray="5 3" marker-end="url(#ar-780)"/>
+        <line x1="386" y1="116" x2="386" y2="164" stroke="#2b82b8" stroke-width="2.3" marker-end="url(#ar-780)"/>
+
+        <!-- Flows -->
+        <path class="f-fast" d="M284 234 V260 H742 V298" fill="none" stroke="#0d6e68" stroke-width="2.4" marker-end="url(#ar-fast)"/>
+        <path class="f-fast" d="M876 156 V298" stroke="#0d6e68" stroke-width="2.5" marker-end="url(#ar-fast)"/>
+        <path class="f-fast" d="M798 434 V460 H126 V438" fill="none" stroke="#0d6e68" stroke-width="2.5" marker-end="url(#ar-fast)"/>
+        <path class="f-fast" d="M182 298 V170" fill="none" stroke="#0d6e68" stroke-width="2.5" marker-end="url(#ar-fast)"/>
+        <path class="f-slow" d="M386 234 V298" stroke="#6b3f96" stroke-width="2.4" marker-end="url(#ar-slow)"/>
+        <path class="f-slow" d="M266 368 H244" stroke="#6b3f96" stroke-width="2.4" stroke-dasharray="5 3" marker-end="url(#ar-slow)"/>
+        <path class="f-cal" d="M584 190 V298" stroke="#b92d2d" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#ar-cal)"/>
+        <path class="f-cal" d="M644 368 H658" stroke="#b92d2d" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#ar-cal)"/>
+
+        <!-- Devices -->
+        <g class="svg-node" data-node="laser">
+          <rect class="sel-ring" x="18" y="72" width="90" height="86" rx="10"/>
+          <rect x="24" y="86" width="66" height="38" rx="6" fill="url(#d-dark)" stroke="#1a242c" stroke-width="1.3"/>
+          <text x="57" y="109" text-anchor="middle" font-size="8.6" font-weight="700" fill="#ffd9c4">830nm</text>
+          <rect x="90" y="96" width="14" height="18" rx="2" fill="url(#d-silver)" stroke="#506270" stroke-width="1.1"/>
+          <text x="63" y="146" text-anchor="middle" font-size="11" font-weight="700" fill="#16222a">激光 + PD</text>
+        </g>
+        <g class="svg-node" data-node="slm">
+          <rect class="sel-ring" x="148" y="66" width="68" height="104" rx="10"/>
+          <polygon points="158,78 204,72 209,128 163,134" fill="url(#d-dark)" stroke="#1e2a33" stroke-width="1.4"/>
+          <polygon points="164,84 199,79 203,122 168,127" fill="url(#d-slm)" stroke="#9be7dc" stroke-width="1.1"/>
+          <text x="182" y="158" text-anchor="middle" font-size="11.2" font-weight="700" fill="#16222a">SLM</text>
+        </g>
+        <g class="svg-node" data-node="preccd">
+          <rect class="sel-ring" x="240" y="74" width="88" height="162" rx="10"/>
+          <rect x="264" y="86" width="40" height="40" rx="4" fill="url(#d-glass)" stroke="#3d7ea1" stroke-width="1.5"/>
+          <line x1="267" y1="123" x2="301" y2="89" stroke="#1f5785" stroke-width="2"/>
+          <rect x="248" y="172" width="72" height="38" rx="6" fill="#0d6e68" stroke="#084440" stroke-width="1.5"/>
+          <text x="284" y="189" text-anchor="middle" font-size="10.6" font-weight="700" fill="#fff">前置 CCD</text>
+          <text x="284" y="202" text-anchor="middle" font-size="8.6" fill="#c7f2eb">⚡ 上游参照</text>
+          <text x="284" y="230" text-anchor="middle" font-size="10.6" font-weight="700" fill="#084440">通道 1 · 前置</text>
+        </g>
+        <g class="svg-node" data-node="scmos">
+          <rect class="sel-ring" x="348" y="74" width="78" height="162" rx="10"/>
+          <line x1="373" y1="122" x2="399" y2="90" stroke="#2b82b8" stroke-width="4" stroke-linecap="round"/>
+          <rect x="352" y="172" width="68" height="38" rx="6" fill="#5e3687" stroke="#3c1f59" stroke-width="1.5"/>
+          <text x="386" y="189" text-anchor="middle" font-size="10.4" font-weight="700" fill="#fff">sCMOS</text>
+          <text x="386" y="202" text-anchor="middle" font-size="8.6" fill="#e6d6f7">🐢 原子荧光</text>
+          <text x="386" y="230" text-anchor="middle" font-size="10.6" font-weight="700" fill="#4f296e">荧光互证</text>
+        </g>
+        <g class="svg-node" data-node="obj1">
+          <rect class="sel-ring" x="440" y="70" width="68" height="88" rx="10"/>
+          <rect x="446" y="84" width="12" height="42" rx="2" fill="url(#d-silver)" stroke="#4c5c68" stroke-width="1.1"/>
+          <rect x="458" y="80" width="28" height="50" rx="3" fill="url(#d-dark)" stroke="#1b262e" stroke-width="1.3"/>
+          <rect x="468" y="80" width="4.5" height="50" fill="#eab354"/>
+          <polygon points="486,82 500,88 500,122 486,128" fill="url(#d-silver)" stroke="#4c5c68" stroke-width="1.2"/>
+          <text x="474" y="148" text-anchor="middle" font-size="10.8" font-weight="700" fill="#16222a">主物镜</text>
+        </g>
+        <g class="svg-node" data-node="atoms">
+          <rect class="sel-ring" x="524" y="64" width="120" height="128" rx="12"/>
+          <rect x="532" y="72" width="104" height="78" rx="8" fill="#fff" fill-opacity=".86" stroke="#537894" stroke-width="2"/>
+          <rect x="532" y="72" width="9" height="78" fill="#b7d5e8" stroke="#4d708a" stroke-width="1.1"/>
+          <rect x="627" y="72" width="9" height="78" fill="#b7d5e8" stroke="#4d708a" stroke-width="1.1"/>
+          <rect x="544" y="78" width="80" height="66" rx="4" fill="#0f2330"/>
+          <g fill="#fff">
+            <circle cx="564" cy="98" r="5" fill="url(#d-atom)"/><circle cx="564" cy="98" r="1.8"/>
+            <circle cx="584" cy="98" r="5" fill="url(#d-atom)"/><circle cx="584" cy="98" r="1.8"/>
+            <circle cx="604" cy="98" r="5" fill="url(#d-atom)"/><circle cx="604" cy="98" r="1.8"/>
+            <circle cx="564" cy="122" r="5" fill="url(#d-atom)"/><circle cx="564" cy="122" r="1.8"/>
+            <circle cx="584" cy="122" r="5" fill="url(#d-atom)"/><circle cx="584" cy="122" r="1.8"/>
+            <circle cx="604" cy="122" r="5" fill="url(#d-atom)"/><circle cx="604" cy="122" r="1.8"/>
+          </g>
+          <text x="584" y="180" text-anchor="middle" font-size="11" font-weight="700" fill="#16222a">石英真空腔</text>
+        </g>
+        <g class="svg-node" data-node="obj2">
+          <rect class="sel-ring" x="676" y="70" width="76" height="88" rx="10"/>
+          <polygon points="684,88 698,82 698,128 684,122" fill="url(#d-silver)" stroke="#4c5c68" stroke-width="1.2"/>
+          <rect x="698" y="80" width="28" height="50" rx="3" fill="url(#d-dark)" stroke="#1b262e" stroke-width="1.3"/>
+          <rect x="709" y="80" width="4.5" height="50" fill="#48c4b8"/>
+          <rect x="726" y="84" width="12" height="42" rx="2" fill="url(#d-silver)" stroke="#4c5c68" stroke-width="1.1"/>
+          <text x="712" y="148" text-anchor="middle" font-size="10.8" font-weight="700" fill="#16222a">后收集镜</text>
+        </g>
+        <g class="svg-node" data-node="postccd">
+          <rect class="sel-ring" x="810" y="72" width="128" height="88" rx="10"/>
+          <rect x="818" y="84" width="112" height="46" rx="7" fill="#0d6e68" stroke="#084440" stroke-width="1.6"/>
+          <text x="874" y="104" text-anchor="middle" font-size="11.2" font-weight="700" fill="#fff">后置 CCD</text>
+          <text x="874" y="118" text-anchor="middle" font-size="8.8" fill="#c7f2eb">⚡ 全光路同步</text>
+          <text x="874" y="150" text-anchor="middle" font-size="10.8" font-weight="700" fill="#084440">通道 2 · 后置</text>
+        </g>
+
+        <!-- Bottom Boxes -->
+        <g class="svg-node" data-node="guard">
+          <rect class="sel-ring" x="22" y="294" width="222" height="148" rx="12"/>
+          <rect x="28" y="300" width="210" height="136" rx="10" fill="#fff" stroke="#b55022" stroke-width="2"/>
+          <text x="133" y="324" text-anchor="middle" font-size="12.8" font-weight="700" fill="#7c2f0f">指令下发与安全护栏</text>
+          <text x="133" y="350" text-anchor="middle" font-size="11.1" fill="#433128">· 单一写入权，先查差分一致性</text>
+          <text x="133" y="372" text-anchor="middle" font-size="11.1" fill="#433128">· 异常单段失配瞬间锁死 SLM</text>
+          <text x="133" y="408" text-anchor="middle" font-size="10.6" font-weight="700" fill="#0d6e68">协议向上完全兼容</text>
+        </g>
+        <g class="svg-node" data-node="slowbus">
+          <rect class="sel-ring" x="256" y="294" width="202" height="148" rx="12"/>
+          <rect x="262" y="300" width="190" height="136" rx="10" fill="#fff" stroke="#6b3f96" stroke-width="2"/>
+          <text x="357" y="324" text-anchor="middle" font-size="12.4" font-weight="700" fill="#4f296e">🐢 sCMOS + 遥测慢环</text>
+          <text x="357" y="350" text-anchor="middle" font-size="11" fill="#374650">· 验证原子端是否真的变化</text>
+          <text x="357" y="372" text-anchor="middle" font-size="11" fill="#374650">· 区分“主物镜”vs“后收集镜”</text>
+          <text x="357" y="408" text-anchor="middle" font-size="10.6" font-weight="700" fill="#6b3f96">三路互证，定位最精准</text>
+        </g>
+        <g class="svg-node" data-node="ramsey">
+          <rect class="sel-ring" x="464" y="294" width="184" height="148" rx="12"/>
+          <rect x="470" y="300" width="172" height="136" rx="10" fill="#fff" stroke="#b92d2d" stroke-width="2"/>
+          <text x="556" y="324" text-anchor="middle" font-size="12.4" font-weight="700" fill="#992424">🎯 低频真值定标</text>
+          <text x="556" y="350" text-anchor="middle" font-size="11" fill="#374650">· 开机同时标定前/后基准</text>
+          <text x="556" y="372" text-anchor="middle" font-size="11" fill="#374650">· 红灯分歧时最终裁决</text>
+          <text x="556" y="408" text-anchor="middle" font-size="10.6" font-weight="700" fill="#b92d2d">开机 / 按需触发</text>
+        </g>
+        <g class="svg-node" data-node="fastbus">
+          <rect class="sel-ring" x="654" y="294" width="280" height="148" rx="12"/>
+          <rect x="660" y="300" width="268" height="136" rx="10" fill="#fff" stroke="#0d6e68" stroke-width="2"/>
+          <text x="794" y="324" text-anchor="middle" font-size="12.6" font-weight="700" fill="#084440">⚡ 双 CCD 同步差分快环</text>
+          <text x="794" y="348" text-anchor="middle" font-size="11" fill="#374650">· 前/后双相机硬件同步触发 (&lt;1 ms)</text>
+          <text x="794" y="368" text-anchor="middle" font-size="11" fill="#374650">· 前后同时变 → 上游漂移，立修！</text>
+          <text x="794" y="388" text-anchor="middle" font-size="11" fill="#374650">· 仅后置变 → 交给 sCMOS 判主镜/后镜</text>
+          <text x="794" y="416" text-anchor="middle" font-size="10.6" font-weight="700" fill="#0d6e68">物理可观测性最强 · 空间允许时升级</text>
+        </g>
+      </svg>
+
+      <div id="node-inspector" class="node-inspector">
+        <div class="ni-name">点击上图任意器件或模块</div>
+        <div>可查看该节点在数字孪生系统中对应采集的数据字段、预估采样频率与物理注意事项。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 02: COLLECTED INPUT DATA TABLE ==================== -->
+  <section id="sec-inputs" class="section">
+    <div class="sec-kicker"><span class="num">02</span> 硬件数字孪生采集清单（输入给算法 / 孪生的数据）</div>
+    <h2 class="sec-title">闭环需要采集哪些数据？先看 4 大类简表，再查 12 项详细分解表</h2>
+    <p class="sec-lead">
+      为了方便快速上手，这里按<strong>“一眼看懂的 4 大类简表 → 写代码逐项核对的 12 项细表”</strong>由浅入深展开。所有细表字段直接对齐现有软件协议（<code>Protocol 1.0</code>）。
+    </p>
+
+    <!-- Level 1: Quick 4-row overview -->
+    <div class="tier-block">
+      <div class="tier-head">
+        <div class="tier-title"><span class="tier-badge">简表 · 10 秒看懂</span> 闭环输入数据 4 大类总览</div>
+        <span class="tier-sub">先建立快环 vs 慢环的整体概念</span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="simple-table">
+          <thead>
+            <tr>
+              <th style="width:170px">采集大类</th>
+              <th style="width:240px">具体采什么</th>
+              <th style="width:110px">快/慢环</th>
+              <th style="width:155px">预估频率</th>
+              <th>一句话作用 &amp; 优先级</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-main">
+              <td><strong>① 光学快环监测</strong></td>
+              <td>后置 CCD 光斑原图 + 激光功率计 PD + SLM 当前实参回读</td>
+              <td><span class="pill p-fast">⚡ 快环</span></td>
+              <td><strong>0.1 ~ 20 Hz</strong><br><span class="freq-sub">稳态几秒 1 帧，纠偏连拍</span></td>
+              <td><span class="pill p-p0">P0 首期必接</span> 实时看光斑有没有漂、功率掉没掉、避开换屏糊帧。</td>
+            </tr>
+            <tr>
+              <td><strong>② 原子荧光与装载</strong></td>
+              <td>sCMOS 原子荧光原图（或分格块）+ 逐格装载率/存活率</td>
+              <td><span class="pill p-slow">🐢 慢环</span></td>
+              <td><strong>15 s ~ 2 min / 批</strong><br><span class="freq-sub">顺带收常规实验照片</span></td>
+              <td><span class="pill p-p1">P1 核心推荐</span> 直视真空腔里真实原子，揭穿“后镜自漂”和原子源掉线。</td>
+            </tr>
+            <tr>
+              <td><strong>③ 原子真值定标</strong></td>
+              <td>Ramsey / 光频移实测结果 + 开机静态配置档案</td>
+              <td><span class="pill p-cal">🎯 低频定标</span></td>
+              <td><strong>开机 1 次 / 按需</strong><br><span class="freq-sub">白天正常稳控 0 Hz</span></td>
+              <td><span class="pill p-p0">P0 开机必备</span> 早上定绝对光阱深度、扣除后段固定差，遇红灯一锤定音。</td>
+            </tr>
+            <tr>
+              <td><strong>④ 时序与环境遥测</strong></td>
+              <td>实验空档状态标志 + 光学部件温度 +（可选）台面振动</td>
+              <td><span class="pill p-env">⚡/🐢 遥测</span></td>
+              <td><strong>空档事件触发</strong><br><span class="freq-sub">温度每 5 ~ 20 s 1 次</span></td>
+              <td><span class="pill p-p1">孪生强烈推荐</span> 找准无原子空档发探针，并帮数字孪生建热漂/防振动模型。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Level 2: Full 12-item engineering breakdown -->
+    <div class="tier-block">
+      <div class="tier-head">
+        <div class="tier-title"><span class="tier-badge b3">详细分解表 · 写接口核对用</span> 12 项完整采集字段、格式与预估频率</div>
+      </div>
+      <div class="table-toolbar">
+        <div class="btn-strip" id="in-filters">
+          <button type="button" class="active" data-cat="all">全部数据（12 项）</button>
+          <button type="button" data-cat="fast">⚡ 快环数据</button>
+          <button type="button" data-cat="slow">🐢 慢环数据</button>
+          <button type="button" data-cat="cal">🎯 低频定标 / 静态配置</button>
+          <button type="button" data-cat="env">🌡 环境与状态遥测</button>
+        </div>
+        <span class="count-tag" id="in-count"></span>
+      </div>
+
+      <div class="tbl-wrap">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th style="width:185px">数据项 &amp; 协议字段</th>
+              <th style="width:94px">环路分层</th>
+              <th style="width:128px">采集源 / 位置</th>
+              <th style="width:235px">数据格式 / 维度 / 物理单位</th>
+              <th style="width:170px">预估采集频率 &amp; 时机</th>
+              <th>闭环与数字孪生用途 / 优先级</th>
+            </tr>
+          </thead>
+          <tbody id="in-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="callout teal">
+      <b>给硬件孪生端的一条关键经验（来自我们刚跑完的 P3.1 连续时钟测试）：</b><br>
+      我们实测发现，如果系统存在<b>快于控制节拍的随机抖动或 6 秒左右机械振动</b>，光学反馈硬追反而会把抖动放大 1.5~2 倍！因此快环除定期抓拍图像外，非常建议同时把 <code>power_pd</code>（10~100 Hz 功率噪声谱）和台面温度/振动遥测录入数字孪生——这样既能帮算法自动识别“该冻结别瞎追”的抖动工况，又能为孪生体建立精确的热漂移模型。
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 03: ACTUATION / CONTROL OUTPUTS ==================== -->
+  <section id="sec-outputs" class="section">
+    <div class="sec-kicker"><span class="num">03</span> 算法下发调控清单（由简到繁：2 个物理硬件 → SLM 配方拆解 → 详细协议字段）</div>
+    <h2 class="sec-title">我们会调控哪些东西？物理硬件其实就动 2 样！</h2>
+    <p class="sec-lead">
+      请先放心：<strong>我们不需要接七八套新执行器！</strong> 物理台面上真正要动的核心硬件只有 <strong>① 激光器总功率</strong> 和 <strong>② 调光板 SLM 的那一张灰度图</strong>。下面分三层从简单到详细逐级展开：
+    </p>
+
+    <div class="hw-highlight">
+      <b>一句话读懂三张表的关系：</b><br>
+      <b>第一张（极简表）</b>只看真正动手的 2 个物理硬件；<b>第二张（中等简表）</b>解释 SLM 那一张灰度图里具体叠了哪 4 层“配方”；<b>第三张（详细分解表）</b>供写程序时逐字段核对类型、安全上下界与 8 项像差下标（默认折叠，点一下即可展开）。
+    </div>
+
+    <!-- Tier 1: Ultra-Simple 2-Hardware Table -->
+    <div class="tier-block">
+      <div class="tier-head">
+        <div class="tier-title"><span class="tier-badge">第一层 · 极简表</span> 真正要动的物理硬件（核心就 2 样）</div>
+        <span class="tier-sub">给硬件端一眼确认：到底要接几个控制器？</span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="simple-table">
+          <thead>
+            <tr>
+              <th style="width:205px">物理执行硬件</th>
+              <th style="width:240px">一句话说清调什么</th>
+              <th style="width:265px">发给硬件的数据形态</th>
+              <th>预估下发频率</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-main">
+              <td><strong>硬件 1 · 激光器总功率</strong><br><span class="freq-sub">AOM / EOM 功率伺服</span></td>
+              <td>把 830 nm 总光强稍微调亮或调暗，稳住平均光阱深度。</td>
+              <td><strong>1 个浮点数</strong>（相对缩放比例，如 <code>1.018</code>）</td>
+              <td><strong>快环：每 5 ~ 20 s 一次</strong><br><span class="freq-sub">（稳控跟漂移时微调）</span></td>
+            </tr>
+            <tr class="row-main">
+              <td><strong>硬件 2 · 调光板 SLM</strong><br><span class="freq-sub">液晶空间光调制器</span></td>
+              <td><strong>最终贴到屏上的永远只有 1 张 0~255 灰度相位图</strong>；匀光、修像差、掰焦面、微平移全叠在这一张图里。</td>
+              <td><strong>二选一：</strong><br>① 直接发 <b>1 张 8-bit 灰度图</b>（硬件最省事）；<br>② 发轻量 <b>JSON 配方数字</b>，由原 LabVIEW 自己叠进灰度图。</td>
+              <td><strong>快环：每 5 ~ 20 s 一次</strong><br><span class="freq-sub">（探针微离焦短切 ~30 ms；权重/大视场项分钟级）</span></td>
+            </tr>
+            <tr class="row-opt">
+              <td><strong>可选 · 电动偏振波片</strong><br><span class="freq-sub">LCVR（如实验台没装则忽略）</span></td>
+              <td>微调入射偏振态，辅助减小偏振光频移。</td>
+              <td>1 个浮点数 <code>lcvr_offset</code>（无此硬件恒为 <code>0.0</code>）</td>
+              <td>不接或慢环按需</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tier 2: Medium-Simple Breakdown of What's Inside the 1 SLM Image -->
+    <div class="tier-block">
+      <div class="tier-head">
+        <div class="tier-title"><span class="tier-badge b2">第二层 · 中等简表</span> 如果选“发配方 JSON”，SLM 那 1 张灰度图里拆成哪 4 块？</div>
+        <span class="tier-sub">类似修图软件的 4 个图层，最后全部合成同一张 SLM 相位图</span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="simple-table">
+          <thead>
+            <tr>
+              <th style="width:185px">SLM 内部逻辑图层</th>
+              <th style="width:175px">对应简化字段</th>
+              <th style="width:270px">干什么用（大白话）</th>
+              <th>何时启用 &amp; 更新节奏</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>图层 ① 逐点匀光权重</strong></td>
+              <td><code>weights</code><br><span class="freq-sub">N 个小数（每阱 1 个）</span></td>
+              <td>哪个光阱偏暗就分多一点光、偏亮就分少一点，把全阵列坑深拉平。</td>
+              <td><span class="pill p-p0">P0 首期必接</span> 开机密集调一次，白天很少动（分钟~小时级）。</td>
+            </tr>
+            <tr>
+              <td><strong>图层 ② 全局像差修形</strong></td>
+              <td><code>zernike_coeffs</code><br><span class="freq-sub">8 个小数（单位 rad）</span></td>
+              <td>相当于自动调焦距 + 修圆光斑 + 消彗星小尾巴，专门对抗热漂移。</td>
+              <td><span class="pill p-p0">P0 首期必接</span> 白天快环主力（每 5~20 s 微调 + 偶发 30 ms 离焦探针）。</td>
+            </tr>
+            <tr>
+              <td><strong>图层 ③ 大视场与平移微调</strong></td>
+              <td><code>field_curvature</code><br><code>lateral_shift/rot/scale</code></td>
+              <td>大阵列时把弯成碗状的焦面掰平，并把整体热平移的阵列拉回寻址光靶心。</td>
+              <td><span class="pill p-p1">P1 按需开启</span> 仅在大视场/精准寻址时慢环更新（30 s~分钟级）。</td>
+            </tr>
+            <tr class="row-opt">
+              <td><strong>替代通道 · 成品灰度图</strong></td>
+              <td><code>phase_map_file</code><br><span class="freq-sub">1 张 uint8 灰度图</span></td>
+              <td>如果硬件端不想自己把上面三层叠成相位图，直接读我们导出的成品图即可。</td>
+              <td><span class="pill p-opt">二选一直出</span> 与上面的配方 JSON 任选其一，不必两头重复做。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tier 3: Full Engineering Field Specification (Collapsible on screen, always expanded on print) -->
+    <div class="tier-block">
+      <div class="detail-toggle-bar">
+        <div>
+          <span class="tier-badge b3" style="margin-right:7px">第三层 · 详细工程分解表</span>
+          <strong>7 项完整协议字段规格 + 8 阶像差精确下标约定</strong>
+          <span class="tier-sub" style="margin-left:6px">（写代码对接、设安全限幅时再点开核对）</span>
+        </div>
+        <button type="button" class="detail-toggle-btn" id="out-detail-toggle" aria-expanded="false">▸ 展开详细工程字段表</button>
+      </div>
+
+      <div class="detail-body" id="out-detail-body">
+        <div class="tbl-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th style="width:190px">调控目标 &amp; 协议字段</th>
+                <th style="width:92px">层级</th>
+                <th style="width:130px">对应执行硬件</th>
+                <th style="width:240px">数据格式 / 维度 / 安全范围</th>
+                <th style="width:168px">预估下发频率</th>
+                <th>物理作用与单步护栏说明</th>
+              </tr>
+            </thead>
+            <tbody id="out-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- 8-mode Zernike exact index table -->
+        <div class="zernike-box">
+          <h4>附录 · <code>zernike_coeffs[0..7]</code> 精确顺序约定（Noll <i>j</i> = 4 ~ 11，单位圆瞳 RMS 弧度，避免正负号与序号对齐出错）</h4>
+          <div class="z-grid">
+            <div class="z-item"><span class="z-idx">index [0] · (2, 0)</span><b>离焦 Defocus</b><span>焦面沿光轴前后移动（偶对称）</span></div>
+            <div class="z-item"><span class="z-idx">index [1] · (2, -2)</span><b>斜像散 Oblique Astig.</b><span>±45° 方向光斑拉成椭圆（正弦项）</span></div>
+            <div class="z-item"><span class="z-idx">index [2] · (2, 2)</span><b>正像散 Vertical Astig.</b><span>0°/90° 方向光斑拉成椭圆（余弦项）</span></div>
+            <div class="z-item"><span class="z-idx">index [3] · (3, -1)</span><b>垂直彗差 Sine Coma</b><span>沿 Y 轴单侧拖彗尾、偏移光阱底</span></div>
+            <div class="z-item"><span class="z-idx">index [4] · (3, 1)</span><b>水平彗差 Cosine Coma</b><span>沿 X 轴单侧拖彗尾、偏移光阱底</span></div>
+            <div class="z-item"><span class="z-idx">index [5] · (3, -3)</span><b>斜三叶草 Sine Trefoil</b><span>三瓣对称光晕（正弦项）</span></div>
+            <div class="z-item"><span class="z-idx">index [6] · (3, 3)</span><b>正三叶草 Cosine Trefoil</b><span>三瓣对称光晕（余弦项）</span></div>
+            <div class="z-item"><span class="z-idx">index [7] · (4, 0)</span><b>初级球差 Spherical</b><span>4 mm 石英窗内外光线焦深错开</span></div>
+          </div>
+          <p style="font-size:12.4px;color:var(--muted);margin-top:8px">
+            坐标系与符号约定：瞳面角度从 <code>+x</code>（右）向 <code>+y</code>（上）逆时针计量；负数 <i>m</i> 用正弦、正数 <i>m</i> 用余弦；<code>zernike_coeffs</code> 直接叠加在 SLM 相位上，因此与实际像差取<b>反号</b>即完成补偿。
+          </p>
+        </div>
+
+        <!-- Two output forms -->
+        <div class="mode-grid">
+          <div class="mode-card rec">
+            <h4>★ 下发形态一：轻量 JSON 参数包（推荐首选，零侵入）</h4>
+            <p>我们仅输出 <code>zernike_coeffs / power_scale / weights</code> 等紧凑 JSON 参数包（不到 2 KB），交由实验台原有的 LabVIEW / Python 全息生成模块叠加渲染到 SLM。<strong>优点：</strong>保留原控制程序最高权限、极易审计、首日可直接设为“只出建议不写入”。</p>
+          </div>
+          <div class="mode-card">
+            <h4>下发形态二：完整 8-bit SLM 相位图（可选直出模式）</h4>
+            <p>若硬件端希望直接加载相位图，可通过预留字段 <code>phase_map_file</code> 输出 <code>uint8[H_slm, W_slm]</code>（灰度 <code>0~255</code> 对应 <code>0~2π</code>，无损 PNG 或 <code>.npy</code>），附带 SHA-256 校验和与回滚指针。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 04: PROTOCOL SAMPLES & SYNC GUARDRAILS ==================== -->
+  <section id="sec-protocol" class="section">
+    <div class="sec-kicker"><span class="num">04</span> 接口数据样例与数字孪生同步硬约定</div>
+    <h2 class="sec-title">可直接照着建表/写接口的 JSON 样例 + 4 条必守对接护栏</h2>
+    <p class="sec-lead">
+      所有数据通过统一单调时钟时间戳（<code>t_mono_ns</code>）与严格递增会话序号（<code>seq</code>）关联，无论采用<strong>共享目录原子落盘（当前默认最简方式）</strong>、<strong>局域网 ZeroMQ / TCP / HTTP</strong> 还是 <strong>原生 SDK</strong>，数据包结构完全一致。
+    </p>
+
+    <div class="code-tabs" id="code-tabs">
+      <button type="button" class="active" data-code="fast">① 快环回包（后置 CCD + 功率计 + 执行器回读）</button>
+      <button type="button" data-code="slow">② 慢环回包（sCMOS 荧光 + 温度遥测 + Ramsey）</button>
+      <button type="button" data-code="cmd">③ 算法下发调控指令包（apply_params）</button>
+      <button type="button" data-code="meta">④ 开机握手静态配置（get_info）</button>
+    </div>
+
+    <div class="code-shell">
+      <div class="code-head">
+        <span id="code-title">fast_loop_observation.json</span>
+        <button type="button" class="copy-btn" id="copy-btn">复制 JSON 样例</button>
+      </div>
+      <pre id="code-body"></pre>
+    </div>
+
+    <div class="guard-grid">
+      <div class="guard-card">
+        <h4>① 统一时间戳与“换屏防糊帧”硬约定</h4>
+        <p>数字孪生最怕数据错位：每帧图像必须记录曝光起止时间戳（<code>t_exp_start_ns</code> / <code>t_exp_end_ns</code>），SLM 必须记录最近一次稳定完成时间戳（<code>slm_settled_ts_ns</code>）。若曝光落在 SLM 切换过渡期（约 30 ms）内，自动标记为糊帧丢弃，绝不喂进闭环或训练库。</p>
+      </div>
+      <div class="guard-card blue">
+        <h4>② 坐标原点、方向与格点编号开机一次锁死</h4>
+        <p>严格约定：图像索引为 <code>image[row, col]</code>，原点 <code>(0,0)</code> 在左上角；<code>site_centers_px</code> 按 <code>(col, row)</code>；阵列展平严格采用 <strong>row-major（从左上到右下逐行）</strong>。首次对接必跑一次角点亮暗点检，防止图像翻转/镜像导致权重调反位置。</p>
+      </div>
+      <div class="guard-card clay">
+        <h4>③ 主动微离焦探针必须避开原子实验窗口</h4>
+        <p>单张正焦图无法区分离焦方向，偶尔需给 SLM 施加约 <code>+0.35 rad</code> 离焦探针拍第 2 帧并立即恢复（耗时约 0.13 s）。通过采集 <code>seq.state_flag</code>，只在 <code>idle_no_atom</code> 无原子空档执行探针；正常跑量子门时只做零扰动被动监控。</p>
+      </div>
+      <div class="guard-card amber">
+        <h4>④ 三档权限平滑过渡，首日零风险联调</h4>
+        <p>支持 <code>observe_only</code>（只收数据、只写建议日志、0 硬件写入）→ <code>manual_confirm</code>（人工确认每一步）→ <code>auto_apply</code>（限幅全自动）。联调数字孪生采集链路期间，全程保持 <code>observe_only</code> 即可完整跑通所有快慢环日志入库。</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    光镊阵列智能稳控项目 · 协同与接口对接文档 v1（离线单文件，字段对齐 <code>Protocol 1.0</code> 与后置 CCD 工程主线）
+  </footer>
+</main>
+
+<script>
+(() => {
+// Reading progress & active nav
+const bar = document.getElementById('progress-bar');
+const navLinks = [...document.querySelectorAll('.nav-links a')];
+const sections = navLinks.map(a => document.querySelector(a.getAttribute('href')));
+window.addEventListener('scroll', () => {
+  const h = document.documentElement;
+  const p = h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight);
+  bar.style.width = (p * 100).toFixed(1) + '%';
+  let cur = 0;
+  sections.forEach((s, i) => { if (s && s.getBoundingClientRect().top <= 130) cur = i; });
+  navLinks.forEach((a, i) => a.classList.toggle('active', i === cur));
+}, {passive:true});
+
+// 1. Optical Diagram Switcher (Default: Post-CCD; Pre & Dual hidden in collapsible drawer)
+let archMode = 'post';
+let loopMode = 'all';
+
+const LOOP_TEXT = {
+  all: '<strong>全景视图：</strong>快环（绿色，0.1~20 Hz）负责低延迟光学稳控；慢环（紫色，15 s~分钟级）负责原子荧光互证与热环境遥测；低频真值定标（红色，开机/按需）负责确立绝对光阱深度并吸收后段固定像差。',
+  fast: '<strong>⚡ 快环通道（ms ~ s 级）：</strong>采集后置 CCD 无损原图、激光功率计 PD 与执行器回读（含 <code>slm_settled_ts_ns</code>），在无原子实验空档用 0.13 s 双帧完成像差与功率解耦，输出有界补偿指令给 SLM 与功率 AOM。',
+  slow: '<strong>🐢 慢环通道（15 s ~ 分钟级）：</strong>顺带回收常规实验的 780 nm sCMOS 原子荧光与装载率统计，同步采集主/后物镜与 SLM 温度及台面振动遥测——核心价值是揭穿“后镜自己漂”的假故障，并为数字孪生提供热漂移前馈数据。',
+  cal: '<strong>🎯 低频真值定标（开机 1 次 / 异常仲裁）：</strong>平时白天稳控为 0 Hz 零打扰；仅在早上开机建立黄金基准图（扣除后窗+后镜固定像差），或在快/慢环出现红灯分歧时触发少量原子 Ramsey 一锤定音。'
+};
+
+const NODE_INFO = {
+  laser: ['830 nm 光镊激光器 + 功率 AOM + PD', '【采集点 · 快环】同步读取光电二极管功率 <code>sensors.power_pd</code>（1~100 Hz）及 AOM 设定回读；【调控点】接收算法输出的相对功率缩放 <code>power_scale</code>（[0.7, 1.3]），防止把后路透射率下降误当成激光掉功率。'],
+  slm: ['空间光调制器 SLM（核心执行器）', '【采集点 · 快环】必须回读当前生效的相位图 ID、参数与最关键的换屏稳定时间戳 <code>slm_settled_ts_ns</code>（用于丢弃 30 ms 过渡期内的糊帧）；【调控点】接收 <code>zernike_coeffs[8]</code>、<code>weights[N]</code>、可选 <code>field_curvature_rad</code>/平移或整张 8-bit 相位图。'],
+  preccd: ['【备选构型】前置分束监测 CCD', '仅在“前置”或“前后双 CCD”备选方案中启用：从分束立方抽取少量 830 nm 光，采集 <code>pre_ccd.image</code>（uint16 无损原图，0.1~20 Hz）。在双 CCD 构型中需与后置 CCD 硬件同步触发（时间差 < 1 ms），用于将上游漂移与主/后物镜漂移直接差分拆开。'],
+  scmos: ['780 nm 原子荧光 sCMOS（慢环核心）', '【采集点 · 慢环】直接复用实验室常规拍照周期（is_piggyback=true，零额外停机），采集 <code>scmos.site_patches</code> 与 <code>site_counts</code>（每 20~60 发聚成 1 批，约 15 s~2 min），外加逐格装载/存活率，用于揭穿后镜假漂移与原子源掉线。'],
+  obj1: ['主高倍聚焦物镜 + 温度探头', '成阱核心光学件，受高功率激光照射易发生缓慢热漂移与场曲变化。【建议孪生采集点 · 慢环】在镜筒外壁贴 1 路高分辨温度传感器（<code>env.temperature_c.main_obj</code>，0.05~0.2 Hz），对数字孪生热漂建模价值极高。'],
+  atoms: ['石英真空腔与中性原子阵列', '【采集点 · 低频真值 + 实验状态】输出 <code>seq.state_flag</code>（标记当前是否处于无原子空档，供安全触发微离焦双帧）及开机/按需触发的 <code>ramsey.scores</code> 真实相干/光频移数组。'],
+  obj2: ['后收集物镜 + 衰减滤光片 + 温度探头', '将穿过真空腔的 830 nm 光束重新准直成像至后置 CCD。注意物理边界：后镜口径过小会裁掉高阶像差，对称 4f 安装会抵消部分奇对称彗差。【建议孪生采集点】加贴 <code>env.temperature_c.rear_obj</code> 帮助排查后收集支路自身温漂。'],
+  postccd: ['★ 后置监测 CCD（主线默认快环主力）', '【采集点 · 快环 P0】采集 <code>ccd.image</code>（uint16 12/16-bit 无损原图，严禁有损压缩），稳态 0.1~1 Hz、探针纠偏爆发 2~20 Hz；必须附带精确的曝光起止时间戳 <code>t_exp_start_ns / t_exp_end_ns</code> 与标定格点坐标 <code>site_centers_px</code>。'],
+  guard: ['指令下发与安全护栏（单一写入口）', '对每条调控指令执行物理上下界检验、单步最大变化限幅与连续恶化熔断；记录所有历史指令轨迹与设备回读（控制器自身行为日志也是数字孪生做隐性退化诊断的珍贵数据源）。'],
+  slowbus: ['🐢 慢环数据汇聚与交叉互证层', '汇集 sCMOS 荧光、单原子装载率、各节点温度与台面振动遥测。一旦发现“后置 CCD 正常但原子荧光骤暗”或“CCD 模糊但原子完好”，立刻通知安全护栏锁死 SLM，防止误调好光路。'],
+  ramsey: ['🎯 低频原子真值定标模块', '承担三件事：早上开机定绝对光阱深度、将后窗/后镜静态固定像差吸收进黄金参考图、在快慢环红灯分歧时做最终裁判。正常白天运行为 0 Hz。'],
+  fastbus: ['⚡ 快环光学采集与稳控引擎', '结合我们 P3.1 连续时钟测试结论：日常慢漂用轻快稳健的 2 帧 PID 性价比最高，遇到大幅非线性突跳切换 AI 快速一步拉回，监测到快于控制周期的高频抖动/振动时则主动冻结并报警。']
+};
+
+function applyLoopHighlight(){
+  const activeSvg = document.getElementById('svg-' + archMode);
+  document.getElementById('loop-note').innerHTML = LOOP_TEXT[loopMode];
+  const map = {fast:'f-fast', slow:'f-slow', cal:'f-cal'};
+  ['f-fast','f-slow','f-cal'].forEach(cls => {
+    activeSvg.querySelectorAll('.' + cls).forEach(el => {
+      const on = loopMode === 'all' || map[loopMode] === cls;
+      el.classList.toggle('flow-anim', on && loopMode !== 'all');
+      el.setAttribute('opacity', on ? '1' : '0.16');
+    });
+  });
+  document.querySelectorAll('#loop-btns button').forEach(b => b.classList.toggle('active', b.dataset.loop === loopMode));
+}
+
+function setArchMode(mode){
+  archMode = mode;
+  ['post','front','dual'].forEach(k => {
+    document.getElementById('svg-' + k).style.display = (k === mode) ? 'block' : 'none';
+  });
+  const labels = {
+    post: '★ 主线默认 · 真空腔后置 CCD 构型',
+    front: '备选构型 A · 前置分束 CCD 构型',
+    dual: '备选构型 B · 前后双 CCD 协同构型（推荐升级）'
+  };
+  const titles = {
+    post: '主线默认光路 · 真空腔后置 CCD + 荧光 sCMOS + 数字孪生采集总线（点击任意器件查看采集点详情）',
+    front: '备选构型 A · 前置分束 CCD + 后端 sCMOS 补盲光路（点击任意器件查看采集点详情）',
+    dual: '备选构型 B · 前置 + 后置双 CCD 同步差分 + sCMOS 终极解耦光路（点击任意器件查看采集点详情）'
+  };
+  document.getElementById('arch-current-label').textContent = labels[mode];
+  document.getElementById('arch-legend-title').textContent = titles[mode];
+  document.querySelectorAll('#alt-mode-btns button').forEach(b => b.classList.toggle('active', b.dataset.arch === mode));
+  document.querySelectorAll('.alt-mini-card').forEach(c => c.classList.toggle('current', c.dataset.mini === mode));
+  document.querySelectorAll('.svg-node').forEach(n => n.classList.remove('selected'));
+  document.getElementById('node-inspector').innerHTML =
+    '<div class="ni-name">点击上图任意器件或模块</div><div>可查看该节点在当前光路构型下对应的数字孪生采集字段、预估采样频率与物理注意事项。</div>';
+  applyLoopHighlight();
+}
+
+const drawer = document.getElementById('alt-drawer');
+const drawerBtn = document.getElementById('alt-drawer-toggle');
+drawerBtn.addEventListener('click', () => {
+  const open = drawer.classList.toggle('open');
+  drawerBtn.setAttribute('aria-expanded', String(open));
+  drawerBtn.textContent = open
+    ? '▾ 收起备选升级光路面板'
+    : '▸ 展开查看备选升级光路（前置 / 前后双 CCD）';
+});
+document.querySelectorAll('#alt-mode-btns button').forEach(b => b.addEventListener('click', () => setArchMode(b.dataset.arch)));
+document.querySelectorAll('#loop-btns button').forEach(b => b.addEventListener('click', () => { loopMode = b.dataset.loop; applyLoopHighlight(); }));
+document.querySelectorAll('.svg-node').forEach(g => {
+  g.addEventListener('click', () => {
+    const svg = g.closest('svg');
+    svg.querySelectorAll('.svg-node').forEach(x => x.classList.remove('selected'));
+    g.classList.add('selected');
+    const info = NODE_INFO[g.dataset.node];
+    if (info) document.getElementById('node-inspector').innerHTML = '<div class="ni-name">' + info[0] + '</div><div>' + info[1] + '</div>';
+  });
+});
+setArchMode('post');
+
+// 2. Collected Input Data Table (Fast / Slow / Calibration / Telemetry)
+const INPUT_ROWS = [
+  {
+    cat:'fast', title:'后置监测 CCD 原始图像', key:'ccd.image',
+    loop:'⚡ 快环 Fast', loopCls:'p-fast', src:'真空腔后置 830 nm 监测 CCD',
+    fmt:'uint16[H, W]（12/16-bit 无损）', fmtSub:'单帧 .npy 或无损 .tiff；单位：ADU 灰度（严禁 JPEG 有损压缩）；附 t_exp_start_ns / t_exp_end_ns',
+    freq:'稳态 0.1 ~ 1 Hz', freqSub:'每 1~10 s 抓 1 帧；纠偏微离焦双帧爆发 2 ~ 20 Hz（单帧曝光 10~50 ms）',
+    use:'提取各光阱亮度分布、聚焦锐度、彗差拖尾与双帧波前反演的主力输入。', prio:'P0 必接', prioCls:'p-p0'
+  },
+  {
+    cat:'fast', title:'上游激光功率计读数', key:'sensors.power_pd',
+    loop:'⚡ 快环 Fast', loopCls:'p-fast', src:'SLM 前分束光电二极管 (PD)',
+    fmt:'float64 标量（V 或 mW / 相对值）', fmtSub:'随帧同步写入 JSON；如接独立 DAQ 可存紧凑列式时序（Parquet/CSV）',
+    freq:'同步 1 ~ 10 Hz', freqSub:'稳控随帧同步 ≥1 Hz；孪生若建激光强度噪声谱可开 10 ~ 100 Hz',
+    use:'独立锚定上游激光功率，防止后置 CCD 变暗时把“后镜透射衰减”误判为“激光掉功率”。', prio:'P0 必接', prioCls:'p-p0'
+  },
+  {
+    cat:'fast', title:'SLM / 功率执行器实参回读', key:'actuator.readback',
+    loop:'⚡ 快环 Fast', loopCls:'p-fast', src:'SLM 驱动端 & 功率 AOM 控制器',
+    fmt:'JSON 对象 + slm_settled_ts_ns', fmtSub:'含当前生效的 zernike_coeffs[8]、power_scale、weights 哈希与最近换屏完成单调时间戳 (ns)',
+    freq:'事件/随帧 0.1 ~ 20 Hz', freqSub:'每次写入 SLM/AOM 及每拍 1 帧 CCD 时同步记录快照',
+    use:'① 丢弃 SLM 换屏 30 ms 过渡期糊帧；② 记录控制指令累计漂移曲线，用于孪生隐性设备退化诊断。', prio:'P0 必接', prioCls:'p-p0'
+  },
+  {
+    cat:'fast', title:'偏振控制器读数（如有）', key:'sensors.lcvr_v',
+    loop:'⚡ 快环 Fast', loopCls:'p-fast', src:'液晶可变延迟器 (LCVR) / 偏振伺服',
+    fmt:'float32 标量（驱动电压 V 或偏移）', fmtSub:'嵌入每帧 CCD 的 sensors 字典；无此器件可恒缺省/填 0.0',
+    freq:'随帧 0.5 ~ 5 Hz', freqSub:'随快环传感器同步采样即可，几乎零带宽开销',
+    use:'辅助追踪偏振相关光阱光频移与衍射效率变化。', prio:'P1 推荐', prioCls:'p-p1'
+  },
+  {
+    cat:'fast', opt:true, title:'【备选】前置监测 CCD 原图', key:'pre_ccd.image',
+    loop:'备选 · 快环', loopCls:'p-opt', src:'主物镜前分束立方 CCD（备选 A/B）',
+    fmt:'uint16[H, W]（与后置同格式）', fmtSub:'双 CCD 构型下建议与后置 CCD 硬件外触发同步曝光（时间差 < 1 ms）',
+    freq:'0.1 ~ 20 Hz', freqSub:'与后置 CCD 同频同步；当前后置单相机主线阶段留空即可',
+    use:'未来升级双 CCD 时，与后置 CCD 实时差分直接定位“上游 vs 主物镜 vs 后收集镜”故障源。', prio:'备选升级', prioCls:'p-opt'
+  },
+  {
+    cat:'slow', title:'原子荧光 sCMOS 原图 / 分格块', key:'scmos.site_patches & site_counts',
+    loop:'🐢 慢环 Slow', loopCls:'p-slow', src:'780 nm 原子荧光 sCMOS 相机',
+    fmt:'uint16[H_s,W_s] 或 float32[S,N,P,P]', fmtSub:'支持原图或裁剪后每格点 P×P 像斑块（P=15~21 px）+ 净计数 site_counts[S,N] + 标记 (defocus_probe_rad, is_piggyback)',
+    freq:'顺带 0.5 ~ 2 Hz 单发', freqSub:'每 20~60 发叠成 1 批（约每 15 s ~ 2 min 产出 1 组低噪平均光斑）',
+    use:'直视真实原子平面：揭穿“后收集镜自己漂”的假故障、拦截原子源掉线、核验寻址光套准。', prio:'P1 核心推荐', prioCls:'p-p1'
+  },
+  {
+    cat:'slow', title:'逐格点单原子装载率与存活率', key:'atom.loading_survival',
+    loop:'🐢 慢环 Slow', loopCls:'p-slow', src:'原子实验主控（二值判据输出）',
+    fmt:'float32[N_sites] × 2（范围 0 ~ 1）', fmtSub:'JSON 数组，按 row-major 格点顺序输出 loading_rate 与 survival_rate 及统计总发数',
+    freq:'每 30 s ~ 5 min / 批', freqSub:'按常规实验批次滑动窗口统计，零额外原子开销',
+    use:'衡量光阱长期健康度的直接业务指标，可作为慢环漂移告警与边缘弱阱预警判据。', prio:'P1 推荐', prioCls:'p-p1'
+  },
+  {
+    cat:'cal', title:'独立原子真值 · Ramsey / 光频移', key:'ramsey.scores',
+    loop:'🎯 低频定标', loopCls:'p-cal', src:'原子实验主控（Ramsey / 光频移序列）',
+    fmt:'float32[N_sites]（0 ~ 1 或 kHz）', fmtSub:'JSON，含每格点相干成功率 scores[N]（或光频移数组）+ 重复发数 n_shots (int)',
+    freq:'开机 1 次 / 按需触发', freqSub:'早上开机约 20~40 组（几分钟）；白天正常稳控 0 Hz，仅红灯仲裁或每 2~4 h 抽验',
+    use:'确立绝对物理光阱深度、吸收后窗与后镜静态像差，并作为全系统的最高真值裁判。', prio:'P0 开机必备', prioCls:'p-p0'
+  },
+  {
+    cat:'env', title:'实验时序状态与空档触发标志', key:'seq.state_flag',
+    loop:'⚡/🐢 同步', loopCls:'p-env', src:'实验主时序控制器 (FPGA / LabVIEW)',
+    fmt:'JSON / 数字 TTL 枚举 + t_mono_ns', fmtSub:'枚举值：idle_no_atom | loading | imaging | gate_run | calibrating',
+    freq:'事件驱动 0.5 ~ 5 Hz', freqSub:'每个实验循环状态切换瞬间推送，毫秒级延迟',
+    use:'告诉稳控引擎“什么时候真空腔里没原子”，确保 0.13 s 主动微离焦双帧探测绝不打扰量子实验。', prio:'P0 强烈推荐', prioCls:'p-p0'
+  },
+  {
+    cat:'env', title:'关键光学节点温度遥测', key:'env.temperature_c',
+    loop:'🐢 慢环遥测', loopCls:'p-env', src:'SLM / 主物镜 / 后镜 / 台面温度探头',
+    fmt:'JSON 浮点字典（单位 ℃，0.01 ℃）', fmtSub:'键名建议：slm_heatsink / main_obj / rear_obj / chamber / table_air',
+    freq:'0.05 ~ 0.2 Hz', freqSub:'每 5 ~ 20 秒采 1 次，数据量极小，连续 24 小时归档',
+    use:'数字孪生建立“温升 → 焦面/像差慢漂”因果模型与前馈补偿的核心物理特征。', prio:'P1 强烈推荐', prioCls:'p-p1'
+  },
+  {
+    cat:'env', title:'光学台面振动 / 声学监测（如有）', key:'env.vibration_rms',
+    loop:'🐢 遥测增强', loopCls:'p-env', src:'光学平台三轴加速度计（可选）',
+    fmt:'float32[3] RMS + 峰值频率 Hz', fmtSub:'底层 100~500 Hz 采样，每秒聚合 1 条特征摘要入库（可选原始波形按异常触发存）',
+    freq:'入库聚合 1 Hz', freqSub:'持续监测空调/真空泵/风扇引发的 3~20 Hz 机械振动',
+    use:'自动识别“快于反馈节拍的高频振动”，触发软件冻结防追噪，并直指物理排查源。', prio:'P2 孪生增强', prioCls:'p-p2'
+  },
+  {
+    cat:'cal', title:'机台几何与相机标定元数据', key:'device.env_info',
+    loop:'🎯 静态握手', loopCls:'p-cal', src:'实验室配置档案 + 开机标定脚本',
+    fmt:'JSON 结构（Protocol 1.0 get_info）', fmtSub:'含 device_id、n_sites、grid_shape、ccd_shape、site_centers_px[N,2]、dark_bg、ref_intensity、物镜 NA 与安全上下界',
+    freq:'开机握手 1 次', freqSub:'开机或更换阵列几何/相机 ROI 后刷新 1 次并计算 SHA-256 存档',
+    use:'锁死像素坐标系、格点排序、饱和阈值与物理限幅，保证数字孪生数据长期可复盘。', prio:'P0 必接', prioCls:'p-p0'
+  }
+];
+
+let activeInCat = 'all';
+function renderInputs(){
+  const rows = INPUT_ROWS.filter(r => activeInCat === 'all' || r.cat === activeInCat);
+  document.getElementById('in-count').textContent = '当前显示 ' + rows.length + ' / ' + INPUT_ROWS.length + ' 项';
+  document.getElementById('in-tbody').innerHTML = rows.map(r =>
+    '<tr class="' + (r.opt ? 'is-opt' : '') + '">' +
+      '<td><span class="field-title">' + r.title + '</span><span class="field-key">' + r.key + '</span></td>' +
+      '<td><span class="pill ' + r.loopCls + '">' + r.loop + '</span></td>' +
+      '<td>' + r.src + '</td>' +
+      '<td><span class="fmt-mono">' + r.fmt + '</span><span class="freq-sub">' + r.fmtSub + '</span></td>' +
+      '<td><span class="freq-main">' + r.freq + '</span><span class="freq-sub">' + r.freqSub + '</span></td>' +
+      '<td><span class="pill ' + r.prioCls + '" style="margin-bottom:4px">' + r.prio + '</span><br>' + r.use + '</td>' +
+    '</tr>'
+  ).join('');
+}
+document.querySelectorAll('#in-filters button').forEach(b => b.addEventListener('click', () => {
+  activeInCat = b.dataset.cat;
+  document.querySelectorAll('#in-filters button').forEach(x => x.classList.toggle('active', x === b));
+  renderInputs();
+}));
+renderInputs();
+
+// 3. Actuation / Control Output Table
+const OUTPUT_ROWS = [
+  {
+    title:'全局 8 项波前像差补偿', key:'zernike_coeffs', tier:'P0 核心', tierCls:'p-p0',
+    hw:'SLM 相位叠加层', fmt:'float32[8]（单位 rad）',
+    fmtSub:'安全范围 [-1.5, +1.5] rad；顺序见下方附录 Noll j=4~11；单步受 param_steps 限幅',
+    freq:'快环 0.05 ~ 0.2 Hz', freqSub:'稳控每 5~20 s 更新 1 次；微离焦双帧探测短时加 +0.35 rad 后立即恢复（约 0.13 s）',
+    desc:'实时抵消离焦、像散、彗差、三叶草与球差漂移；是稳控光斑锐度与轴向焦面的主力旋钮。'
+  },
+  {
+    title:'总激光功率缩放系数', key:'power_scale', tier:'P0 核心', tierCls:'p-p0',
+    hw:'830 nm AOM / EOM 功率伺服', fmt:'float32 标量（无量纲比例）',
+    fmtSub:'标称 1.0，安全范围 [0.7, 1.3]；单步限幅由硬件端在 get_info 声明',
+    freq:'快环 0.05 ~ 0.2 Hz', freqSub:'与波前补偿同步下发；若持续单向爬升会触发设备退化黄灯告警',
+    desc:'稳住全阵列平均势阱深度，补偿激光器输出缓慢衰减或光纤耦合温漂。'
+  },
+  {
+    title:'逐格点光阱目标权重', key:'weights', tier:'P0 核心', tierCls:'p-p0',
+    hw:'SLM 全息算法目标振幅', fmt:'float32[N_sites]（row-major）',
+    fmtSub:'标称全 1.0，安全范围 [0.5, 2.0]；严格按左上到右下逐行与格点一一对应',
+    freq:'开机 + 慢环按需', freqSub:'开机匀光密集迭代；白天仅在边缘渐晕或最弱 5% 掉线时分钟～小时级微调',
+    desc:'精细拉平各个光阱的深度均匀性，重点托起最弱 5% 边缘光阱。'
+  },
+  {
+    title:'偏振控制微调偏移（可选）', key:'lcvr_offset', tier:'P1 可选', tierCls:'p-p1',
+    hw:'液晶波片 LCVR（如有）', fmt:'float32 标量（相对偏移）',
+    fmtSub:'标称 0.0，安全范围 [-0.1, +0.1]；实验室无此执行器时恒为 0.0',
+    freq:'慢环按需', freqSub:'分钟级或标定阶段微调',
+    desc:'微调入射偏振态，配合魔幻光强条件减小偏振相关光频移差异。'
+  },
+  {
+    title:'边缘像场弯曲补偿（大视场）', key:'field_curvature_rad', tier:'P1 扩展', tierCls:'p-p1',
+    hw:'SLM 空间径向焦距叠加', fmt:'float32 标量（830 nm rad）',
+    fmtSub:'角隅二次径向相位 (r / r_corner)²；supports_spatial=true 时启用',
+    freq:'慢环（分钟级）', freqSub:'大阵列视场中心与四角焦面分离时缓慢修正',
+    desc:'把大视场碗状弯曲焦面掰平，解决“中心清晰、四周脱焦”问题。'
+  },
+  {
+    title:'阵列三维刚性几何微调', key:'lateral_shift_um / rot / scale', tier:'P1 扩展', tierCls:'p-p1',
+    hw:'SLM 线性相位斜坡 / 坐标变换', fmt:'shift: float32[2] (µm), rot: rad, scale: float',
+    fmtSub:'lateral_shift_um 右(+x)/上(+y)；lateral_rot_rad 逆时针为正；lateral_scale_delta 相对缩放',
+    freq:'慢环（30 s ~ 分钟级）', freqSub:'由 sCMOS 亮核配准驱动，避开彗差假重心干扰',
+    desc:'将热平移/微旋转后的整个光阱阵列精准锁回里德堡/拉曼寻址光束靶心。'
+  },
+  {
+    title:'【预留】完整相位图 / 分区像差图', key:'phase_map_file / local_aberration_map', tier:'预留扩展', tierCls:'p-opt',
+    hw:'SLM 帧缓冲直写（可选模式）', fmt:'uint8[H_slm, W_slm] PNG/.npy 或网格 JSON',
+    fmtSub:'当前 Protocol 1.0 预留字段（默认 null）；需直写相位图或千阱分区像差补偿时开放',
+    freq:'按需 / 慢环刷新', freqSub:'大视场千阱自适应分区刷新（小时级按需触发）',
+    desc:'为不愿由 LabVIEW 侧叠加相位、或未来千阱分区非均匀像差补偿预留统一接口。'
+  }
+];
+document.getElementById('out-tbody').innerHTML = OUTPUT_ROWS.map(r =>
+  '<tr>' +
+    '<td><span class="field-title">' + r.title + '</span><span class="field-key">' + r.key + '</span></td>' +
+    '<td><span class="pill ' + r.tierCls + '">' + r.tier + '</span></td>' +
+    '<td>' + r.hw + '</td>' +
+    '<td><span class="fmt-mono">' + r.fmt + '</span><span class="freq-sub">' + r.fmtSub + '</span></td>' +
+    '<td><span class="freq-main">' + r.freq + '</span><span class="freq-sub">' + r.freqSub + '</span></td>' +
+    '<td>' + r.desc + '</td>' +
+  '</tr>'
+).join('');
+
+const outToggleBtn = document.getElementById('out-detail-toggle');
+const outDetailBody = document.getElementById('out-detail-body');
+outToggleBtn.addEventListener('click', () => {
+  const open = outDetailBody.classList.toggle('open');
+  outToggleBtn.setAttribute('aria-expanded', String(open));
+  outToggleBtn.textContent = open ? '▾ 收起详细工程字段表' : '▸ 展开详细工程字段表';
+});
+
+// 4. JSON Protocol Snippets
+const CODE_SAMPLES = {
+  fast: {
+    title: 'fast_loop_observation.json · 快环单帧采集回包（后置 CCD + 功率计 + 执行器回读）',
+    body: `{
+  "protocol_version": "1.0",
+  "seq": 10482,
+  "loop": "fast",
+  "t_mono_ns": 1735028412985000100,
+  "t_utc": "2026-12-24T08:20:12.985Z",
+  "seq_state_flag": "idle_no_atom",
+  "ccd": {
+    "camera_role": "post_chamber",
+    "image_path": "frames/post_ccd_010482.npy",
+    "dtype": "uint16",
+    "shape": [512, 512],
+    "t_exp_start_ns": 1735028412930000000,
+    "t_exp_end_ns": 1735028412980000000,
+    "defocus_probe_rad": 0.0,
+    "ref_intensity": 4095.0,
+    "dark_bg": 50.0,
+    "image_sha256": "8f3c...e91a"
+  },
+  "sensors": {
+    "power_pd": 1.0042,
+    "power_pd_unit": "relative_to_morning",
+    "lcvr_v": 0.0
+  },
+  "actuator_readback": {
+    "slm_settled_ts_ns": 1735028412120000000,
+    "frame_valid_after_settle": true,
+    "power_scale": 1.012,
+    "zernike_coeffs": [-0.042, 0.011, -0.018, 0.025, -0.009, 0.004, -0.003, 0.015],
+    "weights_sha256": "4b19...7c02"
+  }
+}`
+  },
+  slow: {
+    title: 'slow_loop_telemetry.json · 慢环批次采集（sCMOS 原子荧光 + 温度遥测 + 可选 Ramsey）',
+    body: `{
+  "protocol_version": "1.0",
+  "seq": 10490,
+  "loop": "slow",
+  "t_mono_ns": 1735028445120000000,
+  "scmos_batch": {
+    "is_piggyback": true,
+    "defocus_probe_rad": 0.0,
+    "n_shots": 40,
+    "site_patches_path": "frames/scmos_batch_00412.npy",
+    "site_patches_shape": [40, 64, 17, 17],
+    "site_counts_mean": [182.4, 179.1, "... 64 sites (row-major) ..."],
+    "loading_rate": [0.54, 0.52, "... 64 sites ..."],
+    "survival_rate": [0.985, 0.982, "... 64 sites ..."]
+  },
+  "env_telemetry": {
+    "temperature_c": {
+      "slm_heatsink": 24.82,
+      "main_obj": 23.45,
+      "rear_obj": 22.91,
+      "table_air": 21.60
+    },
+    "vibration_rms_mg": [0.18, 0.14, 0.32]
+  },
+  "ramsey_event": null
+}`
+  },
+  cmd: {
+    title: 'apply_params_command.json · 算法下发调控指令包（有界限幅 + 权限开关）',
+    body: `{
+  "protocol_version": "1.0",
+  "seq": 10483,
+  "op": "apply_params",
+  "mode": "observe_only",
+  "t_mono_ns": 1735028413012000000,
+  "payload": {
+    "power_scale": 1.018,
+    "lcvr_offset": 0.0,
+    "zernike_coeffs": [-0.055, 0.012, -0.020, 0.028, -0.011, 0.004, -0.003, 0.016],
+    "weights": [1.02, 0.99, "... N_sites float32 (row-major) ..."],
+    "field_curvature_rad": 0.0,
+    "lateral_shift_um": [0.0, 0.0],
+    "lateral_rot_rad": 0.0,
+    "lateral_scale_delta": 0.0,
+    "local_aberration_map": null,
+    "phase_map_file": null
+  },
+  "guard_note": "首日联调默认 mode=observe_only（只录建议不改硬件）；确认无误后切 manual_confirm 或 auto_apply",
+  "sha256": "a29d...0f44"
+}`
+  },
+  meta: {
+    title: 'handshake_get_info.json · 开机握手静态配置（坐标系 + 安全物理上下界）',
+    body: `{
+  "protocol_version": "1.0",
+  "device_id": "lab_post_ccd_rig_01",
+  "camera_topology": "post_chamber_ccd_only",
+  "optional_cameras": { "pre_ccd": false, "scmos": true },
+  "n_sites": 64,
+  "grid_shape": [8, 8],
+  "site_order": "row_major_top_left_to_bottom_right",
+  "ccd_shape": [512, 512],
+  "ccd_max": 4095,
+  "site_centers_px": [[64.2, 63.8], [112.1, 63.9], "... (N, 2) [col, row] ..."],
+  "supports_scmos": true,
+  "supports_spatial": false,
+  "param_bounds": {
+    "weights": [0.5, 2.0],
+    "zernike_coeffs": [-1.5, 1.5],
+    "power_scale": [0.7, 1.3],
+    "lcvr_offset": [-0.1, 0.1]
+  },
+  "param_steps": {
+    "weights": 0.25,
+    "zernike_coeffs": 0.22,
+    "power_scale": 0.08,
+    "lcvr_offset": 0.05
+  },
+  "scmos_meta": {
+    "trap_wavelength_nm": 830.0,
+    "fluo_wavelength_nm": 780.0,
+    "psf_patch_size": 17,
+    "pixel_pitch_um": 0.16,
+    "pupil_fill_ratio": 0.85,
+    "virtual_time_per_shot_s": 0.20
+  }
+}`
+  }
+};
+
+let activeCode = 'fast';
+function renderCode(key){
+  activeCode = key;
+  document.getElementById('code-title').textContent = CODE_SAMPLES[key].title;
+  document.getElementById('code-body').textContent = CODE_SAMPLES[key].body;
+  document.querySelectorAll('#code-tabs button').forEach(b => b.classList.toggle('active', b.dataset.code === key));
+}
+document.querySelectorAll('#code-tabs button').forEach(b => b.addEventListener('click', () => renderCode(b.dataset.code)));
+document.getElementById('copy-btn').addEventListener('click', () => {
+  const txt = CODE_SAMPLES[activeCode].body;
+  const btn = document.getElementById('copy-btn');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => {
+      btn.textContent = '已复制 ✓';
+      setTimeout(() => btn.textContent = '复制 JSON 样例', 1600);
+    });
+  }
+});
+renderCode('fast');
+})();
+</script>
+</body>
+</html>

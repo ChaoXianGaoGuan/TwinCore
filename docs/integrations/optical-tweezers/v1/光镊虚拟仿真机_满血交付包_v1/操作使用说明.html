@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>光镊满血版虚拟仿真机 · 图形操作使用说明</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f4f3ef;--paper:#fff;--soft:#f8f7f3;--ink:#142129;--text:#394954;--muted:#6a7b86;
+  --line:#e2ded5;--teal:#0d6e68;--teal-deep:#084541;--teal-bg:#e7f5f3;--teal-line:#b6ddd7;
+  --blue:#1d5a8a;--blue-bg:#edf5fc;--orange:#d45b24;--orange-bg:#fdf2eb;--purple:#6b3f96;--purple-bg:#f4eefb;
+  --mono:Consolas,"Cascadia Mono",monospace;--sans:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.72 var(--sans)}
+h1,h2,h3,h4,p{margin:0}
+h1,h2,h3,h4,strong{color:var(--ink)}
+code{font:600 12.8px var(--mono);color:var(--teal-deep);background:var(--teal-bg);padding:1px 6px;border-radius:5px}
+.wrap{max-width:1060px;margin:0 auto;padding:24px 20px 60px}
+.hero{
+  background:linear-gradient(132deg,#0a3638 0%,#125252 58%,#1d5b7c 100%);
+  color:#fff;border-radius:16px;padding:30px 34px;margin-bottom:22px;
+}
+.hero h1{color:#fff;font-size:28px;margin-bottom:8px}
+.hero p{color:#dff1ee;font-size:15.2px;max-width:760px}
+.hero strong{color:#ffe4a1}
+.card{
+  background:var(--paper);border:1px solid var(--line);border-radius:15px;
+  padding:24px 28px;margin-bottom:20px;box-shadow:0 4px 16px rgba(18,32,40,.04);
+}
+.kicker{font:700 12px var(--mono);color:var(--teal);background:var(--teal-bg);border:1px solid var(--teal-line);display:inline-block;padding:2px 9px;border-radius:999px;margin-bottom:8px}
+.card h2{font-size:21px;margin-bottom:10px}
+.step-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+.step-box{background:var(--soft);border:1px solid var(--line);border-top:3.5px solid var(--teal);border-radius:11px;padding:14px}
+.step-box h3{font-size:15.5px;margin-bottom:6px}
+.step-box p{font-size:13.6px}
+.zone-svg{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:12px;background:#fbfaf7;margin-top:12px}
+.preset-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:11px;margin-top:12px}
+.p-item{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:11px 13px;font-size:13.4px}
+.p-item b{display:block;font-size:14px;color:var(--teal-deep);margin-bottom:3px}
+.cmd{background:#122027;color:#dff3f0;font:13px/1.6 var(--mono);padding:11px 14px;border-radius:9px;margin-top:10px;overflow-x:auto}
+.bridge{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  background:#142129;color:#e4f1f4;border-radius:13px;padding:16px 22px;
+}
+.bridge a{background:#18948b;color:#fff;text-decoration:none;font-weight:700;padding:8px 16px;border-radius:999px}
+@media (max-width:780px){.step-grid,.preset-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="hero">
+    <h1>光镊阵列满血版虚拟仿真机 · 操作使用说明</h1>
+    <p>这套独立仿真机把我们完整的 <strong>830 nm 三段复光场光路（默认后置 CCD + 备选前置 CCD）+ 780 nm 原子荧光 sCMOS + Ramsey + 连续物理时钟漂移/抖动引擎</strong> 打包成了开箱即用的工具。只需 <strong>Python + numpy + scipy</strong>，零额外复杂依赖。</p>
+  </section>
+
+  <!-- 1. Quick Start -->
+  <section class="card">
+    <span class="kicker">STEP 01 · 30 秒启动</span>
+    <h2>怎么把图形仿真机跑起来？</h2>
+    <div class="step-grid">
+      <div class="step-box">
+        <h3>① 确认依赖（仅 2 个库）</h3>
+        <p>只需 Python 3.10+ 与 <code>numpy</code>、<code>scipy</code>。如果本机还没装，在当前文件夹打开终端执行：<br><code>pip install -r requirements.txt</code></p>
+      </div>
+      <div class="step-box">
+        <h3>② 双击一键启动</h3>
+        <p>Windows 直接双击根目录下的 <code>启动图形仿真机.bat</code>，会自动启动本地服务并在浏览器里打开图形操作台。</p>
+      </div>
+      <div class="step-box">
+        <h3>③ 或命令行指定端口启动</h3>
+        <p>想固定端口给数字孪生程序连，可以直接运行：<br><code>python gui_server.py --port 8765</code></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Layout Diagram -->
+  <section class="card">
+    <span class="kicker">STEP 02 · 一图看懂界面布局</span>
+    <h2>图形操作台分 4 块区域，上手即会</h2>
+    <svg class="zone-svg" viewBox="0 0 920 340" xmlns="http://www.w3.org/2000/svg">
+      <!-- Topbar -->
+      <rect x="16" y="14" width="888" height="46" rx="10" fill="#132b32"/>
+      <text x="34" y="42" font-size="13.5" font-weight="700" fill="#9cf2e4">① 顶部全局栏：切换阵列规模 (64/400点) · 一键选 8 套预设工况 · 连续物理时钟 (▶走时 / +10s) · ⬇导出 .zip 数据包</text>
+      <!-- Left -->
+      <rect x="16" y="74" width="230" height="250" rx="11" fill="#fdf5ef" stroke="#f0c9b2" stroke-width="1.8"/>
+      <text x="32" y="102" font-size="14" font-weight="700" fill="#9e3d12">② 左侧 · 硬件调控端</text>
+      <text x="32" y="128" font-size="12.5" fill="#4f3528">模拟实际能动的 2 样硬件：</text>
+      <text x="32" y="154" font-size="12.5" font-weight="700" fill="#142129">· 激光总功率滑块</text>
+      <text x="32" y="178" font-size="12.5" font-weight="700" fill="#142129">· SLM 8 项像差/场曲/平移</text>
+      <text x="32" y="202" font-size="12.5" fill="#4f3528">· 一键切 +0.35 微离焦探针</text>
+      <text x="32" y="238" font-size="12.5" font-weight="700" fill="#6b3f96">· 触发 sCMOS 荧光 (16发)</text>
+      <text x="32" y="262" font-size="12.5" font-weight="700" fill="#b32d2d">· 触发 Ramsey 实测 (20发)</text>
+      <text x="32" y="302" font-size="11.6" fill="#7c5643">拉动滑块后点「下发调控指令」生效</text>
+
+      <!-- Center -->
+      <rect x="260" y="74" width="388" height="250" rx="11" fill="#eef8f6" stroke="#b6ddd7" stroke-width="1.8"/>
+      <text x="276" y="102" font-size="14" font-weight="700" fill="#084541">③ 中央 · 实时画面 + 原子真值体检</text>
+      <rect x="278" y="116" width="218" height="128" rx="8" fill="#102129"/>
+      <text x="387" y="166" text-anchor="middle" font-size="13" font-weight="700" fill="#9ef2e4">5 种实时视图一键切换</text>
+      <text x="387" y="190" text-anchor="middle" font-size="11.2" fill="#cde6e2">后置CCD / 前置CCD / SLM灰度图</text>
+      <text x="387" y="210" text-anchor="middle" font-size="11.2" fill="#cde6e2">sCMOS荧光 / 逐光阱真值热图</text>
+      <rect x="506" y="116" width="126" height="128" rx="8" fill="#142a33"/>
+      <text x="569" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#ffd999">🔍 光斑放大镜</text>
+      <text x="569" y="188" text-anchor="middle" font-size="11" fill="#d0e5ea">点击任意光斑</text>
+      <text x="569" y="206" text-anchor="middle" font-size="11" fill="#d0e5ea">看三维偏移 nm</text>
+      <rect x="278" y="254" width="354" height="54" rx="8" fill="#fff" stroke="#b6ddd7"/>
+      <text x="455" y="277" text-anchor="middle" font-size="12" font-weight="700" fill="#084541">6 项实时原子物理真值指标 + 连续时钟演化折线图</text>
+      <text x="455" y="296" text-anchor="middle" font-size="11.2" fill="#5e727c">有效光阱率 · 阱深误差 · Strehl · 横向XY · 轴向Z · 温度/Ramsey</text>
+
+      <!-- Right -->
+      <rect x="662" y="74" width="242" height="250" rx="11" fill="#f3f6fc" stroke="#c3d9ef" stroke-width="1.8"/>
+      <text x="678" y="102" font-size="14" font-weight="700" fill="#1d5a8a">④ 右侧 · 满血扰动注入台</text>
+      <text x="678" y="132" font-size="12.5" font-weight="700" fill="#142129">页签 1 · 三段全局像差</text>
+      <text x="678" y="150" font-size="11.8" fill="#4f6170">分别给上游 / 主镜 / 后镜加 8 项像差</text>
+      <text x="678" y="178" font-size="12.5" font-weight="700" fill="#142129">页签 2 · 空间与失配</text>
+      <text x="678" y="196" font-size="11.8" fill="#4f6170">场曲、离轴彗差、渐晕、外环、NA、旋转角</text>
+      <text x="678" y="224" font-size="12.5" font-weight="700" fill="#142129">页签 3 · 漂移与抖动</text>
+      <text x="678" y="242" font-size="11.8" fill="#4f6170">慢漂、OU随机抖动、突发阶跃、机械振动</text>
+      <text x="678" y="270" font-size="12.5" font-weight="700" fill="#0d6e68">页签 4 · 本地实时 API</text>
+      <text x="678" y="288" font-size="11.8" fill="#4f6170">查看 HTTP 接口地址与实时调用日志</text>
+    </svg>
+  </section>
+
+  <!-- 3. 8 Presets -->
+  <section class="card">
+    <span class="kicker">STEP 03 · 推荐先玩的 8 套实验室预设</span>
+    <h2>不用从零调参数，顶部下拉框直接切换体验</h2>
+    <div class="preset-grid">
+      <div class="p-item"><b>① 理想标定态（基准）</b>完美对称双物镜、零漂移，先看正常 8×8 光斑和 100% 有效光阱长什么样。</div>
+      <div class="p-item"><b>② 主物镜热慢漂（典型白天）</b>点「▶ 自动走时」，看温升带动焦面与功率缓慢跑偏，再手动用左侧滑块拉回。</div>
+      <div class="p-item"><b>③ 强彗差拖尾与“假重心”</b>切到光斑放大镜，直观看到单侧彗尾并观察横向 XY 真实偏移飙升。</div>
+      <div class="p-item"><b>④ 4f 对称彗差抵消盲区（必看！）</b>前后镜同时加 +0.45 rad 彗差：后置 CCD 看着很圆，但中央指标显示真实原子已掉线！</div>
+      <div class="p-item"><b>⑤ 后收集镜自漂（假故障）</b>后置 CCD 画面发糊，但点击「拍 sCMOS 荧光」和真值热图会发现原子其实完好无损。</div>
+      <div class="p-item"><b>⑥ 强随机抖动 + 6 秒振动</b>点「▶ 自动走时」，看光阱在高频抖动与周期机械振动下的实时晃动曲线。</div>
+      <div class="p-item"><b>⑦ 大视场空间像差</b>切到「逐阱热图」，一眼看到中心完美但四个角落因场曲/离轴彗差/暗角一起塌陷。</div>
+      <div class="p-item"><b>⑧ 原子源骤暗 + 后镜裁切 (NA=0.75)</b>后置 CCD 光斑非常漂亮，但点「拍 sCMOS」发现装载率暴跌 85%——典型的原子端故障。</div>
+    </div>
+  </section>
+
+  <!-- 4. Export Data -->
+  <section class="card">
+    <span class="kicker">STEP 04 · 导出数据给数字孪生</span>
+    <h2>一键打包当前所有快/慢环原始文件</h2>
+    <p>点击顶部绿色按钮 <strong>「⬇ 导出数据包 (.zip)」</strong>，仿真机会把当前时刻的全部无损数据打包下载，解压后直接包含：</p>
+    <pre class="cmd">snapshot_manifest.json              # 完整配置、功率PD、温度遥测、物理真值汇总与 SHA-256
+frames/post_ccd_uint16.npy          # 后置 CCD 12/16-bit 无损原图
+frames/pre_ccd_uint16.npy           # 前置 CCD 无损对照原图
+frames/slm_phase_uint8.npy          # SLM 8-bit 灰度相位图 (0~255)
+frames/scmos_mean_patch_float32.npy # sCMOS 780 nm 原子荧光平均像斑
+frames/scmos_loading_rate_float32.npy # 逐格点单原子装载率
+truth/well_depths.npy / strehl.npy / centers_um.npy  # 原子平面三维物理真值</pre>
+  </section>
+
+  <div class="bridge">
+    <div>
+      <strong style="color:#fff;font-size:15.5px">想用 Python 或数字孪生程序直接通过代码 / HTTP 自动拉流？</strong>
+      <div style="font-size:13.2px;color:#b8cdd6;margin-top:2px">点右侧打开接口开发说明，内含完整 Python SDK、HTTP REST 端点与可直接运行的客户端源码。</div>
+    </div>
+    <a href="./数据接口与二次开发说明.html">查看《数据接口与二次开发说明》→</a>
+  </div>
+</main>
+</body>
+</html>
