@@ -16,6 +16,7 @@ from ..domain.signals import LatestValue, ResourceRef
 _MEMBER_TIME = """CASE WHEN json_extract({table}body,'$.quality')='good'
     THEN coalesce(json_extract({table}body,'$.source_at'),json_extract({table}body,'$.collected_at'))
     ELSE json_extract({table}body,'$.collected_at') END"""
+UNCERTAIN_ORDER = "(json_extract(body,'$.sample_cursor') IS NULL OR json_type(body,'$.unrecorded_ties') IS NOT NULL)"
 
 
 def _prepare_capture_clocks(db):
@@ -23,6 +24,9 @@ def _prepare_capture_clocks(db):
     # 采集结束后仍可能收到质量变化，不能按批次结束时刻筛掉撤销记录。
     db.execute(f"""CREATE INDEX IF NOT EXISTS captured_time
                   ON capture_samples(node,{_MEMBER_TIME.format(table="")})""")
+    # 同刻直接归档时，只需另外复核缺少顺序依据的批次。
+    db.execute(f"""CREATE INDEX IF NOT EXISTS uncertain_captures
+                  ON captures(session_id,source_id,kind,seq) WHERE {UNCERTAIN_ORDER}""")
     # 旧库只从已留存的相同身份推断更早的时刻。新批次即便关闭历史，也能保留已知首报。
     # 先按成员的标识或时间索引定位，再用主键读取批次，避免确认一次许可遍历整个会话。
     db.execute(f"""CREATE VIEW IF NOT EXISTS capture_observations AS

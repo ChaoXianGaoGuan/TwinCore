@@ -8,6 +8,7 @@ from ..domain.feature_reuse import derive
 from ..domain.flow_graph import compile_plan, validate_publish
 from ..domain.pipeline import Pipeline
 from ..domain.signals import DataSpec
+from ..persistence.action_evidence import ActionEvidence
 from ..persistence.pipelines import PipelineStore
 from . import ingestion
 from .archive import prepare_samples
@@ -21,6 +22,7 @@ class PipelineCommands:
             for op, ports in operations.items()
         }
         self._flows = PipelineStore(self.store.db)
+        self._action_evidence = ActionEvidence(self.store.db)
         self._flows.recover()
 
     def algorithms(self):
@@ -240,7 +242,7 @@ class PipelineCommands:
             raise Conflict("当前流程不包含仿真操作")
         # 慢帧也可以撤销许可。这里只检查各路当前依据，预热成员另按实际时刻判期。
         evidence = {item["context"]["capture_id"], *item["context"].get("evidence_capture_ids", [])}
-        if any(not self._flows.current_capture(key) for key in evidence):
+        if any(not self._action_evidence.current_capture(key) for key in evidence):
             raise Conflict("已有更新的采集批次，请使用最新建议")
         self._check_action_inputs(plan, run["trace"]["inputs"])
         if self._flows.action_taken(item):
@@ -260,7 +262,7 @@ class PipelineCommands:
             ref = inputs[step.id]
             node, stamp = ref["node_id"], observed_at(ref)
             current = self._order.get(node)
-            if self._flows.newer_measurement(ref, stamp, current):
+            if self._action_evidence.superseded(ref, stamp, current):
                 raise Conflict(f"测点 {node} 有更新的读数或质量状态，或无法确认先后顺序，请重新采集")
 
     def claim_action(self, key, *, approve):

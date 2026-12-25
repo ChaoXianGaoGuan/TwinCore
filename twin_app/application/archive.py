@@ -89,6 +89,27 @@ class ArchiveCommands:
         key = key.strip()
         return self._accept_observations("manual", {key: sample})[key]
 
+    def _capture_clocks(self, header, samples, late, first):
+        """只记判断依据，不向归档复制已被普通历史策略滤掉的值或观测标识。"""
+        header["first_collected_at"] = first
+        displaced, gaps = [], []
+        for key, member in samples.items():
+            current = self._latest.get(key)
+            if not current or member.repeats(current):
+                continue
+            if key in late:
+                displaced.append(key)
+            # 时钟未前进就覆盖了一个未留存的独立身份。之后不能证明同刻新 ID 是否真正首次出现。
+            if (not current.capture_id and current.quality == "good" and current.observation_id
+                    and current.source_id == member.source_id
+                    and self._order[key].timeline_at == first.get(key, member.timeline_at)
+                    and not self.store.has_observation(key, current.source_id, current.observation_id)):
+                gaps.append(key)
+        if displaced:
+            header["superseded_nodes"] = sorted(displaced)
+        if gaps:
+            header["unrecorded_ties"] = sorted(gaps)
+
     def _accept_observations(self, source, batch, *, capture=None, internal=False):
         if source == "pipeline" and not internal:
             raise Conflict("pipeline 是内部计算专用来源")
@@ -128,12 +149,7 @@ class ArchiveCommands:
             if capture or blobs:
                 configs = {}
                 if capture:
-                    # 时效依据和原始采集时间分别留存，不能改写成员或改变同包重试的摘要。
-                    header["first_collected_at"] = first
-                    # 若后续撤销因历史策略未落盘，重启后也不能把已被取代的旧观测当成新许可。
-                    displaced = sorted(k for k in late if k in self._latest and not accepted[k].repeats(self._latest[k]))
-                    if displaced:
-                        header["superseded_nodes"] = displaced
+                    self._capture_clocks(header, accepted, late, first)
                     for key in accepted:
                         config = self._state.signals[key]
                         configs[key] = dict(name=self._state.core.get(key).name, origin=config.origin,

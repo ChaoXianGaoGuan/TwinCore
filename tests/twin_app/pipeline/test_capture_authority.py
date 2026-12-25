@@ -339,3 +339,53 @@ def test_displaced_observation_remains_ineligible_when_revocation_was_filtered(t
         assert http.get("/api/captures/later").json()["superseded_nodes"] == ["gate"]
         _publish_review(http, now)
     _confirm_after_restart(path, accepted=False)
+
+
+@pytest.mark.parametrize("restart_before_last", [False, True])
+@pytest.mark.parametrize("advance", [False, True])
+def test_equal_clock_cannot_resolve_a_missing_first_report(tmp_path, restart_before_last, advance):
+    path = tmp_path / "missing-first.db"
+    now = time.time()
+    held = dict(value=True, source_at=now - 5, observation_id="forgotten")
+
+    def submit(http):
+        # 第二批要么重复已经无从核对的身份，要么来自一次明确更新的测量。
+        new = dict(value=True, source_at=now - 3, observation_id="fresh") if advance else held
+        _slow(http, "last", now - 3, new)
+        _publish_review(http, now)
+
+    with app(path) as http:
+        initialize(http, dict(a={}, gate=dict(value_type="boolean", history=dict(mode="disabled"))))
+        session(http, start=now - 9)
+        http.post("/api/samples/batch", json=dict(source_id="lab", samples=dict(
+            gate=dict(held, collected_at=now - 5)))).raise_for_status()
+        _slow(http, "revoked", now - 4, dict(held, value=False, observation_id="other"))
+        assert not http.app.state.service.history("gate", 1)
+        assert "forgotten" not in http.get("/api/captures/revoked").text
+        if not restart_before_last:
+            submit(http)
+    if restart_before_last:
+        with app(path) as http:
+            submit(http)
+    _confirm_after_restart(path, accepted=advance)
+
+
+def test_confirming_tied_frames_does_not_issue_a_lookup_per_predecessor(tmp_path):
+    with app(tmp_path / "many.db", simulate=lambda *args: None) as http:
+        now = time.time()
+        initialize(http, dict(a={}, gate=dict(value_type="boolean")))
+        session(http, start=now - 20)
+        for i in range(32):
+            _slow(http, f"tie{i}", now - 4, dict(value=True, source_at=now - 5, observation_id=f"g{i}"))
+        _publish_review(http, now)
+        ref = run(http, capture_id="frame")["trace"]["inputs"]["gate"]
+        service = http.app.state.service
+        statements = []
+        with service._lock:
+            db = service.store.db
+            db.set_trace_callback(statements.append)
+            try:
+                assert not service._action_evidence.superseded(ref, now - 5, service._order["gate"])
+            finally:
+                db.set_trace_callback(None)
+        assert 0 < len(statements) <= 4

@@ -10,6 +10,7 @@
 | 领域 | [流程定义](../../../twin_app/domain/pipeline.py)、[编译器](../../../twin_app/domain/flow_graph.py)、[内置算子](../../../twin_app/domain/operators.py) | 校验拓扑、端口、单位、标签与写入目标，编译公式，不访问外部资源 |
 | 采集命令 | [采集归档](../../../twin_app/application/archive.py) | 校验成员、来源、幂等和二进制内容，事务完成后分发实时事件 |
 | 流程命令 | [PipelineCommands](../../../twin_app/application/pipelines.py) | 作为 TwinService 的一部分管理版本、操作意图、运行状态和计算测点发布 |
+| 仿真操作依据 | [ActionEvidence](../../../twin_app/persistence/action_evidence.py) | 在领取执行权前核对当前批次、测量和质量时钟。同刻按首报顺序比较，无法核对时要求新的观测 |
 | 调度与计算 | [调度器](../../../twin_app/application/scheduler.py)、[执行器](../../../twin_app/application/execution.py)、[逐行计算](../../../twin_app/application/calculation.py) | 按提交序号触发并校验启用轮次。实时和批处理各自排队。计算完成后复核写入条件 |
 | 选样与追溯 | [共用规则和实时输入](../../../twin_app/application/flow_inputs.py)、[历史和回放](../../../twin_app/application/flow_history.py)、[时间](../../../twin_app/application/flow_time.py)、[证据](../../../twin_app/application/flow_evidence.py) | 按场景选择可见输入，核对时效并保留窗口依据、写入分支和批次归属 |
 | 文件与元数据 | [数据集](../../../twin_app/application/datasets.py)、[SQLite 存储](../../../twin_app/persistence/pipelines.py) | 生成 CSV、NPY、清单和逐行依据，保留不可变交付版本 |
