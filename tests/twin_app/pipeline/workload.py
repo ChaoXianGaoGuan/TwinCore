@@ -1,6 +1,7 @@
 """隔离混载复测。运行 python -m tests.twin_app.pipeline.workload，不接收数据库地址。"""
 
 import argparse
+import ast
 import base64
 import csv
 import io
@@ -10,7 +11,9 @@ import statistics
 import tempfile
 import threading
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from pathlib import Path
 
 from scripts.check_archive import inspect_archive
@@ -55,14 +58,37 @@ def _export(http, flow, **options):
     return done
 
 
-def _check_table(http, job, count, period):
+def _check_table(http, job, count, period, offsets):
     assert job["row_count"] == count
     data = http.get(f"/api/datasets/{job['dataset_id']}/download").raise_for_status().content
     rows = csv.reader(io.StringIO(data.decode("utf-8-sig")))
     assert next(rows) == ["timestamp", *(f"v{i}" for i in range(6))]
     for i in range(1, count + 1):
-        assert list(map(float, next(rows))) == [i * period] + [i] * 6
+        assert list(map(float, next(rows))) == [i * period, *(i + offset for offset in offsets)]
     assert next(rows, None) is None
+
+
+def _check_images(path, dataset_id, frames, period, frame_every):
+    """逐帧读取已归档的 ZIP，避免把整天的原图一次性装入测试进程。"""
+    with zipfile.ZipFile(Path(f"{path}.datasets") / f"{dataset_id}.zip") as bundle:
+        assert json.loads(bundle.read("manifest.json"))["array_count"] == frames
+        rows = csv.reader(io.StringIO(bundle.read("data.csv").decode("utf-8-sig")))
+        assert next(rows) == ["timestamp", "ccd", "pulse"]
+        with bundle.open("lineage.jsonl") as lineage:
+            for frame in range(1, frames + 1):
+                i = frame * frame_every
+                stamp, filename, pulse = next(rows)
+                assert (float(stamp), float(pulse)) == (i * period, i)
+                inputs = json.loads(next(lineage))["inputs"]
+                assert all(inputs[key]["capture_id"] == f"frame{i}" for key in ("ccd", "pulse"))
+                raw = bundle.read(filename)
+                assert filename == f"arrays/{sha256(raw).hexdigest()}.npy"
+                assert raw[:8] == b"\x93NUMPY\x01\x00"
+                start = 10 + int.from_bytes(raw[8:10], "little")
+                assert ast.literal_eval(raw[10:start].decode().strip()) == dict(
+                    descr="<u2", fortran_order=False, shape=(512, 512))
+                assert raw[start:] == i.to_bytes(2, "little") * (512 * 512)
+            assert next(rows, None) is None and next(lineage, None) is None
 
 
 def _rss_mib():
@@ -78,27 +104,30 @@ def _free_space(path):
         raise RuntimeError("临时盘剩余不足 5 GiB，已中止混载复测")
 
 
-def _compare(http, keys, count, period, window):
+def _compare(http, keys, count, period, window, offsets):
     first = max(1, count - window + 1)
     params = dict(node_ids=keys[:6], start=first * period, end=count * period + 1)
     started = time.perf_counter()
     result = http.post("/api/history/trends", json=params).raise_for_status().json()
     elapsed = time.perf_counter() - started
-    for key in keys[:6]:
+    for key, offset in zip(keys[:6], offsets, strict=True):
         stats = result[key]["stats"]
         assert stats["good"] == count - first + 1
-        assert stats["min"]["value"] == first and stats["max"]["value"] == count
+        assert stats["min"]["value"] == first + offset and stats["max"]["value"] == count + offset
         assert result[key]["over_limit"] == (count - first + 1 > 10000)
     return elapsed
 
 
-def measure(path, points, batches, *, paced=False):
+def measure(path, points, batches, *, paced=False, accelerated=False):
     _free_space(path)
     keys = [f"p{i:031d}" for i in range(points)]
-    period, frame_every = (2, 30) if paced else (1, 10)
+    # 加速验证给不同列加上可精确表示的小数偏移，列互换也能被断言发现。
+    offsets = [i / 1024 if accelerated else 0 for i in range(points)]
+    long_run = paced or accelerated
+    period, frame_every = (2, 30) if long_run else (1, 10)
     # 长测每 5 分钟核对最近一小时，每小时和收尾时完整导出。短测保留原有四个检查点。
-    interval = 150 if paced else batches // 5
-    checkpoints = range(interval, batches + int(paced), interval)
+    interval = 150 if long_run else batches // 5
+    checkpoints = range(interval, batches + int(long_run), interval)
     milestones = {n: threading.Event() for n in checkpoints}
     latency, trends, exports = [], [], []
     stop = threading.Event()
@@ -116,7 +145,8 @@ def measure(path, points, batches, *, paced=False):
                 if stop.is_set():
                     return
                 stamp = i * period
-                samples = {k: LatestValue(value=i, collected_at=stamp, observation_id=f"row{i}") for k in keys}
+                samples = {key: LatestValue(value=i + offset, collected_at=stamp, observation_id=f"row{i}")
+                           for key, offset in zip(keys, offsets, strict=True)}
                 started = time.perf_counter()
                 if paced and started >= target + period:
                     behind += 1
@@ -141,20 +171,22 @@ def measure(path, points, batches, *, paced=False):
                             raise AssertionError("写入未抵达查询检查点")
                     _free_space(path)
                     # 只查已确认的前缀。最后一次也检查跨过 10000 行的统计路径。
-                    trends.append(_compare(http, keys, n, period, 10001 if n == batches else 1800))
-                    if not paced or n % 1800 == 0 or n == batches:
+                    trends.append(_compare(http, keys, n, period, 10001 if n == batches else 1800, offsets[:6]))
+                    if not long_run or n % 1800 == 0 or n == batches:
                         job = _export(http, "table", start=period, end=n * period + 1)
-                        _check_table(http, job, n, period)
+                        _check_table(http, job, n, period, offsets[:6])
                         exports.append(n)
-                    if paced:
+                    if paced or (accelerated and (n % 1800 == 0 or n == batches)):
                         queue = http.get("/api/status/workload").raise_for_status().json()["queue"]
                         print(json.dumps(dict(batch=n, rss_mib=_rss_mib(), ingest=_stats(latency[n-interval:n]),
-                                              behind=behind, pending=queue["captures"][0]["pending"])), flush=True)
+                                              behind=behind if paced else None,
+                                              pending=queue["captures"][0]["pending"])), flush=True)
                 writer.result()
             finally:
                 stop.set()
         frames = batches // frame_every
-        assert _export(http, "images", session_id="session")["row_count"] == frames
+        images = _export(http, "images", session_id="session")
+        assert images["row_count"] == frames
         for _ in range(600):
             state = http.get("/api/status/workload").raise_for_status().json()
             queue = state["queue"]
@@ -167,14 +199,17 @@ def measure(path, points, batches, *, paced=False):
         assert all(s["failure_count"] == 0 for s in service.status()["subscribers"].values())
         assert [s.value for s in service.history("out", frames + 1)] == list(range(frame_every, batches + 1, frame_every))
         assert all(len(service.history(k, batches + 1)) == batches for k in keys)
+    _check_images(path, images["dataset_id"], frames, period, frame_every)
     archive = inspect_archive(path, check_identities=True)
     assert archive == (frames, len(exports) + 1, []), archive
     with app(path) as http:
         latest = http.app.state.service.snapshot()["latest"]
-        assert all(latest[k].value == batches for k in [*keys, "out"])
+        assert all(latest[k].value == batches + v for k, v in zip(keys, offsets, strict=True))
+        assert latest["out"].value == batches
         assert http.get("/api/datasets").raise_for_status().json()["total"] == len(exports) + 1
     return dict(points=points, batches=batches, seconds=round(elapsed, 3), ingest=_stats(latency),
-                trends=_stats(trends), frames=frames, csv_rows=exports, behind=behind, files=state["files"])
+                trends=_stats(trends), frames=frames, csv_rows=exports, accelerated=accelerated,
+                behind=behind if paced else None, files=state["files"])
 
 
 def main():
@@ -185,12 +220,16 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--batches", type=int, choices=(50, 100, 200, 500), default=200)
     mode.add_argument("--minutes", type=int, choices=(5, 60, 360, 1440), help="100 点，每两秒一批，按实际时长运行")
+    parser.add_argument("--accelerate", action="store_true", help="配合 --minutes 跳过等待，使用各列不同的值")
     args = parser.parse_args()
+    if args.accelerate and not args.minutes:
+        parser.error("加速验证需要指定 --minutes")
     if args.minutes and args.points != 100:
         parser.error("按时长复测只使用 100 个测点")
     batches = args.minutes * 30 if args.minutes else args.batches
     with tempfile.TemporaryDirectory(prefix="twin-load-") as folder:
-        result = measure(Path(folder) / "load.db", args.points, batches, paced=bool(args.minutes))
+        result = measure(Path(folder) / "load.db", args.points, batches,
+                         paced=bool(args.minutes) and not args.accelerate, accelerated=args.accelerate)
         print(json.dumps(result, indent=2))
 
 
