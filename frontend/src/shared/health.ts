@@ -39,12 +39,6 @@ export function alarmUnknown(sub: Subscriber | undefined, id: string) {
   return !sub || sub.healthy !== true || !!sub.pending?.includes(id)
 }
 
-// 已记录的活动告警和当前判定能力是两个独立事实，互不覆盖。
-export function pointState(active: boolean, unknown: boolean, quality: string, source: string) {
-  const flags = [active ? '活动告警' : '', unknown ? '告警未知' : '', source, quality]
-  return flags.filter(Boolean).join(' · ') || '正常'
-}
-
 export function warnings(h: Health) {
   const result: string[] = []
   for (const [key, sub] of Object.entries(h.subscribers)) {

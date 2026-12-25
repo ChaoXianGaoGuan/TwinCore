@@ -1,20 +1,25 @@
 <script setup lang="ts">
+import DisplaySettings from './DisplaySettings.vue'
 import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { useRouter } from 'vue-router'
-import type { Alarm } from '../../../shared/alarms'
+import { ref } from 'vue'
+import { condition } from '../../../shared/alarms'
+import type { activeRules } from '../pointDisplay'
 import { histories, type Entity, type Reading, type Signal } from '../../../shared/model'
 import { dateTime, kinds, qualities } from '../../../shared/format'
 
-import { useHealth } from '../../../shared/stores/useHealth'
-const health = useHealth()
+const rulePanel = ref<HTMLElement>()
+function focusRules() {
+  rulePanel.value?.focus({ preventScroll: true })
+  rulePanel.value?.scrollIntoView({ block: 'nearest' })
+}
+defineExpose({ focusRules })
 defineProps<{
-  uncertain: boolean
+  rules: ReturnType<typeof activeRules>
   current: Entity
   parentName: string
   signal: Signal
   reading?: Reading
-  sourceError?: string | null
-  alarms?: Alarm[]
 }>()
 const emit = defineEmits<{ sample: []; curve: []; analyze: [] }>()
 const router = useRouter()
@@ -29,15 +34,32 @@ const router = useRouter()
       <div class="metric">
         <MeasurementValue :reading="reading" :signal="signal" expandable />
       </div>
+      <DisplaySettings
+        v-if="signal.value_type === 'number'"
+        :key="current.node_id"
+        :id="current.node_id"
+        :signal="signal"
+        :reading="reading"
+      />
       <div v-if="signal.value_type === 'waveform'" class="hint">波形仅支持目录发现</div>
-      <div class="warning" v-if="sourceError">
-        {{ sourceError }}
-      </div>
-      <div v-if="uncertain && signal.value_type !== 'waveform'" class="warning">
-        告警未知，等待有效判定
-      </div>
-      <div v-for="a in alarms" :key="a.id" class="warning">
-        {{ a.message }} · {{ a.acknowledged ? '已确认' : '待确认' }}
+    </section>
+    <section
+      v-if="rules.length"
+      ref="rulePanel"
+      tabindex="-1"
+      class="rule-panel"
+      aria-label="活动规则告警"
+    >
+      <h2>活动规则告警 · {{ rules.length }}</h2>
+      <p v-if="reading?.quality !== 'good'" class="hint">待有效数据复核</p>
+      <div v-for="{ alarm, rule, name } in rules" :key="alarm.id">
+        <strong>{{ name }}</strong>
+        <p v-if="rule">
+          {{ condition(rule) }} {{ typeof rule.threshold === 'number' ? signal.unit : '' }}
+        </p>
+        <small
+          >{{ dateTime(alarm.created) }} · {{ alarm.acknowledged ? '已确认' : '待确认' }}</small
+        >
       </div>
     </section>
     <section>
@@ -54,10 +76,6 @@ const router = useRouter()
         <dd>{{ reading ? dateTime(reading.collected_at) : '—' }}</dd>
         <dt>历史保存</dt>
         <dd>{{ histories[signal.history.mode] }}</dd>
-        <template v-if="health.historyFailed && signal.history.mode !== 'disabled'">
-          <dt>保存服务</dt>
-          <dd>异常，历史可能缺失</dd>
-        </template>
       </dl>
       <button
         v-if="signal.source_id === 'manual' && signal.value_type !== 'waveform'"

@@ -79,36 +79,89 @@
   gap: 12px;
 }
 .monitor .meter-card {
-  padding: 16px;
-  text-align: left;
-  display: block;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   overflow-wrap: anywhere;
-  white-space: normal;
+  cursor: pointer;
 }
-.meter-card .lineup {
-  margin-bottom: 5px;
+.meter-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.meter-name {
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meter-path {
+  flex: 1;
 }
 .meter-card:hover,
-.meter-card.chosen {
+.meter-card.chosen,
+.meter-card:focus-within {
   border-color: var(--teal);
   box-shadow: inset 0 0 0 1px var(--teal);
 }
-.badge {
+.meter-card .badge {
   border-radius: 6px;
-  padding: 3px 7px;
+  padding: 2px 7px;
   font-size: 12px;
-  background: var(--soft);
-  color: var(--teal);
+  white-space: nowrap;
+  background: #edf1f5;
+  color: var(--muted);
 }
-.hot .badge,
+.meter-card.degraded .badge,
 .alarm-dot {
   background: #fff0dc;
   color: #ae4906;
 }
-.hot .metric,
-.hot .plotarea {
-  color: #bc5308;
+.meter-card.degraded .metric,
+.meter-card.degraded .plotarea {
+  color: #b14b06;
+}
+.meter-card.muted .metric {
+  color: var(--muted);
+}
+.meter-card.alarm .metric,
+.rule-panel strong,
+.monitor .rule-summary {
+  color: #b42332;
+}
+.monitor .rule-summary {
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rule-summary svg {
+  flex: none;
+}
+.rule-summary:hover {
+  text-decoration: underline;
+}
+.rule-panel:focus {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+.meter-times small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.source-notice {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
 }
 .metric {
   font-size: 25px;

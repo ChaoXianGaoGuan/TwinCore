@@ -7,12 +7,21 @@ import EntityTree from '../../../shared/components/EntityTree.vue'
 import { branchPoints } from '../../../shared/entityTree'
 import { computed, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Activity, Clock3, LayoutGrid, List, Plus, PanelLeft, Search } from 'lucide-vue-next'
+import {
+  TriangleAlert,
+  Activity,
+  Clock3,
+  LayoutGrid,
+  List,
+  Plus,
+  PanelLeft,
+  Search,
+} from 'lucide-vue-next'
 import { useHealth } from '../../../shared/stores/useHealth'
-import { pointState } from '../../../shared/health'
+import { activeRules, pointDisplay } from '../pointDisplay'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { histories } from '../../../shared/model'
-import { dateTime, clock, qualities } from '../../../shared/format'
+import { dateTime, clock } from '../../../shared/format'
 import type { Alarm } from '../../../shared/alarms'
 import { readViews } from '../monitor'
 import { useLiveSeries } from '../useLiveSeries'
@@ -36,7 +45,10 @@ const points = computed(() =>
 )
 const ids = computed(() => points.value.map((p) => p.node_id))
 const name = (id: string) => (index.value.rows.has(id) ? index.value.label(id) : id)
-const parent = (id: string) => name(index.value.nodes.get(id)?.group_id ?? '根实例')
+const parent = (id: string) => {
+  const groupId = index.value.nodes.get(id)?.group_id
+  return groupId ? index.value.label(groupId, true) : '未分组'
+}
 const path = (id: string) => index.value.label(id, true)
 const scope = ref(''),
   selected = ref(''),
@@ -200,16 +212,28 @@ function show(id: string) {
   pin.value = false
   expanded.value = true
 }
-function unknown(id: string) {
-  return !twin.connected || !!twin.error || !!alarmError.value || health.uncertain(id)
-}
-function state(id: string) {
-  const r = twin.readings.get(id)
-  const signal = data.value.signals[id]
-  if (signal.value_type === 'waveform') return '波形目录'
-  const quality = !r ? '未采样' : r.quality === 'good' ? '' : qualities[r.quality]
-  const source = !twin.connected || twin.error ? '同步中断' : health.sourceState(signal.source_id)
-  return pointState(alarms.value.has(id), unknown(id), quality, source)
+const inspector = ref<InstanceType<typeof SignalInspector>>()
+const rulesByPoint = computed(
+  () => new Map([...alarms.value].map(([id, items]) => [id, activeRules(items, data.value.rules)])),
+)
+const displays = computed(
+  () =>
+    new Map(
+      shown.value.map((id) => [
+        id,
+        pointDisplay(
+          twin.readings.get(id)?.quality,
+          data.value.signals[id].value_type === 'waveform',
+          rulesByPoint.value.get(id) ?? [],
+        ),
+      ]),
+    ),
+)
+const state = (id: string) => displays.value.get(id)!
+async function inspectRules(id: string) {
+  choose(id)
+  await nextTick()
+  inspector.value?.focusRules()
 }
 </script>
 <template>
@@ -304,16 +328,23 @@ function state(id: string) {
             </div>
           </div>
           <div class="warning" v-if="alarmError">{{ alarmError }}</div>
-          <div class="warning" v-if="!twin.connected || twin.error">同步已中断，显示上次读数。</div>
+          <div
+            v-if="twin.connected && !twin.error && health.waiting.length"
+            class="source-notice"
+            role="status"
+          >
+            等待 {{ health.waiting.join('、') }} 首次上报，当前显示已保存的读数。
+          </div>
           <p class="empty" v-if="!shown.length">当前范围内没有匹配的测点</p>
           <section v-else-if="table" class="card scroll">
             <table>
               <thead>
                 <tr>
                   <th>测点</th>
-                  <th>所属实体</th>
+                  <th>所属组合</th>
                   <th>当前值</th>
-                  <th>状态</th>
+                  <th>数据质量</th>
+                  <th>规则告警</th>
                   <th>历史保存</th>
                   <th>观测时间</th>
                 </tr>
@@ -327,13 +358,23 @@ function state(id: string) {
                   @dblclick="show(id)"
                 >
                   <td>
-                    <button class="text">{{ name(id) }}</button>
+                    <button class="text">{{ index.shortLabel(id) }}</button>
                   </td>
                   <td>{{ parent(id) }}</td>
                   <td>
                     <MeasurementValue :reading="twin.readings.get(id)" :signal="data.signals[id]" />
                   </td>
-                  <td>{{ state(id) }}</td>
+                  <td>{{ state(id).badge || (twin.readings.has(id) ? '有效' : '未采样') }}</td>
+                  <td>
+                    <button
+                      v-if="state(id).summary"
+                      class="rule-summary"
+                      @click.stop="inspectRules(id)"
+                      @dblclick.stop
+                    >
+                      <TriangleAlert :size="15" />{{ state(id).summary }}</button
+                    ><span v-else>—</span>
+                  </td>
                   <td>{{ histories[data.signals[id].history.mode] }}</td>
                   <td>
                     {{ twin.readings.get(id) ? clock(observedAt(twin.readings.get(id)!)) : '—' }}
@@ -343,42 +384,51 @@ function state(id: string) {
             </table>
           </section>
           <div v-else class="gallery">
-            <button
+            <article
               class="card meter-card"
               v-for="id in shown"
               :key="id"
-              :class="{
-                chosen: selected === id,
-                hot:
-                  alarms.has(id) || unknown(id) || health.sourceState(data.signals[id].source_id),
-              }"
+              :class="[{ chosen: selected === id }, state(id).tone]"
+              :title="path(id)"
               @click="choose(id)"
               @dblclick="show(id)"
-              :title="index.label(id, true)"
             >
-              <div class="lineup">
-                <strong>{{ name(id) }}</strong
-                ><span class="spacer" /><span class="badge">{{ state(id) }}</span>
+              <div class="meter-heading">
+                <button class="meter-name" :aria-pressed="selected === id" @click.stop="choose(id)">
+                  {{ index.shortLabel(id) }}
+                </button>
+                <span v-if="state(id).badge" class="badge">{{ state(id).badge }}</span>
               </div>
-              <small>{{ parent(id) }}</small>
+              <small class="meter-path">{{ parent(id) }}</small>
               <div class="metric">
                 <MeasurementValue :reading="twin.readings.get(id)" :signal="data.signals[id]" />
               </div>
               <Trend mini :rows="spark(id)" :start="now - 900" :end="now" :label="name(id)" />
-              <small style="display: block">{{
-                twin.readings.get(id)
-                  ? (twin.readings.get(id)!.source_at == null ? '采集 ' : '测量 ') +
-                    dateTime(observedAt(twin.readings.get(id)!))
-                  : '等待首次采样'
-              }}</small>
-              <small
-                v-if="
-                  twin.readings.get(id)?.source_at != null &&
-                  twin.readings.get(id)?.quality !== 'good'
-                "
-                >采集 {{ dateTime(twin.readings.get(id)!.collected_at) }}</small
+              <button
+                v-if="state(id).summary"
+                class="rule-summary"
+                @click.stop="inspectRules(id)"
+                @dblclick.stop
               >
-            </button>
+                <TriangleAlert :size="15" />{{ state(id).summary }}
+              </button>
+              <div class="meter-times" v-if="data.signals[id].value_type !== 'waveform'">
+                <template v-if="twin.readings.has(id)">
+                  <small v-if="twin.readings.get(id)!.source_at != null">
+                    测量 {{ dateTime(twin.readings.get(id)!.source_at!) }}
+                  </small>
+                  <small
+                    v-if="
+                      twin.readings.get(id)!.source_at == null ||
+                      twin.readings.get(id)!.quality !== 'good'
+                    "
+                  >
+                    采集 {{ dateTime(twin.readings.get(id)!.collected_at) }}
+                  </small>
+                </template>
+                <small v-else>等待首次采样</small>
+              </div>
+            </article>
           </div>
           <div class="lineup">
             <small>单击查看详情 · 双击展开曲线</small><span class="spacer" /><button
@@ -409,9 +459,8 @@ function state(id: string) {
           :parent-name="parent(selected)"
           :reading="reading"
           :signal="signal"
-          :source-error="health.sourceState(signal.source_id)"
-          :uncertain="unknown(selected)"
-          :alarms="alarms.get(selected)"
+          ref="inspector"
+          :rules="rulesByPoint.get(selected) ?? []"
           @sample="sample = selected"
           @curve="setCurve(selected)"
           @analyze="analyze([selected])"

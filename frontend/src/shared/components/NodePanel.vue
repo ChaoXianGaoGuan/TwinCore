@@ -3,7 +3,7 @@ import { computed, ref, watch, onMounted } from 'vue'
 import { request } from '../api/api'
 import { useTwin } from '../stores/useTwin'
 import { histories, propertyPayload, type Entity, type Signal } from '../model.ts'
-import { formatNumber } from '../format'
+import NumberDisplayFields from './NumberDisplayFields.vue'
 import type { NumberDisplay } from '../model'
 import Panel from './Panel.vue'
 const props = defineProps<{
@@ -46,28 +46,7 @@ const enabled = ref(false),
   connection = ref(false)
 const kind = ref<Signal['value_type']>(signal?.value_type ?? 'number')
 const unit = ref(signal?.unit ?? '')
-const displayMode = ref<NumberDisplay['mode']>(signal?.display?.mode ?? 'auto')
-const digits = ref(signal?.display?.digits ?? 3)
-watch(displayMode, (mode) => {
-  if (mode !== 'fixed' && digits.value === 0) digits.value = 1
-})
-const display = computed<NumberDisplay>(() =>
-  displayMode.value === 'auto'
-    ? { mode: 'auto' }
-    : { mode: displayMode.value, digits: digits.value },
-)
-const previewNumber = computed(() => {
-  const raw = old ? store.readings.get(id)?.value : undefined
-  if (
-    displayMode.value !== 'auto' &&
-    (!Number.isInteger(digits.value) ||
-      digits.value > 15 ||
-      digits.value < (displayMode.value === 'fixed' ? 0 : 1))
-  )
-    return '请检查位数'
-  if (typeof raw === 'number') return formatNumber(raw, display.value)
-  return '示例 ' + formatNumber(99.28374619, display.value)
-})
+const display = ref<NumberDisplay>(signal?.display ?? { mode: 'auto' })
 const historyMode = ref(signal?.history.mode ?? 'all')
 const seconds = ref(signal?.history.interval_seconds ?? 5)
 const reading = ref<string | number | boolean>(''),
@@ -331,30 +310,12 @@ async function submit() {
             >单位<input v-model="unit" :disabled="!!signal" placeholder="可留空"
           /></label>
         </div>
-        <template v-if="kind === 'number'">
-          <div class="fields">
-            <label
-              >显示方式<select v-model="displayMode">
-                <option value="auto">自动</option>
-                <option value="fixed">固定小数位</option>
-                <option value="significant">有效数字</option>
-                <option value="scientific">科学计数法</option>
-              </select></label
-            >
-            <label v-if="displayMode !== 'auto'"
-              >{{ displayMode === 'fixed' ? '小数位数' : '有效数字位数' }}
-              <input
-                v-model.number="digits"
-                type="number"
-                required
-                :min="displayMode === 'fixed' ? 0 : 1"
-                max="15"
-                step="1"
-              />
-            </label>
-          </div>
-          <small>显示预览　{{ previewNumber }} {{ unit }} · 仅影响显示</small>
-        </template>
+        <NumberDisplayFields
+          v-if="kind === 'number'"
+          v-model="display"
+          :raw="old ? store.readings.get(id)?.value : undefined"
+          :unit="unit"
+        />
         <label
           >历史保存策略<select v-model="historyMode">
             <option v-for="(label, key) in histories" :value="key">{{ label }}</option>
