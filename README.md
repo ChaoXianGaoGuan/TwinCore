@@ -22,7 +22,7 @@ TwinCore 包含可离线运行的数字孪生工作台、酷原 v2.1 本地模�
 
 [流程工作台指南](docs/twin/pipeline/README.md) · [光镊案例验收](connectors/optical_tweezers/README.md) · [原始交付与协议差异](docs/integrations/optical-tweezers/README.md)
 
-[平台与光镊 Pipeline 六阶段评审](docs/twin/reviews/2026-12-25/README.md)记录修复前的反例、同类平台对照、光镊配对实验与架构建议。复测时请先核对报告中的基线版本。
+[平台与光镊 Pipeline 六阶段评审](docs/twin/reviews/2026-12-25/README.md)记录修复前的反例、同类平台对照、光镊配对实验与架构建议。[逐项复验与交付边界](docs/twin/reviews/2026-12-25/07-verification.md)记录修复、恢复演练、混合负载和剩余限制。**首次用新版打开旧库前，请先[停机备份数据库、对象和数据集](docs/twin/pipeline/03-storage.md#升级与回退)。**
 
 ## 启动孪生工作台
 
