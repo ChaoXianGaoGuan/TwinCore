@@ -260,11 +260,8 @@ class PipelineCommands:
             ref = inputs[step.id]
             node, stamp = ref["node_id"], observed_at(ref)
             current = self._order.get(node)
-            if (current and current.source_id == ref["source_id"] and current.timeline_at >= stamp
-                    and (current.quality != "good" or current.observation_id != ref["observation_id"])):
-                raise Conflict(f"测点 {node} 有更新的读数或质量状态，请重新采集")
-            if self._flows.newer_measurement(ref["capture_id"], node, stamp):
-                raise Conflict(f"测点 {node} 在先前批次有更新的读数，请重新采集")
+            if self._flows.newer_measurement(ref, stamp, current):
+                raise Conflict(f"测点 {node} 有更新的读数或质量状态，或无法确认先后顺序，请重新采集")
 
     def claim_action(self, key, *, approve):
         """先以持久化状态抢占一次执行权。拒绝或已经执行中的请求不能再次下发。"""

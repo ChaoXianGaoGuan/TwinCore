@@ -213,37 +213,54 @@ def test_session_can_close_while_an_external_calculation_is_running(client, monk
     assert "out" not in service.snapshot()["latest"]
 
 
+def _slow(http, key, stamp, gate):
+    item = dict(collected_at=stamp) | gate
+    http.post("/api/captures", json=dict(capture_id=key, kind="slow", source_id="lab",
+              session_id="session", started_at=stamp, ended_at=stamp, samples=dict(gate=item))).raise_for_status()
+
+
+def _publish_review(http, now):
+    capture(http, "frame", dict(a=5), stamp=now - 1)
+    publish(http, [source("a"), source("gate", capture_kind="slow"),
+                   step("act", "action", dict(setting="a", allow="gate"), operation="set", mode="review")])
+
+
+def _confirm_after_restart(path, *, accepted):
+    calls = []
+
+    def simulate(op, params, key, context):
+        calls.append(params)
+        return dict(applied=True, readback=params, verification=dict(readback_matches=True))
+
+    with app(path, simulate=simulate) as http:
+        item, = run(http, capture_id="frame")["actions"]
+        result = http.post("/api/actions/" + item["id"] + "/confirm")
+        assert result.status_code == (200 if accepted else 409)
+        assert calls == ([dict(setting=5)] if accepted else [])
+        if accepted:
+            assert result.json()["status"] == "applied"
+
+
 @pytest.mark.parametrize("history", ["all", "disabled", "legacy"])
 def test_real_permission_supersedes_a_revocation_attached_to_a_later_frame(tmp_path, history):
     path = tmp_path / "valid.db"
     now = time.time()
     with app(path) as http:
-        initialize(http, dict(a={}, gate=dict(value_type="boolean",
-                                               history=dict(mode="all" if history == "legacy" else history))))
+        policy = dict(mode="all" if history == "legacy" else history)
+        initialize(http, dict(a={}, gate=dict(value_type="boolean", history=policy)))
         session(http, start=now - 20)
-        old = dict(value=False, observation_id="old", collected_at=now - 10)
-        http.post("/api/samples/batch", json=dict(source_id="lab", samples=dict(gate=old))).raise_for_status()
-        for key, offset, item in (("revoked", 4, old), ("new", 3, dict(value=True, source_at=now - 5))):
-            stamp = now - offset
-            http.post("/api/captures", json=dict(capture_id=key, kind="slow", source_id="lab",
-                      session_id="session", started_at=stamp, ended_at=stamp,
-                      samples=dict(gate=dict(item, collected_at=stamp)))).raise_for_status()
+        old = dict(value=False, observation_id="old")
+        http.post("/api/samples/batch", json=dict(source_id="lab", samples=dict(
+            gate=dict(old, collected_at=now - 10)))).raise_for_status()
+        _slow(http, "revoked", now - 4, old)
+        _slow(http, "new", now - 3, dict(value=True, source_at=now - 5))
         if history == "legacy":
             db = http.app.state.service.store.db
             with db:
                 db.execute("UPDATE captures SET body=json_remove(body,'$.first_collected_at')")
         assert http.get("/api/tree").json()["latest"]["gate"]["value"] is True
-        capture(http, "frame", dict(a=5), stamp=now - 1)
-        publish(http, [source("a"), source("gate", capture_kind="slow"),
-                       step("act", "action", dict(setting="a", allow="gate"), operation="set", mode="review")])
-
-    def simulate(op, params, key, context):
-        return dict(applied=True, readback=params, verification=dict(readback_matches=True))
-
-    with app(path, simulate=simulate) as http:
-        item, = run(http, capture_id="frame")["actions"]
-        result = http.post("/api/actions/" + item["id"] + "/confirm").raise_for_status()
-        assert result.json()["status"] == "applied"
+        _publish_review(http, now)
+    _confirm_after_restart(path, accepted=True)
 
 
 @pytest.mark.parametrize("bad", [False, True])
@@ -254,19 +271,10 @@ def test_revocation_reported_after_its_frame_still_blocks_a_cached_permit(tmp_pa
         initialize(http, dict(a={}, gate=dict(value_type="boolean", history=dict(mode="disabled"))))
         session(http, start=now - 10)
         old = dict(value=None if bad else False, quality="bad" if bad else "good", collected_at=now - 4)
-        new = dict(value=True, source_at=now - 5, collected_at=now - 3)
-        for key, offset, item in (("revoked", 6, old), ("cached", 3, new)):
-            http.post("/api/captures", json=dict(capture_id=key, kind="slow", source_id="lab",
-                      session_id="session", started_at=now - offset, ended_at=now - offset,
-                      samples=dict(gate=item))).raise_for_status()
-        capture(http, "frame", dict(a=5), stamp=now - 1)
-        publish(http, [source("a"), source("gate", capture_kind="slow"),
-                       step("act", "action", dict(setting="a", allow="gate"), operation="set", mode="review")])
-    calls = []
-    with app(path, simulate=lambda *args: calls.append(args)) as http:
-        item, = run(http, capture_id="frame")["actions"]
-        assert http.post("/api/actions/" + item["id"] + "/confirm").status_code == 409
-        assert not calls
+        _slow(http, "revoked", now - 6, old)
+        _slow(http, "cached", now - 3, dict(value=True, source_at=now - 5))
+        _publish_review(http, now)
+    _confirm_after_restart(path, accepted=False)
 
 
 @pytest.mark.parametrize("history,ordinary,attached", [("disabled", 10, 16), ("all", 16, 10)])
@@ -285,3 +293,49 @@ def test_repoll_after_restart_keeps_the_earliest_known_basis(tmp_path, history, 
             a=dict(old, collected_at=17)))).raise_for_status()
         ingest(http, 15, dict(a=2))
         assert http.get("/api/tree").json()["latest"]["a"]["value"] == 2
+
+
+@pytest.mark.parametrize("mode", ["interval", "on_change", "all"])
+@pytest.mark.parametrize("old", [True, False])
+@pytest.mark.parametrize("same_value", [True, False])
+def test_equal_clocks_follow_original_submission_order_after_filtered_restart(tmp_path, mode, old, same_value):
+    path = tmp_path / "order.db"
+    policy = {"mode": mode}
+    if mode == "interval":
+        policy["interval_seconds"] = 30.0
+    now = time.time()
+    gate = dict(value=True, source_at=now - 5, observation_id="held")
+    with app(path) as http:
+        initialize(http, dict(a={}, gate=dict(value_type="boolean", history=policy)))
+        session(http, start=now - 9)
+        if old:
+            http.post("/api/samples/batch", json=dict(source_id="lab", samples=dict(
+                gate=dict(gate, collected_at=now - 5)))).raise_for_status()
+        first = dict(gate, value=same_value, observation_id="other")
+        _slow(http, "first", now - 4, first)
+        _slow(http, "last", now - 3, gate)
+        # 即使旧版没有记录被取代的成员，已有的历史序号与批次游标也能区分首报和后附。
+        db = http.app.state.service.store.db
+        with db:
+            db.execute("UPDATE captures SET body=json_remove(body,'$.superseded_nodes')")
+        _publish_review(http, now)
+    _confirm_after_restart(path, accepted=not old)
+
+
+def test_displaced_observation_remains_ineligible_when_revocation_was_filtered(tmp_path):
+    path = tmp_path / "filtered.db"
+    now = time.time()
+    with app(path) as http:
+        policy = dict(mode="interval", interval_seconds=30)
+        initialize(http, dict(a={}, gate=dict(value_type="boolean", history=policy)))
+        session(http, start=now - 10)
+        stamp = now - 5
+        held = dict(value=True, observation_id="old", source_at=stamp)
+        for gate in (held, dict(held, value=False, observation_id="revoked")):
+            http.post("/api/samples/batch", json=dict(source_id="lab", samples=dict(
+                gate=dict(gate, collected_at=stamp)))).raise_for_status()
+        assert [s.value for s in http.app.state.service.history("gate", 5)] == [True]
+        _slow(http, "later", now - 2, held)
+        assert http.get("/api/captures/later").json()["superseded_nodes"] == ["gate"]
+        _publish_review(http, now)
+    _confirm_after_restart(path, accepted=False)
