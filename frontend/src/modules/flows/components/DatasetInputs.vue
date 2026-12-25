@@ -10,6 +10,7 @@ import type { Capture, Options } from '../types'
 const props = defineProps<{ capture?: Capture; ids: string[]; range?: Options }>()
 const emit = defineEmits<{ choose: [columns: DatasetChoice[]] }>()
 const twin = useTwin()
+const sameCapture = ref(!!props.capture)
 const ids = props.ids.length ? props.ids : Object.keys(twin.data!.signals)
 const search = ref(''),
   limit = ref(80),
@@ -82,7 +83,13 @@ function next() {
       return
     }
     used.add(name)
-    result.push({ id: row.id, column: name, role: row.role, name: row.title.slice(0, 120) })
+    result.push({
+      id: row.id,
+      column: name,
+      role: row.role,
+      name: row.title.slice(0, 120),
+      sameCapture: sameCapture.value,
+    })
   }
   emit('choose', result)
 }
@@ -119,9 +126,13 @@ function next() {
         </button>
       </div>
     </div>
-    <p class="flow-info">
+    <div class="flow-info">
       每个测点对应一列，可在画布继续添加单位换算、筛选和窗口。时间列自动生成，仿真真值仅可作为训练标签。
-    </p>
+      <label v-if="capture">
+        <input type="checkbox" v-model="sameCapture" />
+        要求同批采集 · 每行按批次 ID 核对所选测点，取消后允许按时间跨批次对齐。
+      </label>
+    </div>
     <section class="card">
       <div class="bar">
         <label class="search"

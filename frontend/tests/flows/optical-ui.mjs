@@ -4,17 +4,9 @@
  */
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { withDemo } from './demo-host.mjs'
 
-const { chromium } = createRequire(import.meta.url)('playwright')
-
-await withDemo(async (host) => {
-  const channel = process.env.TWIN_TEST_BROWSER || 'chrome'
-  const browser = await chromium.launch({
-    headless: true,
-    ...(channel === 'chromium' ? {} : { channel }),
-  })
+await withDemo(async (host, browser) => {
   const page = await browser.newPage({
     viewport: { width: 1340, height: 850 },
     locale: 'zh-CN',
@@ -178,6 +170,7 @@ await withDemo(async (host) => {
     await open('experiments')
     await link('构建数据集')
     await text('选择训练数据列')
+    assert.ok(await page.getByLabel('要求同批采集').isChecked())
     const label = page.getByRole('checkbox', { name: /选择 平均相对阱深/ })
     assert.equal(await label.isChecked(), false)
     await label.check()
@@ -185,6 +178,8 @@ await withDemo(async (host) => {
     await fill('随帧 PD 读数 列名', 'power_pd')
     await click('进入画布')
     await ready()
+    await page.locator('.node-heading').filter({ hasText: '随帧 PD 读数' }).first().click()
+    assert.ok(await page.getByLabel('要求同批采集').isChecked())
     await click('校验')
     await text('6 个节点校验通过')
     await click('试运行')
@@ -316,6 +311,5 @@ await withDemo(async (host) => {
     console.log('✓ 390px 窄屏五个分区，未出现 HTTP 错误或浏览器异常')
   } finally {
     await page.close()
-    await browser.close()
   }
 }, { training: true })

@@ -52,6 +52,7 @@ const form = ref<{
   parent_group_id: string | null
   group_id?: string
   members: string[]
+  model_id: string
   revision: number
 }>()
 const groupError = ref('')
@@ -64,6 +65,7 @@ function organize(action: Action, ids = members.value, destination?: string | nu
     target && index.value!.path(index.value!.rows.get(target)!).some((n) => ids.includes(n.node_id))
   form.value = {
     action,
+    model_id: data.value!.model_id,
     revision: data.value!.structure_revision,
     group_id: ['edit', 'dissolve'].includes(action) ? g?.group_id : undefined,
     members: ['create', 'move'].includes(action) ? [...ids] : [],
@@ -122,28 +124,30 @@ function pick(id: string) {
   mobileTree.value = false
   router.push({ name: graph.value ? 'graph' : 'instances', query: { id } })
 }
-watch(
-  [index, () => route.query.id],
-  ([now, key]) => {
-    if (!now || !['instances', 'graph'].includes(String(route.name))) return
-    members.value = members.value.filter((id) => now.rows.has(id))
-    const id = typeof key === 'string' ? key : selected.value
-    const next = now.rows.has(id) ? id : (now.children.get(null)?.[0]?.node_id ?? '')
-    if (next !== selected.value) {
-      measure.value = false
-      editor.value = undefined
-      panel.value = undefined
-    }
-    selected.value = next
-    if (id !== next) router.replace({ name: route.name!, query: { id: next || undefined } })
-  },
-  { immediate: true },
-)
+function syncSelection() {
+  const now = index.value
+  if (!now || !['instances', 'graph'].includes(String(route.name))) return
+  members.value = members.value.filter((id) => now.rows.has(id))
+  // 编辑器持有打开时的快照。远端删除不应销毁本地草稿或将它移到下个实例。
+  if (panel.value === 'edit') return
+  const key = route.query.id
+  const id = typeof key === 'string' ? key : selected.value
+  const next = now.rows.has(id) ? id : (now.children.get(null)?.[0]?.node_id ?? '')
+  if (next !== selected.value) {
+    measure.value = false
+    editor.value = undefined
+    panel.value = undefined
+  }
+  selected.value = next
+  if (id !== next) router.replace({ name: route.name!, query: { id: next || undefined } })
+}
+watch([index, () => route.query.id], syncSelection, { immediate: true })
 watch(() => route.query.create, startCreate, { immediate: true })
 function closePanel() {
   measure.value = false
   panel.value = undefined
   preset.value = undefined
+  syncSelection()
 }
 function done(id: string) {
   measure.value = false
@@ -236,6 +240,10 @@ function attribute(id: string, unit: string) {
           </table>
         </section>
       </div>
+      <section v-else-if="panel === 'edit' && !focus" class="welcome">
+        <h1>正在编辑的实例已被删除</h1>
+        <p>关闭编辑面板后将更新所选实例。</p>
+      </section>
       <section v-else-if="!focus || !type" class="welcome">
         <div class="tile"><Boxes /></div>
         <h1>当前模型还没有实例</h1>

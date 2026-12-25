@@ -22,6 +22,7 @@ import {
   type View,
 } from '../graph'
 import { icons } from '../icons'
+import { parameterIssue } from '../draftParameters'
 
 const props = defineProps<{
   nodes: FlowNode[]
@@ -239,6 +240,8 @@ function keydown(ev: KeyboardEvent) {
   if (ev.key === 'Delete' && !props.readonly && props.selected) emit('remove', props.selected)
 }
 function heading(n: FlowNode) {
+  const issue = parameterIssue(n)
+  if (issue) return '待修复 · ' + issue.message
   const p = n.params
   if (n.op === 'signal' && p.node_id) {
     const id = p.node_id

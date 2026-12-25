@@ -30,7 +30,7 @@ const sessionPage = ref(0),
 const state = { active: '进行中', completed: '已结束', interrupted: '已中断' }
 const { data: config } = useEndpoint<Algorithms>('algorithms')
 const { data: demo, reload: check } = useEndpoint<Demo>(() =>
-  config.value?.simulation ? 'optical-demo/status' : '',
+  config.value?.optical_demo ? 'optical-demo/status' : '',
 )
 const {
   data: sessions,

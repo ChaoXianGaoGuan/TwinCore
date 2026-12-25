@@ -16,7 +16,13 @@ const dataset = props.pipe.nodes.some((n) => n.op === 'dataset')
 const twin = useTwin()
 const error = ref('')
 const sources = [...new Set(Object.values(twin.data!.signals).map((s) => s.source_id))]
-const captures = [...new Set(props.pipe.nodes.map((n) => n.params.capture_kind).filter(Boolean))]
+const captures = [
+  ...new Set(
+    props.pipe.nodes
+      .map((n) => n.params.capture_kind)
+      .filter((kind) => typeof kind === 'string' && kind.trim()),
+  ),
+]
 function save() {
   const { id, name, description } = draft.value
   if (!name.trim()) {

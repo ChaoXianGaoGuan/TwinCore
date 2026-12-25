@@ -20,7 +20,7 @@ import FlowEditor from '../components/FlowEditor.vue'
 import DatasetInputs from '../components/DatasetInputs.vue'
 import FlowThumbnail from '../components/FlowThumbnail.vue'
 import TrainingSummary from '../components/TrainingSummary.vue'
-import { append, buildDataset, clone, triggerLabel, type DatasetChoice } from '../graph'
+import { append, buildDataset, copyPipeline, triggerLabel, type DatasetChoice } from '../graph'
 import { key, newId, queryId, useEndpoint } from '../requests'
 import type { Algorithms, Capture, Demo, Options, Pipeline } from '../types'
 
@@ -48,7 +48,7 @@ const {
   reload: reloadModels,
 } = useEndpoint<Algorithms>('algorithms')
 const { data: demo, reload: reloadDemo } = useEndpoint<Demo>(() =>
-  registry.value?.simulation && !editing.value ? 'optical-demo/status' : '',
+  registry.value?.optical_demo && !editing.value ? 'optical-demo/status' : '',
 )
 const {
   data: versions,
@@ -99,14 +99,7 @@ const seed = computed<Pipeline | undefined>(() => {
   if (template.value === 'clone') {
     const previous = snapshot.value
     if (!previous) return
-    return {
-      id,
-      version: 0,
-      name: (previous.name + ' 副本').slice(0, 120),
-      description: previous.description,
-      trigger: clone(previous.trigger),
-      nodes: clone(previous.nodes),
-    }
+    return copyPipeline(previous, id)
   }
   const pipe: Pipeline = {
     id,
@@ -155,13 +148,15 @@ const filtered = computed(
     ) || [],
 )
 async function saved(flow: Pipeline) {
-  await reload()
-  if (template.value)
+  // 先显示已确认的服务端结果。另存新流程时，列表刷新失败也不能丢失刚保存的画布。
+  list.value = { items: [flow, ...(list.value?.items ?? []).filter((p) => p.id !== flow.id)] }
+  if (template.value || source.value !== flow.id)
     await router.replace({
       name: 'pipelines',
       query: { id: flow.id, session: query('session') || undefined },
     })
   else await reloadVersions()
+  await reload()
 }
 async function archived() {
   await router.replace({ name: 'pipelines' })
@@ -240,7 +235,7 @@ function refresh() {
     </div>
     <p v-if="issue" class="flow-info flow-error" role="alert">{{ issue }}</p>
     <TrainingSummary v-if="demo?.training_example" :example="demo.training_example" />
-    <div v-else-if="registry?.simulation" class="flow-info flow-line">
+    <div v-else-if="registry?.optical_demo" class="flow-info flow-line">
       <FlaskConical :size="17" />隔离仿真环境 · 先在实验归档选择会话或采集新批次，再试运行流程。
       <span class="spacer" /><RouterLink :to="{ name: 'experiments' }"
         >实验归档 <ArrowUpRight
@@ -276,22 +271,28 @@ function refresh() {
                 <span class="spacer" />
                 <span
                   class="tag"
-                  :data-tone="p.enabled ? 'ok' : p.published_version ? 'active' : ''"
+                  :data-tone="
+                    p.version !== p.published_version ? 'warn' : p.enabled ? 'ok' : 'active'
+                  "
                 >
-                  {{ p.enabled ? '调度中' : p.published_version ? '已发布' : '草稿' }} v{{
-                    p.published_version || p.version
-                  }}
+                  {{ p.version !== p.published_version ? '草稿' : p.enabled ? '调度中' : '已发布' }}
+                  v{{ p.version }}
                 </span>
               </div>
               <p>{{ p.description || '暂无用途说明' }}</p>
               <div class="flow-line">
                 <small><Workflow :size="14" /> {{ p.nodes.length }} 个节点</small>
                 <small><Timer :size="14" /> {{ triggerLabel(p.trigger) }}</small>
-                <span
-                  v-if="p.published_version && p.version !== p.published_version"
-                  class="tag"
-                  data-tone="warn"
-                  >草稿 v{{ p.version }}</span
+              </div>
+              <div
+                v-if="p.published_version && p.version !== p.published_version"
+                class="flow-line"
+              >
+                <span class="tag" :data-tone="p.enabled ? 'ok' : 'active'">
+                  {{ p.enabled ? '调度中' : '已发布' }} v{{ p.published_version }}
+                </span>
+                <small v-if="p.published_trigger"
+                  ><Timer :size="14" /> {{ triggerLabel(p.published_trigger) }}</small
                 >
               </div>
             </div>

@@ -22,6 +22,8 @@ TwinCore 包含可离线运行的数字孪生工作台、酷原 v2.1 本地模�
 
 [流程工作台指南](docs/twin/pipeline/README.md) · [光镊案例验收](connectors/optical_tweezers/README.md) · [原始交付与协议差异](docs/integrations/optical-tweezers/README.md)
 
+[平台与光镊 Pipeline 六阶段评审](docs/twin/reviews/2026-12-25/README.md)记录修复前的反例、同类平台对照、光镊配对实验与架构建议。复测时请先核对报告中的基线版本。
+
 ## 启动孪生工作台
 
 在 PowerShell 7 中使用 Python 3.12 和 Node.js 24。启动脚本在首次执行时安装前端依赖，每次启动前构建 Vue 工作台。已有项目虚拟环境时可直接运行最后一行。
@@ -53,6 +55,7 @@ npm.cmd --prefix frontend run build
 - 删除已有类型的属性时会先显示受影响实例及待删除值数量。
 - 仅供可信本机单进程运行。实时值接收成功后，历史存储和告警引擎各自提交。失败批次不会自动重放。点击顶部状态按钮查看数据库所在分区、订阅者失败次数和受影响样本数。磁盘不足时会显示提示，告警引擎也会记录系统告警。
 - 磁盘剩余空间低于 20、5、1 GiB 时依次提醒、警告、严重警告。可用环境变量 TWIN_DISK_THRESHOLDS_GIB 按从小到大设置，例如 `1,5,20`。提醒不会停止采集或清理数据。
+- 在顶部「平台状态」点击「查看队列与文件用量」，按需核对待处理批次、排队时长、数据库、图像和训练文件占用。扫描结果为估算，详见[单机运维边界](docs/twin/pipeline/08-architecture.md#单机规模与运维边界)。
 - 普通测点无需会话即可制作训练表。带图像、数组和随帧读数的实验可按[采集批次](docs/twin/pipeline/03-storage.md)完整归档。已有数据库升级前请停机备份。备份须同时保留数据库、同名 `.objects` 与 `.datasets` 目录。
 - 外部推理服务的本机端口由 `TWIN_ALGORITHM_PORTS` 显式允许，默认关闭。标准启动脚本使用 `scripts.workbench:app` 注入推理客户端。详见[算法端口与试算](docs/twin/pipeline/04-computation.md)。
 
@@ -61,6 +64,8 @@ npm.cmd --prefix frontend run build
 浏览器首次加载和重连时读取快照，之后通过 WebSocket 接收测点、告警和健康变化。全部保存模式下，迟到观测只进入历史，列表中标为「迟到」。单机版本无需消息中间件。
 
 ## 可选的酷原连接器
+
+导入和采集前请核对[协议范围与中断恢复](connectors/kuyuan/README.md)，尤其是设备目录、测点类型与单位。
 
 在项目根目录分别打开三个 PowerShell 终端。工作台独立运行，切换数据库时使用新文件。启动模拟器后可在控制台启动模拟设备。
 

@@ -6,6 +6,10 @@ import { display } from '../requests'
 import type { Operation } from '../types'
 const props = defineProps<{ op: Operation }>()
 const verification = computed(() => props.op.result?.verification)
+// 回读相符只说明参数一致。复测无效或状态未知时，不能据此把整次操作标为成功。
+const verified = computed(
+  () => props.op.status === 'applied' && verification.value?.valid !== false,
+)
 const fields = computed(() => {
   const cells: { key: string; label: string; value: unknown }[] = []
   for (const [key, val] of Object.entries(props.op.parameters ?? {})) {
@@ -47,18 +51,19 @@ function short(v: unknown) {
       >
       <span
         class="tag"
-        v-if="verification?.readback_matches != null"
-        :data-tone="verification.readback_matches ? 'ok' : 'failed'"
+        v-if="typeof verification?.readback_matches === 'boolean'"
+        :data-tone="verification.readback_matches ? (verified ? 'ok' : 'warn') : 'failed'"
       >
         {{ verification.readback_matches ? '回读一致' : '回读不一致' }}
       </span>
       <span
         class="tag"
-        v-if="verification?.valid != null"
+        v-if="typeof verification?.valid === 'boolean'"
         :data-tone="verification.valid ? 'ok' : 'failed'"
       >
         {{ verification.valid ? '复测有效' : '复测无效' }}
       </span>
+      <small v-if="verification?.valid === false">无法根据本次复测判断操作效果。</small>
       <span class="spacer" />
       <RouterLink
         v-if="op.context?.capture_id"

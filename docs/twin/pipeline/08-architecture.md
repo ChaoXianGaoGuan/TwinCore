@@ -10,7 +10,8 @@
 | 领域 | [流程定义](../../../twin_app/domain/pipeline.py)、[编译器](../../../twin_app/domain/flow_graph.py)、[内置算子](../../../twin_app/domain/operators.py) | 校验拓扑、端口、单位、标签与写入目标，编译公式，不访问外部资源 |
 | 采集命令 | [采集归档](../../../twin_app/application/archive.py) | 校验成员、来源、幂等和二进制内容，事务完成后分发实时事件 |
 | 流程命令 | [PipelineCommands](../../../twin_app/application/pipelines.py) | 作为 TwinService 的一部分管理版本、操作意图、运行状态和计算测点发布 |
-| 调度与计算 | [执行器](../../../twin_app/application/execution.py)、[选样](../../../twin_app/application/flow_inputs.py)、[逐行计算](../../../twin_app/application/calculation.py) | 取固定版本，读取输入，调用算法，复核后提交。实时和批处理各自排队 |
+| 调度与计算 | [调度器](../../../twin_app/application/scheduler.py)、[执行器](../../../twin_app/application/execution.py)、[逐行计算](../../../twin_app/application/calculation.py) | 按提交序号触发并校验启用轮次。实时和批处理各自排队。计算完成后复核写入条件 |
+| 选样与追溯 | [共用规则和实时输入](../../../twin_app/application/flow_inputs.py)、[历史和回放](../../../twin_app/application/flow_history.py)、[时间](../../../twin_app/application/flow_time.py)、[证据](../../../twin_app/application/flow_evidence.py) | 按场景选择可见输入，核对时效并保留窗口依据、写入分支和批次归属 |
 | 文件与元数据 | [数据集](../../../twin_app/application/datasets.py)、[SQLite 存储](../../../twin_app/persistence/pipelines.py) | 生成 CSV、NPY、清单和逐行依据，保留不可变交付版本 |
 | 读取 | [只读接口](../../../twin_app/application/reads.py)、[流程查询](../../../twin_app/queries/flow.py) | 文件库独立短读连接，内存库在已有锁内复制。按追加序号固定输入范围 |
 | 外部边界 | [本机算法客户端](../../../connectors/algorithms/client.py)、[光镊连接器](../../../connectors/optical_tweezers/) | 处理外部服务协议和 SDK，领域层无设备厂商依赖 |
@@ -24,6 +25,10 @@
 - 业务写入统一通过 TwinService。推理、仿真操作、CSV 构建和大对象暂存均在服务锁外完成。发布计算结果前在锁内重新校验版本、测点定义、来源和静态参数。先提交可追溯的运行记录及操作意图，再发布实时读数。普通历史和告警继续独立订阅，失败不引发设备命令重试。
 
 ## 单机规模与运维边界
+
+「平台运行状态」中的「查看队列与文件用量」调用 `GET /api/status/workload`。队列数包含执行中和排队中的任务。采集积压单独统计每个已启用流程游标之后、尚未提交执行的匹配批次，超过 1,000 批显示 `1000+`。等待时间从最早一批入库起算。启停调度可使积压归零，应结合运行记录核对是否成功处理。
+
+[分类统计](../../../twin_app/runtime/footprint.py)只读取主库、对象、交付和暂存目录，不跟随目录链接。扫描时间预算约为 3 秒，文件变化或部分目录无法读取时可能标记 `partial`。这是采集期间各文件逻辑长度的近似和，不能据此认定没有孤立文件，也不包括备份及 SQLite 临时日志。内存库不返回文件统计。此查询不会执行清理或触发导出。
 
 | 项目 | 当前约束 |
 |---|---|
@@ -43,6 +48,10 @@
 npm.cmd --prefix frontend test
 npm.cmd --prefix frontend run build
 node frontend/tests/flows/optical-ui.mjs
+node frontend/tests/flows/recovery-ui.mjs
+node frontend/tests/flows/large-ports.mjs
+node frontend/tests/monitor/live-sync-ui.mjs
+.\.venv\Scripts\python.exe -B -m tests.twin_app.pipeline.workload
 ```
 
 | 核对目标 | 可复用证据 |
@@ -51,8 +60,16 @@ node frontend/tests/flows/optical-ui.mjs
 | 保存语义 | [原始采集](../../../tests/twin_app/integration/test_archive.py)、[停机文件核验](../../../tests/twin_app/integration/test_archive_check.py) |
 | 算法与计算 | [图编译](../../../tests/twin_app/pipeline/test_plans.py)、[特征复用](../../../tests/twin_app/pipeline/test_feature_reuse.py)、[客户端故障](../../../tests/connectors/algorithms/test_inference_client.py) |
 | 样本正确性 | [快慢环与迟到](../../../tests/twin_app/pipeline/test_alignment.py)、[数据集与回放](../../../tests/twin_app/pipeline/test_datasets.py) |
-| 调度和故障 | [取消、并发确认、重启、过期与写入故障](../../../tests/twin_app/pipeline/test_execution.py) |
+| 调度和故障 | [取消、并发确认、重启、过期与写入故障](../../../tests/twin_app/pipeline/test_execution.py)、[测试子进程退出与恢复](../../../tests/twin_app/pipeline/test_interruption.py) |
+| 跨流程与时间 | [选样与回放](../../../tests/twin_app/pipeline/test_temporal_selection.py)、[派生与时效](../../../tests/twin_app/pipeline/test_temporal_evidence.py)、[启停和队列](../../../tests/twin_app/pipeline/test_schedule_lifecycle.py)、[发布与故障注入](../../../tests/twin_app/pipeline/test_publication.py) |
+| 负载 | [临时文件库混载复测](../../../tests/twin_app/pipeline/workload.py)可带 `--points 1000 --batches 100`，运行后自动删除测试库。输出为本机样本，不设固定速度断言 |
 | 光镊 | [四场景、回读和复测](../../../tests/connectors/optical_tweezers/test_optical_workbench.py)、[真实 ZIP 到外部推理](../../../tests/connectors/optical_tweezers/test_optical_training.py) |
 | 交互 | [工作台自动验收](../../../frontend/tests/flows/optical-ui.mjs)及[前端开发说明](../../../frontend/README.md) |
+
+### 可选的长时间复测
+
+使用 `.\.venv\Scripts\python.exe -B -m tests.twin_app.pipeline.workload --minutes 360` 按实际节拍运行六小时。可替换为 5、60 或 1440 分钟。需要临时盘有至少 5 GiB 空闲空间，测试将在临时目录生成数据库和图像。每两秒写入 100 个带独立观测标识的测点，每分钟加入一次 512×512 的合成图和触发信号，每五分钟核对 6 路统计，每小时和收尾时导出已提交的前缀并逐行比较。收尾还会导出完整图像包，检查自动写回顺序、采集积压、订阅者状态、文件摘要、留存观测身份及重启结果。
+
+`ingest` 统计从进入服务到返回的耗时，不含构造输入、摄像头、网络和绘制。`behind` 为开始写入时已落后至少一个周期的批数。安装了 psutil 时 `rss_mib` 记录进程驻留内存，含临时测试客户端。`pending` 只是检查点时刻尚未入队的批次数。时间戳使用从第 2 秒开始的合成时间轴，发送间隔由单调时钟控制。默认短测尽快写完，不按两秒等待。两者不能直接比较生产吞吐量。
 
 这些验收覆盖本地软件行为。真实设备时间同步、主控授权、长期磁盘容量、实验时延以及模型在新实验上的效果仍需单独验证。

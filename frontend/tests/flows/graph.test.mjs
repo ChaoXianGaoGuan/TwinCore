@@ -7,6 +7,7 @@ import {
   buildDataset,
   columns,
   connect,
+  copyPipeline,
   inputNames,
   mayLink,
   NEW_PORT,
@@ -19,6 +20,7 @@ import {
   wirePath,
   displayVersion,
 } from '../../src/modules/flows/graph.ts'
+import { parameterIssue, repairParameter } from '../../src/modules/flows/draftParameters.ts'
 import { historyOnly, runOptions } from '../../src/modules/flows/options.ts'
 import { inputSeconds, local } from '../../src/shared/format.ts'
 
@@ -105,6 +107,7 @@ test('归档生成特征排除仿真真值、波形与已删除的测点，标�
   assert.equal(pipe.nodes.length, 2)
   const [out, ccd] = pipe.nodes
   assert.equal(ccd.params.capture_kind, 'fast_loop')
+  assert.equal(ccd.params.same_capture, true)
   assert.deepEqual(out.params.columns, ['ccd'])
   const label = append(
     pipe.nodes,
@@ -117,6 +120,72 @@ test('归档生成特征排除仿真真值、波形与已删除的测点，标�
   assert.throws(() => connect(pipe.nodes, f, 'a', { node: label.id, port: 'value' }), /训练标签/)
   connect(pipe.nodes, out, NEW_PORT, { node: label.id, port: 'value' })
   assert.deepEqual(out.params.columns, ['ccd', 'drift'])
+})
+test('归档取消同批和普通历史训练不会隐式启用同批，另存保留本地字段且丢弃服务端发布状态', () => {
+  const source = { a: { value_type: 'number' } }
+  const selected = [{ id: 'a', column: 'x', name: 'A', role: 'feature', sameCapture: false }]
+  const capture = { kind: 'fast', signals: source }
+  const pipe = {
+    id: 'old',
+    name: '原稿',
+    version: 3,
+    published_version: 1,
+    enabled: true,
+    nodes: [],
+    description: '',
+    trigger: { kind: 'manual' },
+  }
+  buildDataset(pipe, source, ['a'], capture, selected)
+  assert.equal(pipe.nodes[1].params.same_capture, false)
+  const copy = copyPipeline(pipe, 'new')
+  assert.equal(copy.id, 'new')
+  assert.equal(copy.version, 0)
+  assert.equal(copy.enabled, undefined)
+  assert.equal(copy.published_version, undefined)
+  assert.deepEqual(copy.nodes, pipe.nodes)
+  copy.nodes[1].params.same_capture = true
+  assert.equal(pipe.nodes[1].params.same_capture, false)
+  const ordinary = { nodes: [] }
+  buildDataset(ordinary, source, ['a'])
+  assert.equal(ordinary.nodes[1].params.same_capture, undefined)
+})
+test('异常草稿仍能浏览、连线和定点修复，加载不会改写原参数', () => {
+  const { node, source } = setup()
+  const a = node('signal', 'a')
+  a.params.node_id = ' a '
+  const f = node('formula')
+  f.params = { expression: 12, unit: 'W' }
+  f.inputs = { a: source(a) }
+  const sink = node('dataset')
+  sink.params.columns = 99
+  sink.inputs = { result: source(f) }
+  assert.deepEqual(inputNames(f, []), ['a', NEW_PORT])
+  assert.deepEqual(inputNames(sink, []), ['result', NEW_PORT])
+  assert.equal(f.params.expression, 12)
+  assert.equal(sink.params.columns, 99)
+  renamePort(f, 'a', 'b')
+  for (const n of [a, f, sink]) {
+    const issue = parameterIssue(n)
+    assert.ok(issue)
+    repairParameter(n, issue.key)
+    assert.equal(parameterIssue(n), undefined)
+  }
+  assert.equal(a.params.node_id, 'a')
+  assert.deepEqual(f.params, { expression: '12', unit: 'W' })
+  assert.deepEqual(sink.params.columns, ['result'])
+  for (const [op, field, bad] of [
+    ['constant', 'data_spec', { dtype: 'float64', shape: 'bad' }],
+    ['constant', 'value', [1, 2]],
+    ['index', 'indices', '3'],
+    ['dataset', 'columns', [null, []]],
+    ['write', 'node_id', { toString: 1 }],
+  ]) {
+    const item = { op, params: { [field]: bad }, inputs: {} }
+    assert.equal(parameterIssue(item).key, field)
+    assert.doesNotThrow(() => nodeView(item, []))
+    repairParameter(item, field)
+    assert.equal(parameterIssue(item), undefined)
+  }
 })
 test('自动布局按依赖排序，含环的未完成草稿也能安全排布', () => {
   const { nodes, node, source } = setup()

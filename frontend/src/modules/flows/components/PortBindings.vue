@@ -43,7 +43,9 @@ const choices = computed(() =>
     )
     .flatMap((node) => {
       const s =
-        node.op === 'signal' && node.params.node_id ? twin.data!.signals[node.params.node_id] : null
+        node.op === 'signal' && typeof node.params.node_id === 'string'
+          ? twin.data!.signals[node.params.node_id]
+          : null
       return outputNames(node, props.models).map((port) => {
         const spec =
           props.validation?.ports[node.id]?.[port] ??
@@ -59,14 +61,18 @@ const choices = computed(() =>
       })
     }),
 )
+const byKey = computed(() => new Map(choices.value.map((choice) => [choice.key, choice])))
+const expanded = ref('')
+// 宽表只为当前操作的下拉框装载完整列表。保留原生控件、当前值和键盘操作。
+function options(port: string) {
+  if (inputs.value.length * choices.value.length <= 1024 || expanded.value === port)
+    return choices.value
+  const selected = byKey.value.get(linkKey(props.n.inputs[port]))
+  return selected ? [selected] : []
+}
 function set(port: string, event: Event) {
   const select = event.target as HTMLSelectElement
-  emit(
-    'connect',
-    props.n.id,
-    port,
-    choices.value.find((choice) => choice.key === select.value)?.link,
-  )
+  emit('connect', props.n.id, port, byKey.value.get(select.value)?.link)
   select.value = linkKey(props.n.inputs[port])
 }
 function rename(port: string, event: Event) {
@@ -137,17 +143,20 @@ function shift(port: string, offset: number) {
       <select
         :value="linkKey(n.inputs[port])"
         :aria-label="'连接 ' + port"
+        @focus="expanded = port"
+        @pointerdown="expanded = port"
+        @blur="expanded = ''"
         @change="set(port, $event)"
       >
         <option value="">{{ port === NEW_PORT ? '＋ 选择上游添加一项' : '选择上游输出' }}</option>
         <option
-          v-if="n.inputs[port] && !choices.some((c) => c.key === linkKey(n.inputs[port]))"
+          v-if="n.inputs[port] && !byKey.has(linkKey(n.inputs[port]))"
           :value="linkKey(n.inputs[port])"
           disabled
         >
           失效 · {{ linkKey(n.inputs[port]) }}
         </option>
-        <option v-for="c in choices" :key="c.key" :value="c.key">{{ c.title }}</option>
+        <option v-for="c in options(port)" :key="c.key" :value="c.key">{{ c.title }}</option>
       </select>
       <button v-if="n.inputs[port]" class="text" @click="emit('select', n.inputs[port].node)">
         {{ linkKey(n.inputs[port]) }}<ArrowRight />

@@ -81,12 +81,12 @@ export function parseSpec(fields: SpecFields, array = false): DataSpec {
 export function resourcePath(id: string) {
   return '/api/resources/' + encodeURIComponent(id)
 }
-export function bytesLabel(n: number) {
-  return n < 1024
-    ? n + ' B'
-    : n < 1024 ** 2
-      ? (n / 1024).toFixed(1) + ' KiB'
-      : (n / 1024 ** 2).toFixed(2) + ' MiB'
+export function bytesLabel(n?: number | null) {
+  if (n == null) return '—'
+  if (n < 1024) return n + ' B'
+  if (n < 1024 ** 2) return (n / 1024).toFixed(1) + ' KiB'
+  if (n < 1024 ** 3) return (n / 1024 ** 2).toFixed(2) + ' MiB'
+  return (n / 1024 ** 3).toFixed(2) + ' GiB'
 }
 
 // 数据区是 C 顺序的小端原始字节。用 DataView 明确指定字节序，不解释为浏览器主机端序。

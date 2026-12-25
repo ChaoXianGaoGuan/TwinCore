@@ -7,6 +7,7 @@ import Panel from '../../../shared/components/Panel.vue'
 import MeasurementValue from '../../../shared/components/MeasurementValue.vue'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { actionStates, display, key, useCommand } from '../requests'
+import { useActionClock } from '../useActionClock'
 import type { Operation, Run } from '../types'
 import PreviewTable from './PreviewTable.vue'
 import ActionSummary from './ActionSummary.vue'
@@ -19,14 +20,25 @@ const capture = computed(() => props.run.trace?.capture_id || props.run.options?
 const session = computed(() => props.run.trace?.session_id || props.run.options?.session_id)
 const confirm = ref<{ op: Operation; apply: boolean }>()
 const { pending, failure, submit } = useCommand()
+const { expired, sync } = useActionClock(() => props.run)
+const blocked = computed(() => {
+  const choice = confirm.value
+  if (!choice) return ''
+  const latest = props.run.actions?.find((action) => action.id === choice.op.id)
+  if (latest?.status !== 'pending' || choice.op.run_id !== props.run.id)
+    return '建议状态已改变，请关闭面板核对。'
+  return choice.apply && expired(latest) ? '建议已过期，请重新采集并运行。' : ''
+})
 const shown = computed(() =>
   Object.entries(props.run.outputs || {}).flatMap(([id, ports]) =>
     Object.entries(ports || {}).map(([name, value]) => ({ id, name, value })),
   ),
 )
 async function decide() {
+  // 切回后台标签页时计时器可能尚未触发，提交前再核对一次。
+  sync()
   const choice = confirm.value
-  if (!choice || props.preview || choice.op.run_id !== props.run.id) return
+  if (!choice || props.preview || blocked.value) return
   await submit(async () => {
     await request(
       'actions/' + key(choice.op.id) + '/' + (choice.apply ? 'confirm' : 'reject'),
@@ -34,10 +46,12 @@ async function decide() {
       {},
     )
     confirm.value = undefined
-    emit('refresh')
   })
+  emit('refresh')
 }
 function decideOn(op: Operation, apply: boolean) {
+  sync()
+  if (apply && expired(op)) return
   failure.value = ''
   confirm.value = { op, apply }
 }
@@ -62,15 +76,24 @@ function decideOn(op: Operation, apply: boolean) {
       <div class="section-pad" v-for="op in run.actions" :key="op.id">
         <div class="flow-line">
           <strong>{{ op.operation }}</strong
-          ><span class="tag" :data-tone="op.status">{{ actionStates[op.status] }}</span>
+          ><span
+            v-if="op.status === 'applied' && op.result?.verification?.valid === false"
+            class="tag"
+            data-tone="warn"
+            >已执行 · 效果待核对</span
+          ><span v-else-if="expired(op)" class="tag" data-tone="warn">已过期</span>
+          <span v-else class="tag" :data-tone="op.status">{{ actionStates[op.status] }}</span>
           <small v-if="op.created_at">{{ dateTime(op.created_at) }}</small>
           <template v-if="op.status === 'pending' && !preview">
             <span class="spacer" />
             <button class="btn" @click="decideOn(op, false)">拒绝</button>
-            <button class="btn primary" @click="decideOn(op, true)">核对仿真参数</button>
+            <button class="btn primary" :disabled="expired(op)" @click="decideOn(op, true)">
+              核对仿真参数
+            </button>
           </template>
         </div>
         <ActionSummary :op="op" />
+        <p v-if="expired(op)" class="flow-info flow-warn">如需执行仿真，请重新采集并运行。</p>
         <p v-if="op.error" role="alert">{{ op.error }}</p>
         <div v-if="op.status === 'unknown'" class="flow-info flow-warn">
           请先核对执行回执与最新回读，不要重复提交。
@@ -138,7 +161,8 @@ function decideOn(op: Operation, apply: boolean) {
       v-if="confirm"
       :title="confirm.apply ? '确认仿真操作' : '拒绝建议'"
       :action="confirm.apply ? '确认执行仿真' : '确认拒绝'"
-      :error="failure"
+      :error="failure || blocked"
+      :disabled="!!blocked"
       :busy="pending"
       :danger="confirm.apply"
       @close="confirm = undefined"

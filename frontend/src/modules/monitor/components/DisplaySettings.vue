@@ -3,6 +3,7 @@ import { ref, shallowRef } from 'vue'
 import NumberDisplayFields from '../../../shared/components/NumberDisplayFields.vue'
 import type { NumberDisplay, Reading, Signal, Snapshot } from '../../../shared/model'
 import { useTwin } from '../../../shared/stores/useTwin'
+import { nodePatch, nodePath } from '../../../shared/api/nodes'
 
 const props = defineProps<{ id: string; signal: Signal; reading?: Reading }>()
 const store = useTwin()
@@ -20,11 +21,12 @@ function open() {
 async function save() {
   if (!base.value || store.busy) return
   try {
-    await store.mutate(base.value, 'nodes/' + encodeURIComponent(props.id), 'PATCH', {
-      display: draft.value,
-    })
+    const node = base.value.nodes.find((item) => item.node_id === props.id)
+    if (!node) throw Error('当前测点已失效，请重新选择。')
+    const changes = nodePatch(base.value, node, { display: draft.value })
+    if (changes) await store.mutate(base.value, nodePath(props.id), 'PATCH', changes)
     base.value = undefined
-    store.tell('显示设置已保存')
+    if (changes) store.tell('显示设置已保存')
   } catch (e) {
     error.value = (e as Error).message
   }

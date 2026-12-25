@@ -10,7 +10,7 @@ import { trial } from '../alerts'
 import { condition, operations } from '../../../shared/alarms'
 import { kinds } from '../../../shared/format'
 import type { Rule } from '../../../shared/model'
-import { request } from '../../../shared/api/api'
+import { versionedPath } from '../../../shared/api/nodes'
 import Panel from '../../../shared/components/Panel.vue'
 import { useHealth } from '../../../shared/stores/useHealth'
 const health = useHealth()
@@ -123,13 +123,10 @@ async function save() {
   }
   busy.value = true
   try {
-    const key = 'rules/' + encodeURIComponent(r.rule_id)
-    const fresh = await request<Record<string, Rule>>('rules')
-    if (JSON.stringify(fresh[r.rule_id]) !== JSON.stringify(original.value))
-      throw Error('规则已变化，请重新打开')
+    const base = twin.data!
     await twin.mutate(
-      twin.data!,
-      key,
+      base,
+      versionedPath('rules/' + encodeURIComponent(r.rule_id), base),
       mode.value === 'delete' ? 'DELETE' : 'PUT',
       mode.value === 'delete' ? undefined : r,
     )

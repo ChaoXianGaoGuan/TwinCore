@@ -75,6 +75,7 @@ export interface Algorithm {
 export interface Algorithms {
   items: Algorithm[]
   simulation: boolean
+  optical_demo: boolean
   allowed_ports: number[]
 }
 export type Op =
@@ -100,6 +101,7 @@ export interface NodeParams {
   node_id?: string
   data_spec?: DataSpec | null
   independent?: boolean
+  same_capture?: boolean
   aggregation?: string
   max_age_s?: number
   role?: 'feature' | 'label'
@@ -143,11 +145,14 @@ export interface Pipeline {
   trigger: Trigger
   version: number
   published_version?: number | null
+  published_trigger?: Trigger | null
+  archived?: boolean
   enabled?: boolean
   updated_at?: number
 }
 export interface Validation {
   valid: boolean
+  warnings?: string[]
   order: string[]
   ports: Record<string, Ports>
 }
@@ -213,6 +218,7 @@ export interface Preview {
   row_count: number
 }
 export interface Run extends Summary, Preview {
+  server_time?: number
   options: Options
   trace?: {
     published?: Record<string, Reading>
@@ -238,6 +244,8 @@ export interface Dataset {
 }
 export interface DatasetDetail extends Dataset, Preview {
   manifest: {
+    pipeline?: Pipeline
+    warnings?: string[]
     features: string[]
     labels: string[]
     field_specs: Ports

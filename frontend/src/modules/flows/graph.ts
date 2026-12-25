@@ -52,6 +52,24 @@ export const linkKey = (link?: Link) => (link ? link.node + '.' + link.port : ''
 export const labelOf = (n: FlowNode) => n.name || operations[n.op]
 export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 
+export function copyPipeline(previous: Pipeline, id: string): Pipeline {
+  return {
+    id,
+    version: 0,
+    name: (previous.name.slice(0, 117) + ' 副本').trim(),
+    description: previous.description,
+    trigger: clone(previous.trigger),
+    nodes: clone(previous.nodes),
+  }
+}
+
+// 草稿允许尚未校验的 JSON 参数。这里只保护浏览和编辑，保存前不替用户改写原值。
+function configuredColumns(n: FlowNode) {
+  const columns = n.params.columns
+  return Array.isArray(columns)
+    ? columns.slice(0, 256).filter((k) => typeof k === 'string' && portKey.test(k))
+    : []
+}
 export function inputNames(n: FlowNode, models: Algorithm[]) {
   const linked = Object.keys(n.inputs)
   let ports: string[]
@@ -60,12 +78,13 @@ export function inputNames(n: FlowNode, models: Algorithm[]) {
       ports = Object.keys(modelOf(n, models)?.inputs ?? {})
       break
     case 'dataset':
-      ports = n.params.columns ?? []
+      ports = configuredColumns(n)
       break
     case 'formula': {
       // 仅提示可能的变量名。执行和完整公式校验统一由后端负责。
       ports =
-        (n.params.expression ?? '')
+        (typeof n.params.expression === 'string' ? n.params.expression : '')
+          .slice(0, 512)
           .match(/\b[a-zA-Z]\w*\b/g)
           ?.filter((s) => !['min', 'max', 'sqrt', 'abs'].includes(s) && portKey.test(s)) ?? []
       break
@@ -279,7 +298,7 @@ export function mayLink(nodes: FlowNode[], source: string, target: string) {
 }
 export function columns(n: FlowNode) {
   const keys = Object.keys(n.inputs)
-  return [...new Set([...(n.params.columns ?? []).filter((k) => keys.includes(k)), ...keys])]
+  return [...new Set([...configuredColumns(n).filter((k) => keys.includes(k)), ...keys])]
 }
 export function renamePort(n: FlowNode, previous: string, next: string) {
   if (previous === next) return
@@ -293,7 +312,7 @@ export function renamePort(n: FlowNode, previous: string, next: string) {
   )
     throw Error('名称已使用或为保留端口')
   if (n.op === 'dataset') n.params.columns = columns(n).map((k) => (k === previous ? next : k))
-  if (n.op === 'formula')
+  if (n.op === 'formula' && typeof n.params.expression === 'string')
     n.params.expression = n.params.expression?.replace(/\b[a-zA-Z]\w*\b/g, (k) =>
       k === previous ? next : k,
     )
@@ -365,6 +384,7 @@ export interface DatasetChoice {
   role: 'feature' | 'label'
   name: string
   column: string
+  sameCapture?: boolean
 }
 export function buildDataset(
   pipe: Pipeline,
@@ -390,7 +410,10 @@ export function buildDataset(
       entry?.name || info?.name,
     )
     if (entry) input.params.role = entry.role
-    if (capture) input.params.capture_kind = capture.kind
+    if (capture) {
+      input.params.capture_kind = capture.kind
+      input.params.same_capture = entry?.sameCapture ?? true
+    }
     connect(pipe.nodes, sink, entry?.column || NEW_PORT, { node: input.id, port: 'value' })
   }
   if (pipe.nodes.length > 1) arrange(pipe.nodes, [])

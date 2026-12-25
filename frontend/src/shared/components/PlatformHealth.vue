@@ -4,6 +4,8 @@ import { Activity, X } from 'lucide-vue-next'
 import { useHealth } from '../stores/useHealth'
 import { diskLabels, labels } from '../health'
 import { dateTime } from '../format'
+import { bytesLabel } from '../dataSpec'
+import WorkloadStatus from './WorkloadStatus.vue'
 
 const props = defineProps<{ online: boolean }>()
 const health = useHealth()
@@ -18,10 +20,6 @@ const title = computed(() => !props.online || !status.value ? '状态未知'
   : health.issues.length ? '平台异常 ' + health.issues.length
   : health.waiting.length ? '等待来源报告'
   : failures.value ? '平台已恢复' : '平台正常')
-function size(n?: number) {
-  if (n == null) return '—'
-  return n < 1024 ** 3 ? (n / 1024 ** 2).toFixed(2) + ' MiB' : (n / 1024 ** 3).toFixed(2) + ' GiB'
-}
 </script>
 
 <template>
@@ -74,8 +72,9 @@ function size(n?: number) {
         <h3>存储空间</h3>
         <section>
           <div>数据库所在分区<b>{{ diskLabels[status.storage.level] }}</b></div>
-          可用 {{ size(status.storage.free_bytes) }}　数据库 {{ size(status.storage.database_bytes) }}
+          可用 {{ bytesLabel(status.storage.free_bytes) }}　数据库 {{ bytesLabel(status.storage.database_bytes) }}
         </section>
+        <WorkloadStatus />
         <small>计数仅覆盖本次运行。受影响样本按失败批次统计，不等于实际丢失的记录数。</small>
       </template>
     </div>

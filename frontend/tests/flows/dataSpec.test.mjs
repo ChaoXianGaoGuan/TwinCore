@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  bytesLabel,
   parseSpec,
   specFields,
   decodeResource,
@@ -8,6 +9,11 @@ import {
   specLabel,
   resourcePath,
 } from '../../src/shared/dataSpec.ts'
+
+test('平台容量与训练包大小使用统一的二进制单位', () => {
+  assert.deepEqual([null, 0, 1023, 1024, 1024 ** 2, 1024 ** 3].map(bytesLabel),
+    ['—', '0 B', '1023 B', '1.0 KiB', '1.00 MiB', '1.00 GiB'])
+})
 
 test('规格编辑保留数据类型、单位、语义与维度顺序，不接受不完整声明', () => {
   const spec = {

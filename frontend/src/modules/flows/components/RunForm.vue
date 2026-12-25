@@ -16,6 +16,7 @@ const props = defineProps<{
   session?: string
   capture?: string
   simulation?: boolean
+  opticalDemo?: boolean
 }>()
 const emit = defineEmits<{ close: []; done: [run: Run, opts: Options] }>()
 const { pending, failure, submit } = useCommand()
@@ -27,6 +28,7 @@ const hasSet = props.pipe.nodes.some((n) => n.op === 'dataset')
 const hasWrite = props.pipe.nodes.some((n) => n.op === 'write')
 const hasAction = props.pipe.nodes.some((n) => n.op === 'action')
 const hasModel = props.pipe.nodes.some((n) => n.op === 'model')
+const sameCapture = props.pipe.nodes.some((n) => n.op === 'signal' && n.params.same_capture)
 const form = reactive<RunForm>({
   mode: onlyHistory && initial?.mode !== 'replay' ? 'history' : initial?.mode || 'live',
   session: initial ? initial.session_id || '' : props.session || '',
@@ -44,9 +46,11 @@ const form = reactive<RunForm>({
 const live = computed(() => form.mode === 'live')
 const anchors = props.pipe.nodes.filter((n) => n.op === 'signal' && n.params.role !== 'label')
 const { data: sessions, error, loading } = useEndpoint<Page<Session>>('sessions?limit=200')
-const { data: demo, loading: checking, error: demoError } = useEndpoint<Demo>(
-  props.simulation && hasAction ? 'optical-demo/status' : '',
-)
+const {
+  data: demo,
+  loading: checking,
+  error: demoError,
+} = useEndpoint<Demo>(props.opticalDemo && hasAction ? 'optical-demo/status' : '')
 const unavailable = computed(() => live.value && !props.preview && !!demoError.value)
 const needsBatch = computed(
   () =>
@@ -68,13 +72,13 @@ watch(demo, (d) => {
   form.session = d.session_id
   form.capture = d.latest_fast_id || ''
 })
-const suggest = props.simulation && !initial && !form.session && !form.capture && !live.value
+const suggest = props.opticalDemo && !initial && !form.session && !form.capture && !live.value
 watch(sessions, (list) => {
   // 隔离演示中优先展示与输入匹配的活动会话，由用户在运行前核对。
   if (!suggest || !list || form.session || form.range) return
   const ids = new Set(
     anchors
-      .filter((n) => !n.params.independent)
+      .filter((n) => !n.params.independent && typeof n.params.node_id === 'string')
       .map((n) => twin.data!.signals[n.params.node_id || '']?.source_id),
   )
   const session = list.items.find(
@@ -88,7 +92,12 @@ function setSession() {
 }
 function execute() {
   submit(async () => {
-    const opts = runOptions(form, props.pipe.nodes, props.preview ? undefined : props.pipe.version, initial)
+    const opts = runOptions(
+      form,
+      props.pipe.nodes,
+      props.preview ? undefined : props.pipe.version,
+      initial,
+    )
     const result = props.preview
       ? await request<Run>(
           'pipelines/preview',
@@ -163,6 +172,9 @@ function execute() {
     <p v-if="needsBatch" class="flow-info flow-warn">
       仿真操作需要当前会话的最新快环批次。可在实验归档采集新批次，或选择历史回放进行对照。
     </p>
+    <small v-if="live && !preview && simulation && hasAction && !opticalDemo">
+      请指定活动会话中的采集批次作为仿真依据，未指定时操作会被拒绝。
+    </small>
     <template v-if="!live">
       <label v-if="form.session" class="check"
         ><input type="checkbox" v-model="form.range" />限定会话内的时间段</label
@@ -220,6 +232,9 @@ function execute() {
         />
       </label>
     </template>
+    <small v-if="sameCapture"
+      >勾选同批的测点按来源和批次类型核对批次 ID，不能仅凭时间相同合并。</small
+    >
     <small v-if="live">实时输入缺失时将终止本次计算。</small>
     <label v-else
       >缺失行处理<select v-model="form.missing">

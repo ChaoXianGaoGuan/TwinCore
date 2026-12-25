@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue'
 import { request } from '../api/api'
+import { deletionPath, nodePatch, nodePath, versionedPath, type DeletePreview } from '../api/nodes'
 import { useTwin } from '../stores/useTwin'
 import { histories, propertyPayload, type Entity, type Signal } from '../model.ts'
 import NumberDisplayFields from './NumberDisplayFields.vue'
@@ -23,7 +24,6 @@ const base = store.data!,
   index = store.index!,
   old = props.mode === 'edit' ? props.focus : undefined
 const id = props.focus?.node_id ?? ''
-const path = 'nodes/' + encodeURIComponent(id)
 const title = { new: '新建实例', edit: '编辑实例', sample: '录入观测值', delete: '删除预览' }
 const action = { new: '创建实例', edit: '保存实例', sample: '提交观测', delete: '确认删除' }
 const name = ref(old?.name ?? '')
@@ -73,24 +73,22 @@ const reading = ref<string | number | boolean>(''),
 const error = ref('')
 const pending = ref(false)
 const points = ref<string[]>([])
-const pointQuery = computed(() =>
-  points.value.map((k) => '&points=' + encodeURIComponent(k)).join(''),
-)
-const preview = ref<{
-  points: string[]
-  shared: string[]
-  structure_revision: number
-  ids: string[]
-  relations: string[]
-}>()
+const preview = ref<DeletePreview & { path: string }>()
 const affectedRules = computed(() =>
   Object.values(base.rules).filter((r) => preview.value?.ids.includes(r.node_id)),
 )
+const removed = computed(() => props.mode === 'edit' && (!old || !store.index?.nodes.has(id)))
 const stale = computed(
   () =>
+    removed.value ||
     store.data?.model_id !== base.model_id ||
     store.data.structure_revision !== base.structure_revision,
 )
+const problem = computed(() => {
+  if (removed.value) return '实例已被删除，编辑内容仅供核对和复制。关闭面板后将更新所选实例。'
+  if (stale.value) return '模型已变化，本次修改未保存。请先核对本地内容，再关闭并重新打开。'
+  return error.value
+})
 watch(
   type,
   (t, prior) => {
@@ -109,8 +107,12 @@ onMounted(loadPreview)
 async function loadPreview() {
   if (props.mode !== 'delete') return
   pending.value = true
+  error.value = ''
   try {
-    preview.value = await request(path + '/delete-preview?' + pointQuery.value.slice(1))
+    const query = new URLSearchParams()
+    for (const point of points.value) query.append('points', point)
+    const data = await request<DeletePreview>(nodePath(id, 'delete-preview', query))
+    preview.value = { ...data, path: deletionPath(base, data, id, query) }
   } catch (e) {
     preview.value = undefined
     error.value = (e as Error).message
@@ -124,11 +126,7 @@ async function submit() {
   try {
     if (props.mode === 'delete') {
       if (!preview.value) return
-      await store.mutate(
-        base,
-        path + '?revision=' + preview.value.structure_revision + pointQuery.value,
-        'DELETE',
-      )
+      await store.mutate(base, preview.value.path, 'DELETE')
       store.tell('已删除 ' + preview.value.ids.length + ' 个实例')
       emit('done', props.focus?.group_id ?? '')
       return
@@ -136,7 +134,7 @@ async function submit() {
     if (props.mode === 'sample') {
       if (reading.value === '') throw Error('请填写观测值')
       const value = existing?.value_type === 'number' ? Number(reading.value) : reading.value
-      await store.mutate(base, path + '/property', 'POST', { value, quality: quality.value })
+      await store.mutate(base, nodePath(id, 'property'), 'POST', { value, quality: quality.value })
       store.tell('实时观测已接收')
       emit('done', id)
       return
@@ -182,11 +180,16 @@ async function submit() {
           ? { mode: 'interval', interval_seconds: seconds.value }
           : { mode: historyMode.value }
     } else if (signal) payload.signal = false
+    const changes = old ? nodePatch(base, old, payload) : payload
+    if (!changes) {
+      emit('close')
+      return
+    }
     const saved = await store.mutate<Entity>(
       base,
-      old ? path : 'nodes',
+      old ? nodePath(id) : versionedPath('nodes', base),
       old ? 'PATCH' : 'POST',
-      payload,
+      changes,
     )
     store.tell(old ? '实例已保存' : '实例已创建')
     emit('done', saved.node_id)
@@ -201,7 +204,7 @@ async function submit() {
     :action="action[mode]"
     :danger="mode === 'delete'"
     :busy="store.busy || pending"
-    :error="stale ? '结构已变化，请关闭后重新打开。' : error"
+    :error="problem"
     :disabled="stale || (mode === 'delete' && !preview)"
     @close="emit('close')"
     @submit="submit"

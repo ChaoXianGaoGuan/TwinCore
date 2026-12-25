@@ -51,7 +51,7 @@ start()
     <span class="status" :class="{ offline: !connected || error }">{{
       error ? '读取失败' : connected ? '实时同步' : '正在重连'
     }}</span>
-    <PlatformHealth :online="connected && !error && !!data" />
+    <PlatformHealth :key="data?.model_id" :online="connected && !error && !!data" />
     <button class="refresh" aria-label="刷新模型" title="刷新模型" @click="refresh">
       <RefreshCw />
     </button>

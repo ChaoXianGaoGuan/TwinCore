@@ -13,6 +13,9 @@ const emit = defineEmits<{ close: []; open: [result: Derivation] }>()
 const { data, error, loading } = useEndpoint<Algorithms>('algorithms')
 const { pending, failure, submit } = useCommand()
 const selected = ref('')
+const sameCapture = computed(() =>
+  props.item.manifest.pipeline?.nodes.some((n) => n.op === 'signal' && n.params.same_capture),
+)
 const model = computed(() =>
   data.value?.items.find((a) => a.id + '/' + a.version === selected.value),
 )
@@ -47,6 +50,9 @@ function generate() {
     <h2>{{ item.name }}</h2>
     <p class="flow-info">
       复用本次训练的数据来源和处理节点。仅生成手动流程草稿，不调用算法，也不写入测点。
+    </p>
+    <p v-if="sameCapture" class="hint">
+      训练图含同批采集条件。选中特征会保留原有条件，请在画布核对来源和批次类型。
     </p>
     <label
       >算法版本<select v-model="selected" required>

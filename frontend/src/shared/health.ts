@@ -29,6 +29,7 @@ export interface Health {
 export const labels: Record<string, string> = {
   history: '历史存储', alerts: '测点告警', disk_alerts: '磁盘告警',
   upstream_alerts: '来源告警', history_cache: '历史策略缓存', websocket: '消息推送',
+  'flow-scheduler': '批次调度通知',
 }
 export const diskLabels: Record<string, string> = {
   notice: '磁盘剩余空间偏低', warning: '磁盘空间不足', critical: '磁盘空间严重不足',
