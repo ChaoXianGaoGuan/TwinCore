@@ -10,7 +10,10 @@ from .flow_evidence import input_reference
 from .flow_time import age, observed_at, timely
 
 
-def _member(capture, sample):
+def _member(capture, node):
+    sample = capture["samples"][node]
+    if (first := capture.get("first_collected_at", {}).get(node)) is not None:
+        sample = dict(sample, first_collected_at=first)
     return dict(sample=sample, seq=capture["seq"], recorded_at=capture["recorded_at"],
                 archived=True, session_id=capture["session_id"], kind=capture["kind"],
                 valid=capture["context"].get("valid", True) is True, at=capture["ended_at"],
@@ -51,13 +54,22 @@ class InputRows:
                 raise ValueError("实验会话不存在") from None
             self.trace["session_id"] = self.session_id
             self.trace["session_context"] = self.session["context"]
+        self.sensor_session = self.session
+        self.infer_session = not self.session and any(src.independent for src in self.sources.values())
         self.windows = {}
         self.window_times = {}
 
+    def _scope_sensors(self, session_id):
+        """隐含会话只限定独立读数的测量区间，不替原始输入选择或扩展批次。"""
+        if self.infer_session and (self.sensor_session or {}).get("session_id") != session_id:
+            self.sensor_session = self.reads.archive.get_session(session_id) if session_id else None
+
     def _scope(self, key):
         src = self.sources[key]
+        session = self.sensor_session if src.independent else None
         return dict(session_id=self.session_id, kind=src.capture_kind, independent=src.independent,
-                    measured_from=self.session["started_at"] if self.session and src.independent else None,
+                    measured_from=session["started_at"] if session else None,
+                    measured_until=session["ended_at"] if session else None,
                     derived=key in self.derived)
 
     def age_limit(self, key):
@@ -121,10 +133,9 @@ class LiveInputs(InputRows):
                                            **self._scope(key), recent=1, available_by=available)
             return next(series, None)
         if capture and (not src.capture_kind or src.capture_kind == capture["kind"]):
-            sample = capture["samples"].get(src.node_id)
-            if not sample:
+            if src.node_id not in capture["samples"]:
                 return None
-            return _member(capture, sample)
+            return _member(capture, src.node_id)
         if self.session_id or src.capture_kind:
             series = self.reads.flow.series(src.node_id, None, math.nextafter(now, math.inf), self.upper,
                                             session_id=self.session_id, kind=src.capture_kind, recent=1,
@@ -136,7 +147,7 @@ class LiveInputs(InputRows):
         if item.capture_id:
             capture = self._capture(item.capture_id)
             # 轮询重采可刷新最新值的 collected_at，不能据此改写归档成员的实际测量时刻。
-            event = _member(capture, capture["samples"][src.node_id])
+            event = _member(capture, src.node_id)
             # 未选会话、批次或类别时，预热必须和普通历史走同一时间轴。
             event["at"] = observed_at(event["sample"])
             event["sample_cursor"] = capture.get("sample_cursor")
@@ -199,7 +210,10 @@ class LiveInputs(InputRows):
         now = self.capture["ended_at"] if self.capture else time.time()
         values, refs = {}, {}
         sessions = {self.session_id} if self.capture or self.session_id else set()
-        for key, src in self.sources.items():
+        # 先从普通输入辨认隐含会话，再选独立传感器及其窗口。不改变原始批次的归属。
+        for key, src in sorted(self.sources.items(), key=lambda pair: pair[1].independent):
+            if src.independent and sessions:
+                self._scope_sensors(next(iter(sessions)))
             event = self._live_source(key, src, now)
             if not event or not self._valid(key, event):
                 raise ValueError(f"输入 {key} 缺失、质量异常或采集无效")

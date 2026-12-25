@@ -22,8 +22,10 @@ _SAMPLES = """samples s LEFT JOIN captures c ON c.seq<=? AND c.capture_id=coales
 def _event(row, *, archived, replay):
     """还原成员归属。回放区分首次上报和后续追加入档。"""
     (at, position, raw, recorded, valid, session, category, closed, stamp_at, capture,
-     capture_recorded, cursor, capture_id, info) = row
+     capture_recorded, cursor, capture_id, info, first) = row
     sample = json.loads(raw)
+    if first is not None:
+        sample["first_collected_at"] = first
     derivation = json.loads(info) if info else None
     if derivation:
         session = derivation["session_id"]
@@ -72,19 +74,20 @@ class FlowQueries(ReadOnlyQueries):
         return json.loads(rows[0][0]) if rows else None
 
     def series(self, node, start, end, upper, *, session_id=None, kind=None, replay=False, recent=None,
-               independent=False, available_by=None, measured_from=None, derived=False, reverse=False,
-               archive_only=False):
+               independent=False, available_by=None, measured_from=None, measured_until=None,
+               derived=False, reverse=False, archive_only=False):
         """会话/批次查询走完整归档。普通查询沿用历史策略。回放以实存可用时间决定因果顺序。"""
         archived = not derived and not independent and (archive_only or session_id is not None or kind is not None)
         reverse = reverse or recent is not None
-        metadata = "NULL"
+        metadata = first = "NULL"
         if archived:
+            first = "s.first_collected_at"
             where = ["s.node=?", "c.seq<=?"]
             args = [node, upper[1]]
             # 先按会话或种类定位时间页，再由 (capture_id,node) 查成员，避免每页按测点重排。
-            source = "captures c CROSS JOIN capture_samples s ON c.capture_id=s.capture_id"
+            source = "captures c CROSS JOIN capture_observations s ON c.capture_id=s.capture_id"
             if session_id is None and kind is None:
-                source = "capture_samples s JOIN captures c ON c.capture_id=s.capture_id"
+                source = "capture_observations s JOIN captures c ON c.capture_id=s.capture_id"
             event, seq, received = "c.ended_at", "c.seq", "c.recorded_at"
             if session_id is not None:
                 where.append("c.session_id=?")
@@ -116,6 +119,10 @@ class FlowQueries(ReadOnlyQueries):
         if measured_from is not None:
             where.append(f"{event}>=?")
             args.append(measured_from)
+        if measured_until is not None:
+            # 会话可恰在最后一次采集时结束。此处约束测量时刻，回放的入库时刻另行检查。
+            where.append(f"{event}<=?")
+            args.append(measured_until)
         if available_by is not None:
             where.append(f"{received}<=?")
             args.append(available_by)
@@ -125,7 +132,7 @@ class FlowQueries(ReadOnlyQueries):
         direction = "DESC" if reverse else "ASC"
         query = f"""SELECT {stamp},{seq},s.body,{received},json_type(c.body,'$.context.valid'),
                            c.session_id,c.kind,c.ended_at,{event},c.seq,c.recorded_at,
-                           json_extract(c.body,'$.sample_cursor'),c.capture_id,{metadata}
+                           json_extract(c.body,'$.sample_cursor'),c.capture_id,{metadata},{first}
                     FROM {source} WHERE {" AND ".join(where)}"""
         marker = None
         left = recent

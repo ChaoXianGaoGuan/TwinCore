@@ -11,6 +11,7 @@ from ..domain.signals import DataSpec
 from ..persistence.pipelines import PipelineStore
 from . import ingestion
 from .archive import prepare_samples
+from .flow_time import observed_at
 
 
 class PipelineCommands:
@@ -169,10 +170,17 @@ class PipelineCommands:
             self._publish_observations("pipeline", accepted, late)
 
     def _check_order(self, samples, derivations):
+        # 推理在锁外运行。会话可能刚刚结束，结束时刻之后的独立读数不能再给本会话写回。
+        sessions = {x["session_id"] for x in derivations.values() if x.get("session_id")}
+        ends = {key: self.store.archive.session(key)["ended_at"] for key in sessions}
         # 设备时间分辨率不足时，两次曝光可以同刻。旧批次重算不能冲掉后提交批次的输出。
         for key, sample in samples.items():
+            info = derivations.get(key, {})
+            end = ends.get(info.get("session_id"))
+            if end is not None and sample.timeline_at > end:
+                raise Conflict("计算依据晚于会话结束时刻，未发布")
             previous = self._order.get(key)
-            seq = derivations.get(key, {}).get("latest_capture_seq")
+            seq = info.get("latest_capture_seq")
             if (seq is None or previous is None or previous.source_id != "pipeline"
                     or previous.timeline_at != sample.timeline_at):
                 continue
@@ -234,6 +242,7 @@ class PipelineCommands:
         evidence = {item["context"]["capture_id"], *item["context"].get("evidence_capture_ids", [])}
         if any(not self._flows.current_capture(key) for key in evidence):
             raise Conflict("已有更新的采集批次，请使用最新建议")
+        self._check_action_inputs(plan, run["trace"]["inputs"])
         if self._flows.action_taken(item):
             raise Conflict("同一批次的该项操作已提交，请先重新采集")
         # 所有可能耗时的复核结束后再判断有效期，防止查询期间过期。
@@ -242,6 +251,20 @@ class PipelineCommands:
             raise Conflict("系统时钟早于建议创建时间，请核对时钟并重新采集")
         if now > item["expires_at"] or time.monotonic() > item.get("_deadline", -1):
             raise Conflict("模拟建议已过期，请重新采集")
+
+    def _check_action_inputs(self, plan, inputs):
+        # 最新慢帧也可能在回报撤销前的缓存许可。只核对操作分支的当前成员，不误拦窗口预热。
+        for step in plan.ancestors(plan.action):
+            if step.op != "signal":
+                continue
+            ref = inputs[step.id]
+            node, stamp = ref["node_id"], observed_at(ref)
+            current = self._order.get(node)
+            if (current and current.source_id == ref["source_id"] and current.timeline_at >= stamp
+                    and (current.quality != "good" or current.observation_id != ref["observation_id"])):
+                raise Conflict(f"测点 {node} 有更新的读数或质量状态，请重新采集")
+            if self._flows.newer_measurement(ref["capture_id"], node, stamp):
+                raise Conflict(f"测点 {node} 在先前批次有更新的读数，请重新采集")
 
     def claim_action(self, key, *, approve):
         """先以持久化状态抢占一次执行权。拒绝或已经执行中的请求不能再次下发。"""

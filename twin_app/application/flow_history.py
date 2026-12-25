@@ -104,6 +104,11 @@ class HistoryInputs(InputRows):
                 limit = self.age_limit(key)
                 eligible = [v for v in bucket if timely(v, stop, limit) and
                             (frame or not v["assigned"] or v["assigned"][1] > stop)]
+                # 按区间选样时，首个锚点之前还不知道会话。不能把会话开始前测得的温度沿用进来。
+                if src.independent and self.infer_session and self.sensor_session:
+                    start, end = self.sensor_session["started_at"], self.sensor_session["ended_at"]
+                    eligible = [v for v in eligible if v["event_at"] >= start
+                                and (end is None or v["event_at"] <= end)]
                 quality["invalid"] += len(bucket) - len(eligible)
                 bucket = eligible
             if not bucket:
@@ -162,6 +167,7 @@ class HistoryInputs(InputRows):
                         latest.clear()
                         self._reset_windows()
                     active_session = bucket_session = session
+                    self._scope_sensors(session)
                 advanced = _advance(latest, key, event)
                 if frame and key != anchor:
                     # 回拨时全局最新读数可能尚未提交到本帧。分别维护本帧和后续帧的候选。

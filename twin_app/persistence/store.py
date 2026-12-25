@@ -134,26 +134,32 @@ class TwinStore:
         """复用两份存量索引。完整批次独立于历史策略，不能只查其中一张表。"""
         where = """node=? AND json_extract(body,'$.source_id')=? AND json_extract(body,'$.observation_id')=?
                    AND json_extract(body,'$.quality')='good'"""
-        rows = self.db.execute(f"""SELECT body FROM samples WHERE {where}
-                                   UNION ALL SELECT body FROM capture_samples WHERE {where}""",
+        rows = self.db.execute(f"""SELECT body,NULL FROM samples WHERE {where}
+                                   UNION ALL SELECT body,first_collected_at FROM capture_observations WHERE {where}""",
                                (key, source, identity) * 2)
-        return (LatestValue.model_validate_json(row[0]) for row in rows)
+        for raw, first in rows:
+            sample = LatestValue.model_validate_json(raw)
+            yield sample if first is None else sample.model_copy(update={"collected_at": first})
 
     def latest(self, key: str):
+        return self.latest_with_order(key)[0]
+
+    def latest_with_order(self, key: str):
         """重启时跳过仅供追溯的迟到样本。"""
         row = self.db.execute(
             "SELECT body FROM samples WHERE node=? AND late=0 ORDER BY seq DESC LIMIT 1",
             (key,),
         ).fetchone()
         if not row:
-            return None
+            return None, None
         sample = LatestValue.model_validate_json(row[0])
-        if sample.quality == "good" and sample.observation_id and not sample.capture_id:
+        if sample.quality == "good" and sample.observation_id and (not sample.capture_id or sample.source_at is None):
             # 先普通上报、后追加入档时，原历史行仍保留第一次到达的内容。
             for previous in self.identified_samples(key, sample.source_id, sample.observation_id):
                 if previous.capture_id and sample.same_measurement(previous):
-                    return sample.model_copy(update={"capture_id": previous.capture_id})
-        return sample
+                    display = sample.model_copy(update={"capture_id": previous.capture_id})
+                    return display, min(display, previous, key=lambda item: item.timeline_at)
+        return sample, sample
 
     def has_signal_evidence(self, key: str) -> bool:
         """关闭历史的测点重启后没有实时值，未恢复的质量告警仍须保留恢复入口。"""

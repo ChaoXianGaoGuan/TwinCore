@@ -13,6 +13,35 @@ from ..domain.core import Conflict
 from ..domain.signals import LatestValue, ResourceRef
 
 
+_MEMBER_TIME = """CASE WHEN json_extract({table}body,'$.quality')='good'
+    THEN coalesce(json_extract({table}body,'$.source_at'),json_extract({table}body,'$.collected_at'))
+    ELSE json_extract({table}body,'$.collected_at') END"""
+
+
+def _prepare_capture_clocks(db):
+    """实时确认、重启恢复与只读选样共用一份首报依据。原始成员和摘要保持不变。"""
+    # 采集结束后仍可能收到质量变化，不能按批次结束时刻筛掉撤销记录。
+    db.execute(f"""CREATE INDEX IF NOT EXISTS captured_time
+                  ON capture_samples(node,{_MEMBER_TIME.format(table="")})""")
+    # 旧库只从已留存的相同身份推断更早的时刻。新批次即便关闭历史，也能保留已知首报。
+    # 先按成员的标识或时间索引定位，再用主键读取批次，避免确认一次许可遍历整个会话。
+    db.execute(f"""CREATE VIEW IF NOT EXISTS capture_observations AS
+        SELECT s.capture_id,s.node,s.body,s.signal,c.seq,c.session_id,c.source_id,c.kind,
+               {_MEMBER_TIME.format(table="s.")} AS reported_at,
+               CASE WHEN json_type(c.body,'$.first_collected_at') IS NOT NULL THEN
+                  (SELECT value FROM json_each(c.body,'$.first_collected_at') WHERE key=s.node)
+               ELSE
+                  (SELECT min(CASE WHEN p.timeline_at<json_extract(s.body,'$.collected_at')
+                                   THEN p.timeline_at END) FROM samples p
+                   WHERE p.node=s.node AND json_extract(p.body,'$.quality')='good'
+                   AND json_extract(p.body,'$.source_id')=json_extract(s.body,'$.source_id')
+                   AND json_extract(p.body,'$.observation_id')=json_extract(s.body,'$.observation_id')
+                   AND json_extract(p.body,'$.source_at') IS NULL AND json_extract(s.body,'$.source_at') IS NULL
+                   AND json_extract(p.body,'$.capture_id') IS NULL AND json_extract(s.body,'$.quality')='good')
+               END AS first_collected_at
+        FROM capture_samples s CROSS JOIN captures c ON c.capture_id=s.capture_id""")
+
+
 class ArchiveStore:
     def __init__(self, db, path):
         self.db = db
@@ -50,6 +79,8 @@ class ArchiveStore:
                 nbytes INTEGER NOT NULL, content BLOB
             );
         """)
+
+        _prepare_capture_clocks(db)
 
     def next_recorded_at(self) -> float:
         """同一服务锁内为普通批量和采集批次排序，不将旧进程的时钟偏差带到新进程。"""

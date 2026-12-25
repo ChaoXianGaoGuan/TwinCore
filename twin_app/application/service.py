@@ -36,15 +36,16 @@ class TwinService(ArchiveCommands, PipelineCommands):
         self._lock = threading.RLock() if lock is None else lock
         self._state = store.restore(default)
         self._init_pipelines(operations)
-        self._latest = {}
+        # 最新轮询与上一次独立观测分开。重复轮询只刷新采集状态。
+        self._latest, self._order = {}, {}
         with store.sample_snapshot():
             for key, config in self._state.signals.items():
                 if config.history.mode == "disabled":
                     continue
-                if sample := store.latest(key):
+                sample, basis = store.latest_with_order(key)
+                if sample:
                     self._latest[key] = sample
-        # 最新轮询与上一次独立观测分开。重复过期报告只刷新采集状态。
-        self._order = self._latest.copy()
+                    self._order[key] = basis
         self.change = Change(0, "startup")
         self._structure_revision = store.structure_revision
         self._sources: dict[str, SourceReported] = {}
@@ -344,6 +345,8 @@ class TwinService(ArchiveCommands, PipelineCommands):
                     if (sample.capture_id and sample.quality == "good" and current and not current.capture_id
                             and sample.repeats(current) and sample.same_measurement(current)):
                         self._latest[key] = current.model_copy(update={"capture_id": sample.capture_id})
+                        if sample.timeline_at < self._order[key].timeline_at:
+                            self._order[key] = sample
                         linked.append((key, self._latest[key]))
                     continue
                 previous = self._order.get(key)

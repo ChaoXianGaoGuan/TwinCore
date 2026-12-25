@@ -16,6 +16,8 @@ def input_reference(node_id, event):
                source_at=sample.get("source_at"), collected_at=sample["collected_at"],
                recorded_at=event.get("recorded_at"), quality=sample["quality"],
                session_id=event.get("session_id"), kind=event.get("kind"), ended_at=event.get("ended_at"))
+    if "first_collected_at" in sample:
+        ref["first_collected_at"] = sample["first_collected_at"]
     if event.get("derivation"):
         ref["derivation"] = event["derivation"]
     return ref

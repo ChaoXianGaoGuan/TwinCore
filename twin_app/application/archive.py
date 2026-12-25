@@ -122,11 +122,14 @@ class ArchiveCommands:
             if capture and len(accepted) != len(prepared):
                 raise Missing("采集批次包含不存在的测点")
             with self.store.sample_snapshot():
-                superseded, restored = ingestion.check_identities(accepted, self._latest, self.store.identified_samples)
+                superseded, restored, first = ingestion.check_identities(
+                    accepted, self._latest, self._order, self.store.identified_samples)
             late |= superseded
             if capture or blobs:
                 configs = {}
                 if capture:
+                    # 时效依据和原始采集时间分别留存，不能改写成员或改变同包重试的摘要。
+                    header["first_collected_at"] = first
                     for key in accepted:
                         config = self._state.signals[key]
                         configs[key] = dict(name=self._state.core.get(key).name, origin=config.origin,

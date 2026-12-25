@@ -238,6 +238,17 @@ class PipelineStore:
             )""", (key,)).fetchone()
         return row is not None
 
+    def newer_measurement(self, capture_id, node, measured_at):
+        """按成员时间索引筛选，排除仅因重复轮询看似更新的同一观测。"""
+        row = self.db.execute("""
+            SELECT 1 FROM captures base
+            JOIN capture_observations m ON m.session_id=base.session_id AND m.source_id=base.source_id
+                                       AND m.kind=base.kind AND m.seq<base.seq
+            WHERE base.capture_id=? AND m.node=? AND m.reported_at>?
+            AND coalesce(m.first_collected_at,m.reported_at)>? LIMIT 1
+        """, (capture_id, node, measured_at, measured_at)).fetchone()
+        return row is not None
+
     def action_taken(self, item):
         # 同批次重复运行会产生不同 run_id/操作 ID。它们共享同一份操作依据。
         row = self.db.execute("""

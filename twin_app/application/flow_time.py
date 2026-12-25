@@ -15,7 +15,9 @@ def _seconds(value):
 
 def observed_at(sample):
     value = sample.get("source_at")
-    return sample["collected_at"] if value is None else value
+    if value is not None:
+        return value
+    return sample.get("first_collected_at", sample["collected_at"])
 
 
 def age(event, now):

@@ -78,12 +78,15 @@ class ArchiveQueries(ReadOnlyQueries):
             header = db.execute(self._CAPTURE + " WHERE capture_id=?", (key,)).fetchone()
             if not header:
                 raise KeyError(key)
-            members = db.execute("SELECT node,body,signal FROM capture_samples WHERE capture_id=?", (key,))
-            samples, signals = {}, {}
-            for node, body, signal in members:
+            members = db.execute("""SELECT node,body,signal,first_collected_at FROM capture_observations
+                                  WHERE capture_id=?""", (key,))
+            samples, signals, clocks = {}, {}, {}
+            for node, body, signal, first in members:
                 samples[node] = json.loads(body)
                 signals[node] = json.loads(signal)
-            return dict(self._capture(header), samples=samples, signals=signals)
+                if first is not None:
+                    clocks[node] = first
+            return dict(self._capture(header), samples=samples, signals=signals, first_collected_at=clocks)
 
     def list_captures(self, *, session_id=None, source_id=None, kind=None, limit=50, offset=0) -> dict:
         fields = {"session_id": session_id, "source_id": source_id, "kind": kind}
