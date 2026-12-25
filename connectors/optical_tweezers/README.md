@@ -1,5 +1,18 @@
 # 光镊阵列联调
 
+### 离线复算两组对照
+
+在仓库根目录使用装有 NumPy、SciPy 的 Python 3.12。下面的命令直接载入随附的 v1 仿真包，仅向终端输出 JSON。它不连接演示服务，也不读写工作台数据库。
+
+```powershell
+python -B -m tests.connectors.optical_tweezers.comparison
+```
+
+- `static` 在种子 42、虚拟时刻 80 秒下分别获取四种预设的无噪声图像，报告与理想图不同的像素数、三个标量输入和仿真评分。与预置会话的含噪热漂采样条件不同。
+- `paired` 对热漂与 4f 对称彗差抵消各跑 16 对。每个种子从同一状态分支，`keep` 写入原倍率，`adjust` 采用 PD 建议，两路在 80.08 秒核对回读和复测。`pairs` 为逐组原始读数，`improved` 仅统计复测 PD 离目标 1 更近的次数。横向位置误差与相对阱深须单独判断。
+
+详细条件和结果见[光镊专项评审](../../docs/twin/reviews/2026-12-25/04-optics.md)。该实验不验证工作台的执行许可或实机控制效果。
+
 本例把 [v1 交付包](../../docs/integrations/optical-tweezers/README.md) 的 8×8 光镊阵列接进 [TwinCore 流程工作台](../../docs/twin/pipeline/09-api.md)。演示覆盖一条历史数据集流程和两条在线流程。它只改变本次启动的内存仿真机，普通工作台和既有仿真服务没有控制入口。
 
 ## 运行独立演示
