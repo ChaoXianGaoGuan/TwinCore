@@ -91,6 +91,26 @@ def _check_images(path, dataset_id, frames, period, frame_every):
             assert next(rows, None) is None and next(lineage, None) is None
 
 
+def _check_runs(http, frames, exports):
+    """在冷启动后按工作台的页长遍历，任何一次计算或导出都应能追溯。"""
+    remaining = {"live": frames, "table": exports, "images": 1}
+    seen = set()
+    params = {"limit": 50}
+    while True:
+        page = http.get("/api/runs", params=params).raise_for_status().json()
+        for row in page["items"]:
+            assert row["id"] not in seen
+            assert row["status"] == "succeeded" and not row["has_unknown_action"]
+            remaining[row["pipeline_id"]] -= 1
+            seen.add(row["id"])
+        if not page["older"]:
+            break
+        assert len(page["items"]) == 50 and page["older"] == page["items"][-1]["id"]
+        params["before_id"] = page["older"]
+    assert not any(remaining.values()), remaining
+    return len(seen)
+
+
 def _rss_mib():
     try:
         import psutil
@@ -207,7 +227,8 @@ def measure(path, points, batches, *, paced=False, accelerated=False):
         assert all(latest[k].value == batches + v for k, v in zip(keys, offsets, strict=True))
         assert latest["out"].value == batches
         assert http.get("/api/datasets").raise_for_status().json()["total"] == len(exports) + 1
-    return dict(points=points, batches=batches, seconds=round(elapsed, 3), ingest=_stats(latency),
+        runs = _check_runs(http, frames, len(exports))
+    return dict(points=points, batches=batches, runs=runs, seconds=round(elapsed, 3), ingest=_stats(latency),
                 trends=_stats(trends), frames=frames, csv_rows=exports, accelerated=accelerated,
                 behind=behind if paced else None, files=state["files"])
 
