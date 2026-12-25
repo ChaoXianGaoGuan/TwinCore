@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
-from connectors.optical_tweezers.catalog import MONITOR
+from connectors.optical_tweezers.catalog import MONITOR, catalog
 from connectors.optical_tweezers.observe import archive, main, observe
 from twin_app.config import Settings
 from twin_app.server import create_app
@@ -77,6 +77,25 @@ def test_telemetry_rejects_redirects_mixed_sources_and_ambiguous_timestamps():
     for bad_port in (0, 65536, "example.invalid", "user:pass@127.0.0.1"):
         with pytest.raises(ValueError):
             observe(bad_port, transport=httpx.MockTransport(_upstream))
+
+
+@pytest.mark.parametrize("change", ["unit", "origin", "dtype", "semantic"])
+def test_existing_telemetry_definition_must_match_before_archive(change):
+    with TestClient(create_app(Settings(db=":memory:"))) as client:
+        model = catalog(client.get("/api/tree").json(), monitor=True)
+        signal = next(item["signal"] for item in model["entries"] if item["node"]["node_id"] == "ot_main_temp")
+        signal["data_spec"] = signal["data_spec"].copy()
+        if change == "unit":
+            signal["unit"] = signal["data_spec"]["unit"] = "K"
+        elif change == "origin":
+            signal["origin"] = "readback"
+        else:
+            signal["data_spec"][change] = "float32" if change == "dtype" else "unrelated"
+        client.post("/api/model/batch", json=model).raise_for_status()
+        with pytest.raises(ValueError, match="ot_main_temp"):
+            archive(client, observe(transport=httpx.MockTransport(_upstream)))
+        assert client.get("/api/captures").json()["total"] == 0
+        assert not client.get("/api/tree").json()["latest"]
 
 
 def test_observer_preview_is_default_and_requires_an_explicit_different_destination(monkeypatch, capsys):

@@ -14,7 +14,9 @@
 
 按[光镊演示说明](../../connectors/optical_tweezers/README.md)启动临时工作台。在「数据集」中下载「光镊阵列 · 图像与相对阱深」的 **ZIP**。以下假设已将文件另存为 `Downloads\optical.zip`。导出完成后可以停止临时演示。
 
-工作台提供的 ZIP 含原图、数据表和来源清单。这个小网络只读取 `manifest.json` 与 `data.csv`，校验表格摘要、列名、单位和标签声明，忽略图像。示例至少需 3 行，清单和数据表各限 4 MiB。算法端可独立选择是否读取原图，见 [NumPy 原图读取示例](../../connectors/optical_tweezers/README.md#交付给算法团队)。
+这个小网络读取 `manifest.json`、`data.csv` 与 `lineage.jsonl`，校验文件摘要、列名、单位、特征连线和标签声明。示例至少需 3 行，清单和数据表各限 4 MiB，逐行依据限 16 MiB。算法端可独立选择是否读取原图，见 [NumPy 原图读取示例](../../connectors/optical_tweezers/README.md#交付给算法团队)。
+
+示例按原始快帧时刻建表，不使用前向填充和重采样。三项特征及阱深标签必须有同一 `fast_loop` 批次的良好观测依据。主镜温度经摄氏度转 K，PD 与倍率回读即使量纲相同也不可交换。新版图应对四个源均设置 `same_capture=true`。旧版图没有该选项时，仍逐行比对批次。通过这些检查只说明训练输入符合本示例的预览过程。
 
 ## 2. 在外部环境拟合并离线核对
 
@@ -65,6 +67,8 @@ $out = 'runtime_data\optical-model'
 
 **通过浏览器完成。** 保持上一步的推理服务运行，打开[算法管理](http://127.0.0.1:8012/#/algorithms)，点「注册算法 → 导入注册文件」，选择 `runtime_data\optical-model\registration.json`，核对后注册版本。进入[数据集](http://127.0.0.1:8012/#/datasets)，选「复用特征接入算法」，选择刚注册的平均相对阱深估计。检查三项同名映射，点「生成并打开草稿」。画布保留三个测点和摄氏度转 K，不会引入阱深标签。试运行并比较 `response.json` 的 `estimated_mean_depth`。这条草稿没有操作节点。
 
+如果训练包来自尚无同批选项的旧流程，离线逐行核对只证明那几行确实来自同一帧。由它派生的草稿仍会保留旧图的选样方式。请明确指定快环批次，或把三个输入都设为 `fast_loop` 并勾选「要求同批采集」。三个算法端口都使用同名特征。同单位的手工改接会有提醒，平台仍允许操作者明确改选。
+
 **也可以通过接口完成。** 若已在本次工作台注册该版本，请跳过下方注册请求，避免重复注册。
 
 第三个 PowerShell 终端在仓库根目录运行以下命令。每个新演示库只需注册一次，重启后需要重新注册。命令会核对本次隔离工作台和允许端口。先用 `request.json` 中的三个输入测试网络，再把同名端口连到新会话当前的三个测点。
@@ -74,7 +78,7 @@ $api = 'http://127.0.0.1:8012/api'
 $out = 'runtime_data\optical-model'
 $json = 'application/json; charset=utf-8'
 $desk = Invoke-RestMethod "$api/algorithms" -NoProxy
-if (-not $desk.simulation -or 9022 -notin $desk.allowed_ports) { throw '请先用指定算法端口启动隔离演示' }
+if (-not $desk.simulation -or -not $desk.optical_demo -or 9022 -notin $desk.allowed_ports) { throw '请先用指定算法端口启动光镊隔离演示' }
 $model = Invoke-RestMethod "$api/algorithms" -NoProxy -Method Post -ContentType $json -InFile "$out\registration.json"
 $request = Get-Content "$out\request.json" -Raw -Encoding utf8 | ConvertFrom-Json
 $body = @{inputs=$request.inputs} | ConvertTo-Json -Depth 8

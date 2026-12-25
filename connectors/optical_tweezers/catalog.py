@@ -24,6 +24,13 @@ CENTERS = spec("float32", (64, 2), "px", "coordinates", ("site", "xy"))
 BRIGHTNESS = spec("float32", (64,), "count", "vector", ("site",))
 WEIGHTS = spec("float32", (64,), dimensions=("site",))
 ZERNIKE = spec("float32", (8,), "rad", "vector", ("coefficient",))
+# 回读、估计与允许提交的量可能具有相同形状和单位。执行端只接受明确的操作参数。
+POWER_COMMAND = spec(semantic="power_scale_command")
+PARAMETERS = {
+    "set_power": {"power_scale": POWER_COMMAND},
+    "apply_slm": {"weights": dict(WEIGHTS, semantic="slm_weights_command"),
+                  "zernike_coeffs": dict(ZERNIKE, semantic="slm_zernike_command")},
+}
 COUNTS = spec("float32", (SHOTS, 64), "count", dimensions=("shot", "site"))
 PATCHES = spec("float32", (SHOTS, 64, 16, 16), "count", dimensions=("shot", "site", "row", "col"))
 
@@ -61,7 +68,7 @@ CHANNELS = {
     "depths": ("truth", "逐阱相对阱深（仿真标签）", spec("float64", (64,), dimensions=("site",)), "truth"),
     "valid_pct": ("truth", "有效光阱占比（仿真评分）", spec(unit="%"), "truth"),
     "loading": ("truth", "模拟占据统计（仿真标签）", WEIGHTS, "truth"),
-    "suggested": ("pd", "建议功率倍率", RATIO, "estimate"),
+    "suggested": ("pd", "建议功率倍率", POWER_COMMAND, "estimate"),
     "centers": ("array", "光斑中心（相机平面）", CENTERS, "estimate"),
     "brightness": ("array", "逐光斑积分亮度", BRIGHTNESS, "estimate"),
 }

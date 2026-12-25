@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import httpx
 
-from .catalog import MONITOR, PROFILE, TELEMETRY, catalog
+from .catalog import CHANNELS, MONITOR, PROFILE, TELEMETRY, catalog
 
 
 def _local(port):
@@ -66,7 +66,8 @@ def observe(port=8765, *, transport=None):
     # state.seq 在多次旁听时可能相同，不将其当作观测 ID，也不将 t_s 当作 Unix 秒。
     key = "monitor_" + uuid4().hex
     return dict(capture_id=key, source_id=MONITOR, kind="telemetry", started_at=started, ended_at=ended,
-                context=dict(valid=True, virtual_time_s=t_s, device_id=info["device_id"], seq=seq, array=PROFILE),
+                context=dict(valid=True, virtual_time_s=t_s, device_id=info["device_id"], seq=seq, array=PROFILE,
+                             export_timing=dict(clock_id="virtual_seconds", end_s=t_s, sequence=seq, valid=True)),
                 expected=["ot_" + k for k in TELEMETRY],
                 samples={"ot_" + k: dict(value=values[k], observation_id=key, collected_at=ended, quality="good")
                          for k in TELEMETRY})
@@ -78,9 +79,19 @@ def archive(workbench, capture):
     if not tree["nodes"]:
         workbench.post("/api/model/batch", json=catalog(tree, monitor=True)).raise_for_status()
     path = f"/api/sources/{MONITOR}"
-    targets = workbench.get(path + "/targets").raise_for_status().json()
-    if targets["model_id"] != tree["model_id"] or set(targets["signals"]) != set(capture["samples"]):
+    targets = workbench.get(path + "/targets", params={"include_specs": True}).raise_for_status().json()
+    expected = {"ot_" + key for key in TELEMETRY}
+    specs = targets.get("specifications", {})
+    if (targets["model_id"] != tree["model_id"] or capture["source_id"] != MONITOR
+            or set(targets["signals"]) != expected or set(capture["samples"]) != expected or set(specs) != expected):
         raise ValueError("目标工作台缺少完整的光镊只读目录，请使用空工作台")
+    for key in TELEMETRY:
+        _, _, spec, origin = CHANNELS[key]
+        config = specs["ot_" + key]
+        desired = {"semantic": None, "dimensions": [], **spec}
+        if (config["origin"] != origin or config["unit"] != spec["unit"]
+                or config["data_spec"] != desired):
+            raise ValueError(f"光镊只读测点 ot_{key} 的规格、单位或出处不一致，已放弃归档")
     record = workbench.post("/api/captures", json=capture).raise_for_status().json()
     workbench.put(path + "/status", json={"error": None}).raise_for_status()
     return record

@@ -12,7 +12,8 @@ def _step(key, op, title, col, row, links=None, **params):
 
 
 def _signal(key, name, row, *, role="feature"):
-    return _step(key, "signal", name, 0, row, node_id="ot_" + key, capture_kind="fast_loop", role=role)
+    return _step(key, "signal", name, 0, row, node_id="ot_" + key, capture_kind="fast_loop",
+                 same_capture=True, role=role)
 
 
 def flows():

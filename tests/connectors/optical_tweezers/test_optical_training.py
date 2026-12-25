@@ -34,18 +34,42 @@ def _check_split(bundle, output, port, model):
     with ZipFile(bundle) as source:
         manifest = json.loads(source.read("manifest.json"))
         table = source.read("data.csv").rsplit(b",", 1)[0] + b",2.5\r\n"
+        lineage = source.read("lineage.jsonl")
     altered = bundle.with_name("heldout.zip")
-    with ZipFile(altered, "w") as archive:
-        archive.writestr("data.csv", table)
-        manifest["files"]["data.csv"] = sha256(table).hexdigest()
-        archive.writestr("manifest.json", json.dumps(manifest))
+
+    def repack(lines=lineage):
+        with ZipFile(altered, "w") as archive:
+            for name, content in (("data.csv", table), ("lineage.jsonl", lines)):
+                archive.writestr(name, content)
+                manifest["files"][name] = sha256(content).hexdigest()
+            archive.writestr("manifest.json", json.dumps(manifest))
+
+    repack()
     result = _cli("train", altered, "--out", output, "--port", str(port))
     assert result["held_out_label"] == 2.5
     assert json.loads((output / "model.json").read_text("utf-8")) == model
-    with ZipFile(altered, "w") as archive:
-        archive.writestr("data.csv", table)
-        manifest["features"].append(LABEL)
-        archive.writestr("manifest.json", json.dumps(manifest))
+    columns = next(n["inputs"] for n in manifest["pipeline"]["nodes"] if n["op"] == "dataset")
+    columns["power_pd"], columns["power_scale"] = columns["power_scale"], columns["power_pd"]
+    repack()
+    with pytest.raises(ValueError, match="power_pd"):
+        read_dataset(altered)
+    columns["power_pd"], columns["power_scale"] = columns["power_scale"], columns["power_pd"]
+    sources = [n["params"] for n in manifest["pipeline"]["nodes"] if n["op"] == "signal"]
+    sources[0].pop("same_capture")
+    repack()
+    with pytest.raises(ValueError, match="同批"):
+        read_dataset(altered)
+    for source in sources:
+        source.pop("same_capture", None)
+    repack()
+    assert len(read_dataset(altered)[1]) == 5
+    records = list(map(json.loads, lineage.splitlines()))
+    records[-1]["inputs"]["power_pd"]["capture_id"] = "different"
+    repack(b"\n".join(json.dumps(record).encode() for record in records))
+    with pytest.raises(ValueError, match="同批"):
+        read_dataset(altered)
+    manifest["features"].append(LABEL)
+    repack()
     with pytest.raises(ValueError, match="特征"):
         read_dataset(altered)
 
@@ -55,6 +79,13 @@ def _exchange(server, client, tmp_path):
     bundle, output = tmp_path / "dataset.zip", tmp_path / "model"
     url = "/api/datasets/" + dataset["id"] + "/download?format=zip"
     bundle.write_bytes(client.get(url).raise_for_status().content)
+    with ZipFile(bundle) as payload:
+        frames = {row["capture_id"]: row for row in map(json.loads, payload.read("captures.jsonl").splitlines())}
+        lineage = list(map(json.loads, payload.read("lineage.jsonl").splitlines()))
+        timing = [frames[item["inputs"]["power_pd"]["capture_id"]]["timing"] for item in lineage]
+        assert [row["end_s"] for row in timing] == pytest.approx([16, 32, 48, 64, 80])
+        assert all(row["settled_s"] <= row["exposure_start_s"] < row["exposure_end_s"] for row in timing)
+        assert all(len({ref["capture_id"] for ref in item["inputs"].values()}) == 1 for item in lineage)
     check = _cli("train", bundle, "--out", output, "--port", str(server.server_port))
 
     def artifact(name):

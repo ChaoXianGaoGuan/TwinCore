@@ -6,7 +6,7 @@ import time
 from uuid import uuid4
 
 from .algorithms import decode
-from .catalog import CHANNELS, PROFILE, RATIO, SOURCE, SHOTS, WEIGHTS, ZERNIKE
+from .catalog import CHANNELS, PARAMETERS, PROFILE, SOURCE, SHOTS
 
 SCENES = {
     "ideal_clean": "理想标定态",
@@ -15,7 +15,6 @@ SCENES = {
     "thermal_slow_drift": "主物镜热慢漂",
 }
 MAX_ACTIONS = 32
-PARAMETERS = {"set_power": {"power_scale": RATIO}, "apply_slm": {"weights": WEIGHTS, "zernike_coeffs": ZERNIKE}}
 ACTUAL_TYPES = {"float32": "<f4", "float64": "<f8", "uint8": "u1", "uint16": "<u2"}
 
 
@@ -116,6 +115,14 @@ class Simulator:
             context.update(n_shots=ramsey.n_shots, valid=r.slm_settled_t_s <= ramsey.t_start_s < ramsey.t_end_s)
             values = dict(ramsey=ramsey.scores, ramsey_mean=ramsey.mean_score)
         context.update(virtual_end_s=r.t_s, sdk_seq=r.seq)
+        # 明确列出允许随训练包交付的时间元数据，内部扰动和仿真评分不参与特征。
+        context["export_timing"] = dict(clock_id="virtual_seconds", start_s=context["virtual_start_s"],
+                                        end_s=r.t_s, sequence=r.seq, calibration_id=context["calibration"],
+                                        valid=context["valid"])
+        if "exposure_start_s" in context:
+            context["export_timing"].update(exposure_start_s=context["exposure_start_s"],
+                                             exposure_end_s=context["exposure_end_s"],
+                                             settled_s=context["slm_settled_s"])
         ended = time.time()
         samples = {
             "ot_" + key: dict(value=_value(key, value), collected_at=ended, observation_id=capture_id, quality="good")
@@ -137,8 +144,8 @@ class Simulator:
             expected = allowed[key]
             if (not isinstance(spec, dict)
                     or any(spec.get(k) != expected[k] for k in ("unit", "shape", "dtype"))
-                    or spec.get("semantic") and spec["semantic"] != expected.get("semantic")
-                    or spec.get("dimensions") and spec["dimensions"] != expected.get("dimensions", [])):
+                    or spec.get("semantic") != expected["semantic"]
+                    or spec.get("dimensions", []) != expected.get("dimensions", [])):
                 raise ValueError(f"{key} 的类型、形状、单位、语义或轴顺序不符合仿真参数要求")
         current = self.rig.get_info()["current_params"]
         if operation == "set_power":
@@ -194,7 +201,8 @@ class Simulator:
         verification = dict(capture_id=check["capture_id"], readback_matches=matches, valid=valid,
                             pd_before=latest["pd"], pd_after=check["samples"]["ot_power_pd"]["value"],
                             virtual_time_s=self.rig.t_s)
-        result = dict(applied=matches and valid, readback=readback, verification=verification)
+        # 参数回读和复测有效性分别报告。复测失败不能暗示已采用的命令没有执行。
+        result = dict(applied=matches, readback=readback, verification=verification)
         if not matches:
             result["reason"] = "回读与请求不符，禁止重发"
         elif not valid:

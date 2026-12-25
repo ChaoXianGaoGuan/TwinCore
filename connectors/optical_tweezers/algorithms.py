@@ -7,7 +7,7 @@ import json
 import math
 import sys
 
-from .catalog import BRIGHTNESS, CCD, CENTERS, RATIO
+from .catalog import BRIGHTNESS, CCD, CENTERS, POWER_COMMAND, RATIO
 
 
 def definitions(port):
@@ -16,7 +16,7 @@ def definitions(port):
         dict(**common, id="optical_power", name="光镊 · PD 功率建议",
              description="用随帧功率和当前倍率估算所需倍率，仅验证虚拟设备联调。不能估计原子处阱深。",
              inputs=dict(power_pd=RATIO, power_scale=RATIO, target_pd=RATIO),
-             outputs=dict(suggested_power=RATIO)),
+             outputs=dict(suggested_power=POWER_COMMAND)),
         dict(**common, id="optical_spots", name="光镊 · 逐光斑特征",
              description="按参考格点坐标计算 15×15 区域的背景扣除积分和光斑质心。结果属于 CCD 成像平面。",
              inputs=dict(ccd=CCD, targets=CENTERS),

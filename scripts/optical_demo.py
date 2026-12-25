@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import uvicorn
 
 from connectors.algorithms.client import infer
+from connectors.optical_tweezers.catalog import PARAMETERS
 from connectors.optical_tweezers.demo import Demo
 from connectors.optical_tweezers.worker import MissingSDK, algorithm_service, instrument, training_service
 from twin_app.config import Settings
@@ -32,6 +33,8 @@ class Session(BaseModel):
 
 
 def _wrap(workbench, demo, train=None):
+    workbench.state.optical_demo = True
+
     @asynccontextmanager
     async def lifespan(_):
         # 直接调用本次演示应用的标准 API，不会误向占用同端口的已有服务写入。
@@ -82,7 +85,8 @@ def demo_app(sdk_python=None, *, algorithm_port=None, with_training_example=Fals
                 service_port, train = extra.enter_context(training_service(sdk_python))
                 allowed += (service_port,)
             settings = Settings(db=str(Path(directory) / "example.sqlite3"), algorithm_ports=allowed)
-            yield _wrap(create_app(settings, simulate=demo.simulate, infer=infer), demo, train)
+            workbench = create_app(settings, simulate=demo.simulate, infer=infer, operations=PARAMETERS)
+            yield _wrap(workbench, demo, train)
 
 
 class DemoServer(uvicorn.Server):

@@ -10,13 +10,13 @@ import pytest
 
 from connectors.algorithms.client import infer
 from connectors.optical_tweezers.algorithms import definitions, predict
-from connectors.optical_tweezers.catalog import CHANNELS, RATIO, SOURCE, WEIGHTS, ZERNIKE, catalog
+from connectors.optical_tweezers.catalog import CHANNELS, PARAMETERS, POWER_COMMAND, RATIO, SOURCE, catalog
 from connectors.optical_tweezers.flows import flows
 from connectors.optical_tweezers.rig import MAX_ACTIONS, Simulator
 from connectors.optical_tweezers.worker import MissingSDK, algorithm_service, instrument
 from twin_app.domain.flow_graph import compile_plan
 from twin_app.domain.pipeline import Algorithm, Pipeline
-from twin_app.domain.signals import SignalConfig
+from twin_app.domain.signals import DataSpec, SignalConfig
 
 
 def wire(dtype, shape, raw):
@@ -49,6 +49,33 @@ def test_model_and_pipeline_definitions_support_only_label_use_of_truth():
             assert graph.params[graph.action.id].mode == "review"
     with pytest.raises(ValueError):
         catalog(empty | {"nodes": [1]})
+
+
+@pytest.mark.parametrize("transform", ["direct", "window", "formula", "convert", "write"])
+def test_estimate_cannot_be_relabelled_as_a_power_command(transform):
+    operations = {op: {key: DataSpec(**spec) for key, spec in fields.items()}
+                  for op, fields in PARAMETERS.items()}
+    estimate = dict(RATIO, semantic="relative_depth_estimate")
+    signals = {"measured": SignalConfig(value_type="number", source_id="lab", data_spec=RATIO),
+               "stored": SignalConfig(value_type="number", source_id="pipeline", data_spec=RATIO)}
+    algorithm = Algorithm(id="estimate", version="1", name="估计", endpoint="http://127.0.0.1:19023/predict",
+                          inputs={"x": RATIO}, outputs={"y": estimate})
+    nodes = [dict(id="source", op="signal", params=dict(node_id="measured")),
+             dict(id="model", op="model", params=dict(model_id="estimate", version="1"),
+                  inputs={"x": {"node": "source"}})]
+    ref = {"node": "model", "port": "y"}
+    if transform == "write":
+        nodes = [dict(id="saved", op="signal", params=dict(node_id="stored"))]
+        ref = {"node": "saved"}
+    elif transform != "direct":
+        config = {"window": dict(method="mean", size=1), "formula": dict(expression="x", unit="1"),
+                  "convert": dict(unit="1")}
+        nodes.append(dict(id="converted", op=transform, params=config[transform], inputs={"x": ref}))
+        ref = {"node": "converted"}
+    nodes.append(dict(id="action", op="action", inputs=dict(power_scale=ref), params=dict(operation="set_power")))
+    flow = Pipeline(id="test", name="错误操作建议", nodes=nodes)
+    with pytest.raises(ValueError, match="power_scale"):
+        compile_plan(flow, dict(signals=signals), {("estimate", "1"): algorithm}, operations=operations)
 
 
 @pytest.mark.parametrize("bad", [0, -1, True, float("nan"), float("inf"), "1"])
@@ -96,7 +123,7 @@ def test_uncertain_readback_does_not_release_the_same_operation_for_retry():
     rig.session_id = "s"
     rig.action_count = MAX_ACTIONS
     rig.latest_fast = dict(capture_id="c", taken=time.monotonic(), pd=0.97)
-    context = dict(session_id="s", capture_id="c", parameter_specs=dict(power_scale=RATIO))
+    context = dict(session_id="s", capture_id="c", parameter_specs=dict(power_scale=POWER_COMMAND))
     request = ("set_power", {"power_scale": 1.03}, "request", context)
     with pytest.raises(ValueError, match="上限"):
         rig.apply(*request)
@@ -118,13 +145,30 @@ def test_uncertain_readback_does_not_release_the_same_operation_for_retry():
     assert rig.latest_fast is None
 
 
+def test_invalid_verification_preserves_confirmed_parameter_application():
+    rig = Simulator(None)
+    rig.rig = Mock(seq_state_flag="idle_no_atom", t_s=42)
+    rig.rig.get_info.side_effect = [dict(current_params=dict(power_scale=v)) for v in (1.0, 1.03)]
+    rig.session_id, rig.action_count = "s", 0
+    rig.latest_fast = dict(capture_id="c", taken=time.monotonic(), pd=0.97)
+    rig.capture = Mock(return_value=dict(capture_id="v", context=dict(valid=False),
+                                         samples=dict(ot_power_pd=dict(value=1.01))))
+    context = dict(session_id="s", capture_id="c", parameter_specs=dict(power_scale=POWER_COMMAND))
+    request = ("set_power", {"power_scale": 1.03}, "request", context)
+    reply = rig.apply(*request)["result"]
+    assert reply["applied"] and reply["verification"]["readback_matches"]
+    assert reply["verification"]["valid"] is False
+    assert rig.apply(*request) == {"result": reply}
+    rig.rig.apply_params.assert_called_once()
+
+
 def test_sdk_power_and_slm_are_isolated_bounded_and_consume_one_current_frame():
     try:
         with instrument() as call:
             call("start", preset="thermal_slow_drift")
             fast = call("capture", kind="fast_loop", advance_s=79.95)
             context = dict(session_id=fast["session_id"], capture_id=fast["capture_id"],
-                           parameter_specs={"power_scale": RATIO})
+                           parameter_specs={"power_scale": POWER_COMMAND})
             assert fast["context"]["valid"] and fast["context"]["virtual_end_s"] == 80
             assert "source_at" not in fast["samples"]["ot_ccd"]
             assert fast["started_at"] > 1_000_000_000
@@ -132,7 +176,8 @@ def test_sdk_power_and_slm_are_isolated_bounded_and_consume_one_current_frame():
                 with pytest.raises(ValueError):
                     call("apply", operation="set_power", parameters={"power_scale": bad},
                          request_id="bad", context=context)
-            for bad in ({}, {"power_scale": dict(RATIO, unit="K")}, {"power_scale": dict(RATIO, shape=[1])},
+            for bad in ({}, {"power_scale": RATIO}, {"power_scale": dict(POWER_COMMAND, unit="K")},
+                        {"power_scale": dict(POWER_COMMAND, shape=[1])},
                         {"power_scale": dict(RATIO, semantic="relative_depth_estimate")}):
                 with pytest.raises(ValueError):
                     call("apply", operation="set_power", parameters={"power_scale": 1.03},
@@ -154,7 +199,7 @@ def test_sdk_power_and_slm_are_isolated_bounded_and_consume_one_current_frame():
 
             other = call("capture", kind="fast_loop")
             slm_context = dict(context, capture_id=other["capture_id"],
-                               parameter_specs={"weights": WEIGHTS, "zernike_coeffs": ZERNIKE})
+                               parameter_specs=PARAMETERS["apply_slm"])
             request = dict(operation="apply_slm", request_id="slm", context=slm_context)
             weights = wire("float32", [64], struct.pack("<64f", *([1.02] * 64)))
             for bad in (0.06, -4, float("nan")):
