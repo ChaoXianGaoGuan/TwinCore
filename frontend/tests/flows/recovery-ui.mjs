@@ -140,6 +140,65 @@ async function simulation({ api, publish, open, label, click, submit, text, page
   console.log('✓ 非光镊仿真仅使用普通批次，回读一致而复测无效时显示未知和原始回执')
 }
 
+async function runHistory({ page, api, open, text, click, label, follow, button }) {
+  const path = 'pipelines/invalid_check/runs'
+  const replay = async () =>
+    waitRun(api, await api(path, 'POST', { mode: 'replay', session_id: 'session' }))
+  const choices = page.locator('.flow-list .flow-choice')
+  await open('experiments')
+  await text('普通仿真')
+  await open('runs?pipeline=invalid_check')
+  await text('复测无效')
+  await page.getByText('完整参数与执行回执', { exact: true }).click()
+  // 同页链接移除了选中参数时，仍要固定当前默认首条。
+  await open('runs?pipeline=invalid_check')
+  await page.waitForURL(/pipeline=invalid_check&id=run_/)
+  const receipt = page.locator('details[open] pre').filter({ hasText: '"valid": false' })
+  await receipt.waitFor()
+  const original = page.url()
+  await replay()
+  await choices.nth(1).waitFor()
+  assert.equal(page.url(), original)
+  assert.equal(await receipt.isVisible(), true)
+  await click('最新')
+  await receipt.waitFor({ state: 'detached' })
+  for (let i = 0; i < 49; i++) await replay()
+  await open('runs?pipeline=invalid_check')
+  await label('自动刷新').uncheck()
+  await click('刷新运行记录')
+  await choices.nth(49).waitFor()
+  assert.equal(await page.getByText('仿真操作结果未知', { exact: true }).count(), 0)
+  // 翻页前有一条新运行插到最前面。旧页的第 51 条仍应恰好在下一页首行。
+  await replay()
+  await click('下一页')
+  await text('复测无效')
+  assert.equal(await choices.count(), 1)
+  await choices.first().click()
+  await page.waitForURL(/before_id=.*&id=run_/)
+  await page.reload()
+  await text('复测无效')
+  await click('上一页')
+  await choices.nth(49).waitFor()
+  await click('最新')
+  await choices.nth(49).waitFor()
+  await api('pipelines/invalid_check?version=1', 'DELETE')
+  await label('仅结果未知').check()
+  await text('仿真操作结果未知')
+  await text('复测无效')
+  await follow('查看流程版本')
+  await text('已归档 · 只读')
+  await open('runs?pipeline=invalid_check&unknown_only=1')
+  await text('仿真操作结果未知')
+  assert.equal(await label('筛选流程').inputValue(), 'invalid_check')
+  assert.match(await label('筛选流程').locator('option:checked').innerText(), /历史流程/)
+  await label('筛选流程').selectOption('generic')
+  await text('当前范围内没有结果未知的仿真操作。')
+  await label('筛选流程').selectOption('')
+  await text('复测无效')
+  assert.equal(await button('确认执行仿真').count(), 0)
+  console.log('✓ 跨页插入、回到最新、归档后按未知回执筛选，保留旧运行链接')
+}
+
 async function actionDeadline({ page, api, publish, open, label, click, button, text, submit }) {
   const action = node(
     'output',
@@ -516,6 +575,7 @@ await withDemo(
     try {
       await initialize(env)
       await simulation(env)
+      await runHistory(env)
       const clockPage = await browser.newPage({ locale: 'zh-CN' })
       clockPage.setDefaultTimeout(7000)
       clockPage.on('pageerror', (error) => problems.push(error.message))

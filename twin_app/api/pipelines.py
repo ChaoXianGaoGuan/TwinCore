@@ -90,8 +90,16 @@ def build_router(service, engine):
         return engine().submit(key, options)
 
     @router.get("/runs")
-    def runs(pipeline_id: Key | None = None, limit: int = Query(50, ge=1, le=500)):
-        return {"items": service().runs(pipeline_id, limit)}
+    def runs(pipeline_id: Key | None = None, limit: int = Query(50, ge=1, le=500),
+             before_id: Key | None = None, after_id: Key | None = None, unknown_only: bool = False):
+        rows = service().runs(pipeline_id, limit + 1, before_id=before_id, after_id=after_id,
+                              unknown_only=unknown_only)
+        # 反向翻页从锚点向新记录找。额外一行位于降序列表开头。
+        items = rows[-limit:] if after_id else rows[:limit]
+        more = len(rows) > limit
+        older = items[-1]["id"] if items and (after_id or more) else None
+        newer = items[0]["id"] if items and (before_id or (after_id and more)) else None
+        return dict(items=items, older=older, newer=newer)
 
     @router.get("/runs/{key}")
     def detail(key: Key):

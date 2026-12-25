@@ -196,9 +196,9 @@ class PipelineCommands:
             if status and status.error:
                 raise Conflict(f"来源 {config.source_id} 状态异常")
 
-    def runs(self, key, limit):
+    def runs(self, key, limit, *, before_id=None, after_id=None, unknown_only=False):
         with self._lock:
-            return self._flows.runs(key, limit)
+            return self._flows.runs(key, limit, before_id=before_id, after_id=after_id, unknown_only=unknown_only)
 
     def run(self, key):
         with self._lock:

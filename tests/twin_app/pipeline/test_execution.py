@@ -291,6 +291,8 @@ def test_uncertain_receipt_is_terminal(tmp_path, reply, status):
         route, _ = action(http)
         assert http.post(route + "/confirm").json()["status"] == status
         assert http.post(route + "/confirm").status_code == 409
+        unknown = http.get("/api/runs?unknown_only=1").raise_for_status().json()["items"]
+        assert len(unknown) == (1 if status == "unknown" else 0)
 
 
 @pytest.mark.parametrize("gate", [True, False])
@@ -314,6 +316,33 @@ def test_auto_simulation_requires_gate_and_live_mode(tmp_path, gate):
         assert len(calls) == int(gate)
 
 
+def test_unknown_receipts_are_filtered_before_paging(tmp_path):
+    with app(tmp_path / "receipts.db", simulate=lambda *_: None) as http:
+        setup_action(http)
+        expected = []
+        for i in range(3):
+            frame = f"input{i}"
+            capture(http, frame, dict(a=i))
+            route, result = action(http, frame)
+            assert http.post(route + "/confirm").json()["status"] == "unknown"
+            expected.append(result["id"])
+            run(http, mode="replay", session_id="session")
+
+        def page(index, **cursor):
+            params = dict(pipeline_id="example", limit=1, unknown_only=True, **cursor)
+            data = http.get("/api/runs", params=params).raise_for_status().json()
+            assert [r["id"] for r in data["items"]] == [expected[index]]
+            assert data["items"][0]["has_unknown_action"] is True
+            return data
+
+        head = page(2)
+        mid = page(1, before_id=head["older"])
+        last = page(0, before_id=mid["older"])
+        assert last["older"] is None and head["newer"] is None
+        mid = page(1, after_id=last["newer"])
+        assert page(2, after_id=mid["newer"]) == head
+
+
 def test_restart_never_resubmits_pending_or_uncertain(tmp_path):
     path = tmp_path / "test.db"
     with app(path, simulate=success) as http:
@@ -329,6 +358,15 @@ def test_restart_never_resubmits_pending_or_uncertain(tmp_path):
         assert http.get("/api/runs/" + executing["id"]).json()["actions"][0]["status"] == "unknown"
         assert http.post(route + "/confirm").status_code == 409
         assert http.get("/api/runs/incomplete").json()["status"] == "interrupted"
+        # 计算已成功也可能需要核对动作。拒绝的建议与中断计算都不能混进未知清单。
+        [found] = http.get("/api/runs?unknown_only=true").raise_for_status().json()["items"]
+        assert found["id"] == executing["id"] and found["status"] == "succeeded"
+        assert found["has_unknown_action"] is True
+        flags = {r["id"]: r["has_unknown_action"] for r in http.get("/api/runs").json()["items"]}
+        assert flags == {pending["id"]: False, executing["id"]: True, "incomplete": False}
+        http.delete("/api/pipelines/example?version=1").raise_for_status()
+        assert http.get("/api/runs?unknown_only=1&pipeline_id=example").json()["items"] == [found]
+        assert http.get("/api/runs?unknown_only=1&pipeline_id=other").json()["items"] == []
 
 
 def test_scheduler_consumes_new_matching_captures_once(tmp_path):

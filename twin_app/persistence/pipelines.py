@@ -6,6 +6,8 @@ import time
 from ..domain.core import Conflict, Missing
 from ..domain.pipeline import Algorithm, Pipeline
 
+_UNKNOWN_ACTION = "EXISTS (SELECT 1 FROM flow_actions a WHERE a.run_id=r.id AND a.status='unknown')"
+
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
@@ -43,6 +45,7 @@ class PipelineStore:
             );
             CREATE INDEX IF NOT EXISTS by_flow_action_run ON flow_actions(run_id);
             CREATE INDEX IF NOT EXISTS pending_actions ON flow_actions(run_id) WHERE status='pending';
+            CREATE INDEX IF NOT EXISTS unknown_actions ON flow_actions(run_id) WHERE status='unknown';
             CREATE INDEX IF NOT EXISTS taken_actions ON flow_actions(
                 json_extract(body,'$.context.capture_id'),json_extract(body,'$.operation')
             ) WHERE status IN ('executing','applied','failed','unknown');
@@ -163,13 +166,41 @@ class PipelineStore:
             self._invalidate(key, "流程已归档")
             self.db.execute("UPDATE flow_heads SET archived=1 WHERE id=?", (key,))
 
-    def runs(self, key=None, limit=50):
-        sql = "SELECT summary FROM flow_runs"
+    def _run_cursor(self, anchor, key, unknown_only):
+        cursor = self.db.execute(
+            f"SELECT created,rowid,flow,{_UNKNOWN_ACTION} FROM flow_runs r WHERE id=?", (anchor,)).fetchone()
+        if not cursor or (key and cursor[2] != key) or (unknown_only and not cursor[3]):
+            raise ValueError("运行翻页位置不在当前筛选范围，请返回最新记录")
+        return cursor[:2]
+
+    def runs(self, key=None, limit=50, *, before_id=None, after_id=None, unknown_only=False):
+        if before_id and after_id:
+            raise ValueError("翻页时只能指定一个方向")
+        source = "flow_runs r"
+        flag = _UNKNOWN_ACTION
+        if unknown_only:
+            # 未知通常很少。从局部索引取运行 ID，避免在锁内逐次扫描所有正常运行。
+            source = """(SELECT DISTINCT run_id FROM flow_actions WHERE status='unknown') u
+                        CROSS JOIN flow_runs r ON r.id=u.run_id"""
+            flag = "1"
+        conditions, values = [], []
         if key:
-            sql += " WHERE flow=?"
-        # 系统时钟分辨率可能低于提交频率，同刻按实际入队顺序显示。
-        sql += " ORDER BY created DESC,rowid DESC LIMIT ?"
-        return [json.loads(r[0]) for r in self.db.execute(sql, (key, limit) if key else (limit,))]
+            conditions.append("r.flow=?")
+            values.append(key)
+        anchor = before_id or after_id
+        if anchor:
+            # 对外只给稳定 ID。同刻按原入队顺序比较，新插到前面的记录不改变下一页起点。
+            conditions.append("(r.created,r.rowid) > (?,?)" if after_id else "(r.created,r.rowid) < (?,?)")
+            values.extend(self._run_cursor(anchor, key, unknown_only))
+        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        direction = "ASC" if after_id else "DESC"
+        query = (f"SELECT r.summary,{flag} FROM {source}{where} "
+                 f"ORDER BY r.created {direction},r.rowid {direction} LIMIT ?")
+        rows = self.db.execute(query, (*values, limit))
+        items = [dict(json.loads(summary), has_unknown_action=bool(unknown)) for summary, unknown in rows]
+        if after_id:
+            items.reverse()
+        return items
 
     def run(self, run_id):
         row = self.db.execute("SELECT summary,detail FROM flow_runs WHERE id=?", (run_id,)).fetchone()
