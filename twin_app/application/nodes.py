@@ -12,20 +12,22 @@ from ..domain.state import ConnectionState, NewNode, State
 def manual_entry(
     state: State, *, node_id: str, type_id: str, name: str, group_id: str | None,
     unit: str, value_type: str | None, connection: bool,
-    properties, source_id: str, history, display=None,
+    properties, source_id: str, history, display=None, data_spec=None, origin=None,
 ) -> NewNode:
     node = TwinNode(node_id=node_id, type_id=type_id, name=name, group_id=group_id)
     config = None
     # 只有类型策略能隐式启用测点。附加配置不能替用户决定启用可选能力。
-    if value_type is None and (unit or source_id != "manual" or history is not None or display is not None):
+    if value_type is None and (unit or source_id != "manual" or history is not None or display is not None
+                               or data_spec is not None or origin is not None):
         policy = state.core.schema.get_type(type_id).capabilities.timeseries_signal
         if policy == "optional":
-            raise ValueError("配置可选时序数据时请显式指定 value_type（number、boolean 或 string）")
+            raise ValueError("配置可选时序数据时请显式指定 value_type（number、boolean、string 或 array）")
         if policy == "disabled":
             raise ValueError("该类型没有时序数据能力")
         value_type = "number"
     if value_type is not None:
         config = SignalConfig(display=display, unit=unit, value_type=value_type, source_id=source_id,
+                              data_spec=data_spec, origin=origin,
                               history={} if history is None else history)
     return NewNode(node=node, signal=config, properties=properties or {},
                    connection=ConnectionState() if connection else None)
@@ -110,8 +112,15 @@ def edit(
     if updates:
         if key not in candidate.signals:
             raise ValueError("仅测点可以配置采样来源、历史策略和显示精度")
+        config = candidate.signals[key]
+        if "source_id" in updates and updates["source_id"] != config.source_id:
+            # 专用来源切换时保留真值标识，避免重新绑定后被当作真实测量。
+            if (config.origin in ("manual", "instrument")
+                    or (updates["source_id"] == "pipeline" and config.origin == "readback")
+                    or (config.source_id == "pipeline" and config.origin != "truth")):
+                updates["origin"] = None
         candidate.signals[key] = SignalConfig.model_validate(
-            candidate.signals[key].model_dump() | updates
+            config.model_dump() | updates
         )
     return candidate, node
 

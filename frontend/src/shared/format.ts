@@ -6,7 +6,13 @@ export const qualities: Record<string, string> = {
   stale: '过期',
   unavailable: '不可用',
 }
-export const kinds = { number: '数值', boolean: '布尔', string: '文本', waveform: '波形' }
+export const kinds = {
+  number: '数值',
+  boolean: '布尔',
+  string: '文本',
+  waveform: '波形',
+  array: '数组',
+}
 // 格式化只作用于最终展示。小量使用科学计数法，避免自动模式将非零值显示成零。
 export function formatNumber(v: number, display?: NumberDisplay | null) {
   const digits = display?.digits ?? 6
@@ -28,6 +34,8 @@ export function formatNumber(v: number, display?: NumberDisplay | null) {
 
 export function value(r?: Pick<Reading, 'value'>, display?: NumberDisplay | null) {
   if (!r) return '尚未采样'
+  if (r.value && typeof r.value === 'object')
+    return r.value.dtype + ' [' + r.value.shape.join(' × ') + ']'
   if (typeof r.value === 'number') return formatNumber(r.value, display)
   return r.value === null
     ? '—'
@@ -42,5 +50,14 @@ export const clock = (s: number) =>
 export const dateTime = (s: number) => new Date(s * 1000).toLocaleString('zh-CN', { hour12: false })
 export function local(s: number) {
   const d = new Date(s * 1000)
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, d.getMilliseconds() ? 23 : 19)
+}
+// 浏览器的日期控件最多显示毫秒。传递未编辑的采集区间时保留源时间精度。
+export function inputSeconds(text: string, original?: number) {
+  const ms = Date.parse(text)
+  if (original != null && (text === local(original) || ms === Math.trunc(original * 1000)))
+    return original
+  return ms / 1000
 }

@@ -7,6 +7,7 @@ import { condition } from '../../../shared/alarms'
 import type { activeRules } from '../pointDisplay'
 import { histories, type Entity, type Reading, type Signal } from '../../../shared/model'
 import { dateTime, kinds, qualities } from '../../../shared/format'
+import { isScalar, origins, valueUnit } from '../../../shared/dataSpec'
 
 const rulePanel = ref<HTMLElement>()
 function focusRules() {
@@ -55,7 +56,8 @@ const router = useRouter()
       <div v-for="{ alarm, rule, name } in rules" :key="alarm.id">
         <strong>{{ name }}</strong>
         <p v-if="rule">
-          {{ condition(rule) }} {{ typeof rule.threshold === 'number' ? signal.unit : '' }}
+          {{ condition(rule) }}
+          {{ typeof rule.threshold === 'number' ? valueUnit(signal.unit) : '' }}
         </p>
         <small
           >{{ dateTime(alarm.created) }} · {{ alarm.acknowledged ? '已确认' : '待确认' }}</small
@@ -67,7 +69,19 @@ const router = useRouter()
         <dt>数据类型</dt>
         <dd>{{ kinds[signal.value_type] }}</dd>
         <dt>采样来源</dt>
-        <dd>{{ signal.source_id === 'manual' ? '手工录入' : signal.source_id }}</dd>
+        <dd>
+          {{
+            signal.source_id === 'manual'
+              ? '手工录入'
+              : signal.source_id === 'pipeline'
+                ? '流程计算'
+                : signal.source_id
+          }}
+        </dd>
+        <template v-if="signal.origin">
+          <dt>产生方式</dt>
+          <dd>{{ origins[signal.origin] }}</dd>
+        </template>
         <dt>数据质量</dt>
         <dd>{{ reading ? qualities[reading.quality] : '—' }}</dd>
         <dt>测量时间</dt>
@@ -78,16 +92,21 @@ const router = useRouter()
         <dd>{{ histories[signal.history.mode] }}</dd>
       </dl>
       <button
-        v-if="signal.source_id === 'manual' && signal.value_type !== 'waveform'"
+        v-if="signal.source_id === 'manual' && isScalar(signal)"
         class="btn primary"
         @click="emit('sample')"
       >
         录入观测值
       </button>
-      <button class="btn" @click="emit('curve')">查看实时曲线</button>
-      <button v-if="signal.value_type !== 'waveform'" class="btn" @click="emit('analyze')">
-        分析当前测点
-      </button>
+      <RouterLink
+        v-if="reading?.capture_id"
+        class="btn"
+        :to="{ name: 'experiments', query: { capture: reading.capture_id } }"
+      >
+        查看采集批次
+      </RouterLink>
+      <button v-if="isScalar(signal)" class="btn" @click="emit('curve')">查看实时曲线</button>
+      <button v-if="isScalar(signal)" class="btn" @click="emit('analyze')">分析当前测点</button>
       <button
         class="text"
         @click="router.push({ name: 'instances', query: { id: current.node_id } })"
@@ -95,6 +114,7 @@ const router = useRouter()
         查看实例
       </button>
       <button
+        v-if="isScalar(signal)"
         class="text"
         @click="router.push({ name: 'rules', query: { node: current.node_id } })"
       >

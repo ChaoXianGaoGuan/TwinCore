@@ -63,6 +63,46 @@
     margin: 0 10px 15px;
   }
 }
+@media (max-width: 1150px) {
+  header {
+    gap: 12px;
+  }
+  header .model-name {
+    max-width: 16%;
+  }
+  header .section-link {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 800px) {
+  header {
+    gap: 7px;
+    padding-inline: 10px;
+  }
+  header .status {
+    display: none;
+  }
+}
+@media (max-width: 460px) {
+  header .section-link {
+    padding-inline: 3px;
+  }
+  header .platform {
+    max-width: 5em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 360px) {
+  header .brand {
+    font-size: 0;
+  }
+  header .brand svg {
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+}
 @media (max-height: 680px) and (min-width: 661px) {
   header {
     height: 46px;

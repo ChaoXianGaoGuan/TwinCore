@@ -1,17 +1,17 @@
 from collections.abc import Callable
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from pydantic import Field
 
 from ..domain.ontology import Key, Name, Record
-from ..domain.signals import LatestValue
+from ..domain.archive import SampleInput
 from ..application.service import TwinService
 
 
 class Samples(Record):
     source_id: Key
-    samples: dict[Name, LatestValue]
+    samples: dict[Name, SampleInput]
 
 
 class Connections(Record):
@@ -42,7 +42,10 @@ def build_router(service: Callable[[], TwinService]) -> APIRouter:
 
     @router.post("/api/samples/batch")
     def samples(batch: Samples):
-        skipped = service().ingest(batch.source_id, batch.samples)
+        try:
+            skipped = service().ingest(batch.source_id, batch.samples)
+        except OSError:
+            raise HTTPException(503, "观测资源写入失败，请检查本地存储") from None
         return {"accepted": len(batch.samples) - skipped, "skipped": skipped}
 
     return router

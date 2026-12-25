@@ -19,7 +19,7 @@
 - POST /api/schema/validate 接收完整草稿，返回 conflicts、removed 和无冲突时的 confirmation。removed 逐属性列出实例总数 instances 及已填写值的节点 ids。涉及已有实例的属性删除须先向用户确认，再 PUT /api/schema?confirmation=令牌 提交相同草稿。过期或范围变化返回 409，采样刷新不影响确认。
 - POST /api/nodes 创建人工节点，可传 properties 字典，如 {"diameter":25.4}。PATCH /api/nodes/{key} 支持 name、group_id（null 移至根）和 properties（整体替换，缺省保持原值）。所有节点均可编辑、移动和删除。POST /api/nodes/{key}/property 仍专用于实时观测。
 - PUT /api/relations/{rid} 新增或编辑关系，正文包含 relation_id、relation_type_id、source_id、target_id。可选 evidence 记录来源，verification 取 unverified（默认）、observed 或 confirmed。DELETE 同路径只解除关系。GET /api/nodes/{key}/relations?direction=both 查询直接关联，可选 in、out。关系类型的 source_types 和 target_types 各自默认不限，directed 默认 true。无向关系两端可互换，反向不重复建边。
-- 观测值保存 source_id、value、quality、source_at 和 collected_at。质量可为 good、bad、stale、unavailable。两个时间字段均为 UTC Unix 秒，允许小数。未采集和数值零含义不同。
+- 观测值保存 source_id、origin、value、quality、source_at、collected_at 及可选 observation_id、capture_id。质量可为 good、bad、stale、unavailable。两个时间字段均为 UTC Unix 秒，允许小数。未采集和数值零含义不同。图像和数组的 value 是资源引用，详见[实验归档与数组格式](pipeline/03-storage.md)。
 - 删除实例前调用 GET /api/nodes/{key}/delete-preview，提交 DELETE 时携带返回的 structure_revision 作为 revision 查询参数。结构变化会返回 409。历史保留，旧标识封存。
 - 告警确认不代表恢复。设备离线、异常质量、失锁和上游失败可产生告警，持续异常去重。
 
@@ -63,11 +63,13 @@ POST /api/nodes 与 PATCH /api/nodes/{key} 可传顶层 history，例如 `{"hist
 | interval | 首条非迟到观测保存。后续按 observed_at 与最近成功保存的非迟到观测比较，达到最小间隔才保存。仅此模式必填 interval_seconds，支持正数小数秒 |
 | on_change | 首条非迟到观测保存。后续 value 或 quality 与最近成功保存的非迟到观测不同才保存，不比较时间戳，不设数值死区 |
 
-策略仅影响之后的写入，不清除旧记录。重启或编辑后仍使用已有历史作为比较基准。没有新采样时不会补点。实时更新、告警判断和前端通知独立于历史筛选。
+策略仅影响之后的普通历史写入，不清除旧记录。重启或编辑后仍使用已有历史作为比较基准。没有新采样时不会补点。实时更新、告警判断、完整采集归档和前端通知独立于历史筛选。数组变化按内容摘要、类型和形状比较。
 
 ## 存储与查询
 
 template 保存模板，instances 保存结构，retired 封存已删除的 ID，samples 保存历史，incidents 保存告警。GET /api/tree 返回 template、nodes、latest、revision、structure_revision、model_id 和 source_errors。历史按插入顺序返回最近 1 至 1000 条。GET /api/alerts 返回最近 100 条。详细请求契约见运行中的 /docs。
+
+实验会话、采集批次、成员和资源索引分别保存在 model_sessions、captures、capture_samples、observation_resources。SQLite 记录平台写入时刻 recorded_at，旧历史该字段为空。文件库的数组内容位于同名 `.objects` 目录，导出数据集位于 `.datasets` 目录。备份和恢复时要同时处理数据库和这两个目录，步骤见[停机检查](pipeline/03-storage.md#停机检查与恢复)。
 
 ## 节点和能力索引
 
@@ -77,7 +79,7 @@ GET /api/tree 的 nodes 数组和创建、改名响应只包含 node_id、type_i
 |---|---|
 | property_values | 按节点、属性 ID 查询静态值，未填省略，零与假保留 |
 | relations | 按关系 ID 保存跨节点关系 |
-| signals | 测点的 source_id、value_type、unit、history 和 display |
+| signals | 测点的 source_id、origin、data_spec、兼容字段 value_type、unit，以及 history 和 display |
 | connections | 连接来源 source_id 和状态 online，null 表示未知 |
 | source_errors | 按来源 ID 保存最近一次主动报告的故障，null 表示正常 |
 | latest | 最新观测值，未采集时没有条目 |
@@ -89,19 +91,21 @@ capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两�
 
 单条创建 `POST /api/nodes` 按实体类型的时序策略处理。
 
-| 策略 | 未指定 value_type 或值为 null | 指定 number、boolean 或 string |
+| 策略 | 未指定 value_type 或值为 null | 指定 number、boolean、string 或 array |
 |---|---|---|
-| optional | 不开启。若附带非空 unit、非 manual 来源或非空历史配置，返回 422，实例不创建 | 按指定类型开启 |
+| optional | 不开启。若附带非空 unit、非 manual 来源、history、display、origin 或 data_spec 配置，返回 422，实例不创建 | 按指定类型开启 |
 | required | 自动开启 number，可指定单位、来源和历史策略 | 按指定类型开启 |
 | disabled | 不开启，拒绝额外时序配置 | 返回 422 |
 
 旧客户端如果用单位、来源或历史策略隐式启用可选数值测点，请补传 `"value_type":"number"`。例如 `{"type_id":"device","name":"功率计","value_type":"number","unit":"mW"}`。空单位、默认来源 manual 和 history=null 不会触发开启。已存在实例无需迁移。
 
-创建时 connection=true 启用可选连接。PATCH 时通过 signal 对象新增时序配置，signal=false 关闭，存在规则或观测时拒绝关闭。connection 可传布尔值。批量建模仍用 entries 中的 signal 对象明确启用。
+创建时 connection=true 启用可选连接。PATCH 时通过 signal 对象新增时序配置，signal=false 关闭，存在规则、最新值、历史或采集归档时拒绝关闭。connection 可传布尔值。批量建模仍用 entries 中的 signal 对象明确启用。
+
+array 测点必须声明固定形状的 data_spec。标量沿用原请求，服务按 number、boolean、string 分别补全 float64、bool、string 定义。旧 waveform 继续仅用于目录发现。数组不接受直接阈值比较，可先通过流程产生数值测点。
 
 ## 标准写入接口
 
-数值测点可设置可选的 `display`。POST /api/nodes 和 PATCH /api/nodes/{key} 使用顶层字段，与 history 并列。批量创建的配置位于 entries[].signal.display。GET /api/tree 从 signals[node_id].display 返回配置。旧记录没有此字段时按自动显示。PATCH 省略字段保留原配置，显式 null 清除配置。可选测点创建时仍须显式指定 value_type。布尔、文本、波形不接受非空显示配置。
+数值测点可设置可选的 `display`。POST /api/nodes 和 PATCH /api/nodes/{key} 使用顶层字段，与 history 并列。批量创建的配置位于 entries[].signal.display。GET /api/tree 从 signals[node_id].display 返回配置。旧记录没有此字段时按自动显示。PATCH 省略字段保留原配置，显式 null 清除配置。可选测点创建时仍须显式指定 value_type。布尔、文本、数组、波形不接受非空显示配置。
 
 | 配置示例 | 含义 |
 | --- | --- |
@@ -112,13 +116,17 @@ capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两�
 
 显示配置只影响读数文本。采集、变化判断、数据库原始值、告警判定、统计和曲线坐标都使用原始数值。告警触发快照保留原值。自定义显示精度可能使不同的相邻值看起来相同，必要时展开原始值。显示位数不代表仪器测量精度。
 
-创建或编辑测点可指定 source_id，缺省创建为 manual，切换来源只影响后续写入。手工录入只写 manual。来源标识使用与类型 ID 相同的格式。数据地址由外部脚本管理。
+创建或编辑测点可指定 source_id，缺省创建为 manual，切换来源只影响后续写入。手工录入只写 manual。pipeline 保留给服务内部的计算结果，外部提交该来源的采样或采集批次会返回 409。来源标识使用与类型 ID 相同的格式。数据地址由外部脚本管理。
 
 | 接口 | 约定 |
 |---|---|
 | POST /api/model/batch | 传 model_id、revision（来自 /api/tree 的 structure_revision）、entity_types、entries、rules。只追加，冲突时整批回滚。每个 entry 包含 node，可选 properties、signal 和 connection。初始规则只能指向本批新节点 |
-| GET /api/sources/{source_id}/targets | 返回 model_id、可采集标量节点 ID 数组 signals 和连接节点 ID 数组 connections |
-| POST /api/samples/batch | 传 source_id、samples，按节点 ID 提交读数。服务按批次来源写入历史，跨来源拒绝，已删除的外部目标跳过，返回 accepted、skipped |
+| GET /api/sources/{source_id}/targets | 返回 model_id、非 waveform 的测点 ID 数组 signals 和连接节点 ID 数组 connections |
+| POST /api/samples/batch | 传 source_id、samples，按节点 ID 提交独立标量或数组。跨来源拒绝，已删除的外部目标跳过，返回 accepted、skipped。传输批次不创建采集归档 |
+| POST /api/sessions | 按稳定 session_id 创建实验会话。可通过 POST /api/sessions/{session_id}/close 结束 |
+| POST /api/captures | 按稳定 capture_id 一次提交完整采集批次及成员，可关联活动会话。缺少成员、来源冲突或资源写入失败时整批拒绝 |
+| GET /api/sessions、GET /api/captures | 分页查询，路径后附标识可获取详情。采集详情包含 samples 和采集时的 signals 定义 |
+| GET /api/resources/{resource_id} | 校验并下载小端、C 顺序的原始数组字节 |
 | POST /api/connections/batch | 传 source_id、states（节点 ID 到布尔值或 null 的映射），仅变化时提交 |
 | PUT /api/sources/{source_id}/status | 传 error，非空文本表示异常，null 表示恢复，每个来源独立告警，可带正有限数 timeout_seconds |
 

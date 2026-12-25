@@ -1,12 +1,26 @@
 # TwinCore
 
-TwinCore 包含一个可离线运行的数字孪生工作台和一个独立的酷原 v2.1 本地模拟器。工作台支持独立实体类型、嵌套组合和跨节点关系，独立测点支持手工采样、曲线和告警。
+TwinCore 包含可离线运行的数字孪生工作台、酷原 v2.1 本地模拟器和光镊阵列隔离演示。工作台支持独立实体类型、嵌套组合、跨节点关系、测点采集、监控与告警。通过流程画布可以把历史数据制成训练集、接入外部算法，并把结果交给后续计算或隔离仿真。
 
 正式前端设计基线为 [V2.1](docs/twin/prototypes/TwinCore-V2.1.html)。根路径使用 [Vue 工作台](frontend/README.md) 通过同一后端提供实例管理、实体类型、关系类型、关系建模、实时监控、历史分析、告警记录和告警规则。离线原型见[版本记录与复测方法](docs/twin/prototypes/README.md)。
 
 [后端架构演进设计文档](docs/twin/backend-evolution.md) · [V2.1 后端开发需求](docs/twin/v2.1-backend-requirements.md) · [后端冗余字段与过度设计专项审查](docs/twin/backend-field-review.md)
 
-课题对接参考 · [中性原子光镊阵列闭环稳控：原始资料、可行性与功能缺口](docs/integrations/optical-tweezers/README.md)
+## 先看一轮光镊阵列演示
+
+在已配好项目虚拟环境和 NumPy、SciPy 的机器上，从仓库根目录运行下方命令。首次使用见[环境准备](docs/integrations/optical-tweezers/README.md#当前可运行的独立演示)。
+
+```powershell
+.\scripts\start-optical-demo.ps1 -WithTrainingExample -OpenBrowser
+```
+
+1. 在[流程编排](http://127.0.0.1:8012/#/pipelines)查看留出帧和外部网络的离线、在线推理结果。点「推理画布」检查三项特征。打开[功率稳控画布](http://127.0.0.1:8012/#/pipelines?id=optical_control)另看功率建议如何分别连接计算测点和仿真操作。
+2. 在[运行记录](http://127.0.0.1:8012/#/runs)核对最新建议，确认仿真后对照实际回读和复测 PD。若已过期，到[实验归档](http://127.0.0.1:8012/#/experiments)再采一帧快环 CCD。
+3. 在[数据集](http://127.0.0.1:8012/#/datasets)下载 5 行训练样本和原图，或从数据集复用特征生成推理草稿。另有[工作台外训练小网络并接回推理的示例](examples/optical_training/README.md)。
+
+省略 `-WithTrainingExample` 时跳过外部网络示例，直接打开功率画布。**演示仅操作本次创建的虚拟台。** 它使用新建临时库，退出后清理。要保留训练包请在退出前下载。真实设备控制尚未接入。普通工作台不会向仿真台或真实设备下发动作。
+
+[流程工作台指南](docs/twin/pipeline/README.md) · [光镊案例验收](connectors/optical_tweezers/README.md) · [原始交付与协议差异](docs/integrations/optical-tweezers/README.md)
 
 ## 启动孪生工作台
 
@@ -39,6 +53,8 @@ npm.cmd --prefix frontend run build
 - 删除已有类型的属性时会先显示受影响实例及待删除值数量。
 - 仅供可信本机单进程运行。实时值接收成功后，历史存储和告警引擎各自提交。失败批次不会自动重放。点击顶部状态按钮查看数据库所在分区、订阅者失败次数和受影响样本数。磁盘不足时会显示提示，告警引擎也会记录系统告警。
 - 磁盘剩余空间低于 20、5、1 GiB 时依次提醒、警告、严重警告。可用环境变量 TWIN_DISK_THRESHOLDS_GIB 按从小到大设置，例如 `1,5,20`。提醒不会停止采集或清理数据。
+- 普通测点无需会话即可制作训练表。带图像、数组和随帧读数的实验可按[采集批次](docs/twin/pipeline/03-storage.md)完整归档。已有数据库升级前请停机备份。备份须同时保留数据库、同名 `.objects` 与 `.datasets` 目录。
+- 外部推理服务的本机端口由 `TWIN_ALGORITHM_PORTS` 显式允许，默认关闭。标准启动脚本使用 `scripts.workbench:app` 注入推理客户端。详见[算法端口与试算](docs/twin/pipeline/04-computation.md)。
 
 [架构](docs/twin/architecture.md) · [模型](docs/twin/data-model.md) · [开发](docs/twin/development.md) · [测试](docs/twin/testing.md)
 

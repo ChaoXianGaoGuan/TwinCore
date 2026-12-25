@@ -21,6 +21,7 @@ import { useHealth } from '../../../shared/stores/useHealth'
 import { activeRules, pointDisplay } from '../pointDisplay'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { histories } from '../../../shared/model'
+import { isScalar } from '../../../shared/dataSpec'
 import { dateTime, clock } from '../../../shared/format'
 import type { Alarm } from '../../../shared/alarms'
 import { readViews } from '../monitor'
@@ -184,9 +185,7 @@ watch(
   },
   { immediate: true },
 )
-const scalar = computed(() =>
-  ids.value.filter((k) => data.value.signals[k].value_type !== 'waveform'),
-)
+const scalar = computed(() => ids.value.filter((k) => isScalar(data.value.signals[k])))
 const {
   state: analysis,
   generation,
@@ -208,6 +207,7 @@ function setCurve(id: string) {
   expanded.value = false
 }
 function show(id: string) {
+  if (!scalar.value.includes(id)) return
   curve.value = id
   pin.value = false
   expanded.value = true
@@ -403,7 +403,15 @@ async function inspectRules(id: string) {
               <div class="metric">
                 <MeasurementValue :reading="twin.readings.get(id)" :signal="data.signals[id]" />
               </div>
-              <Trend mini :rows="spark(id)" :start="now - 900" :end="now" :label="name(id)" />
+              <small v-if="data.signals[id].value_type === 'array'">选中后查看原始数组</small>
+              <Trend
+                v-else
+                mini
+                :rows="spark(id)"
+                :start="now - 900"
+                :end="now"
+                :label="name(id)"
+              />
               <button
                 v-if="state(id).summary"
                 class="rule-summary"
@@ -434,14 +442,14 @@ async function inspectRules(id: string) {
             <small>单击查看详情 · 双击展开曲线</small><span class="spacer" /><button
               class="text"
               :disabled="!group.some((k) => scalar.includes(k))"
-              title="仅分析标量测点，跳过波形目录"
+              title="仅分析标量测点，跳过波形目录和数组"
               @click="analyze(group)"
             >
               分析整个范围
             </button>
           </div>
           <LiveChart
-            v-if="curve && data.signals[curve]"
+            v-if="curve && scalar.includes(curve)"
             v-model:pin="pin"
             v-model:expanded="expanded"
             v-model:stamp="stamp"

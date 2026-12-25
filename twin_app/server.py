@@ -11,7 +11,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .api import alarms, ingestion, model, system
+from .api import alarms, archive, ingestion, model, pipelines, system
+from .application.execution import Execution
 from .api import monitor as monitor_api
 from .config import Settings
 from .application.reads import ReadQueries
@@ -24,7 +25,7 @@ from .application.service import TwinService
 from .persistence.store import TwinStore
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, infer=None, simulate=None) -> FastAPI:
     """创建并注册工作台接口，数据库和监控任务留到应用启动时初始化。"""
     config = settings or Settings.from_env()
 
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )), gateway, diagnostics=diagnostics)
             service = app.state.service = runtime.service
             app.state.reads = runtime.reads
+            app.state.execution = Execution(service, runtime.reads, config, infer, simulate)
             monitor = StorageMonitor(config.db, config.disk_thresholds)
             service.update_storage(await asyncio.to_thread(monitor.measure))
             stop = asyncio.Event()
@@ -59,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield
             finally:
                 stop.set()
+                await asyncio.to_thread(app.state.execution.close)
                 await asyncio.gather(task, sources)
         finally:
             store.close()
@@ -95,8 +98,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     for module in (system, model, ingestion):
         app.include_router(module.build_router(service))
-    for module in (monitor_api, alarms):
+    for module in (monitor_api, alarms, archive):
         app.include_router(module.build_router(service, reads))
+    app.include_router(pipelines.build_router(service, lambda: app.state.execution))
 
     @app.websocket("/ws/live")
     async def live(ws: WebSocket):

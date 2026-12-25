@@ -18,6 +18,34 @@ if (location.hash.length > 1 && !location.hash.startsWith('#/')) {
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
+    {
+      path: '/pipelines',
+      component: () => import('./modules/flows/FlowWorkspace.vue'),
+      meta: { flows: true },
+      children: [
+        {
+          path: '',
+          name: 'pipelines',
+          component: () => import('./modules/flows/pages/Pipelines.vue'),
+        },
+        {
+          path: '/experiments',
+          name: 'experiments',
+          component: () => import('./modules/flows/pages/Experiments.vue'),
+        },
+        {
+          path: '/algorithms',
+          name: 'algorithms',
+          component: () => import('./modules/flows/pages/Algorithms.vue'),
+        },
+        {
+          path: '/datasets',
+          name: 'datasets',
+          component: () => import('./modules/flows/pages/Datasets.vue'),
+        },
+        { path: '/runs', name: 'runs', component: () => import('./modules/flows/pages/Runs.vue') },
+      ],
+    },
     { path: '/alerts', name: 'alerts', component: Alerts },
     { path: '/rules', name: 'rules', component: Alerts },
     { path: '/live', name: 'live', component: Monitor },

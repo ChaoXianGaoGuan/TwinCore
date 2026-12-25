@@ -7,14 +7,16 @@ from pydantic import Field
 from ..domain.alerts import AlarmRule
 from ..domain.core import Group, Relation
 from ..domain.ontology import RelationType, EntityType, Key, Name, Record, Scalar, TwinSchema
-from ..domain.signals import HistoryPolicy, NumberDisplay
+from ..domain.signals import DataSpec, HistoryPolicy, NumberDisplay, Origin
 from ..domain.state import NewNode
 from ..application.service import TwinService
 
 
 class ManualSignal(Record):
     unit: str = ""
-    value_type: Literal["number", "boolean", "string"] = "number"
+    value_type: Literal["number", "boolean", "string", "array"] = "number"
+    data_spec: DataSpec | None = None
+    origin: Origin | None = None
 
 
 class Edit(Record):
@@ -41,7 +43,9 @@ class Create(Record):
     type_id: Key
     group_id: Name | None = None
     unit: str = ""
-    value_type: Literal["number", "boolean", "string"] | None = None
+    value_type: Literal["number", "boolean", "string", "array"] | None = None
+    data_spec: DataSpec | None = None
+    origin: Origin | None = None
 
 
 class Organization(Record):

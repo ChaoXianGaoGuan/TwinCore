@@ -10,7 +10,7 @@ import HistoryDetails from '../components/HistoryDetails.vue'
 import { useTwin } from '../../../shared/stores/useTwin'
 import { histories } from '../../../shared/model'
 import { readingAt } from '../monitor'
-import { dateTime, local, qualities } from '../../../shared/format'
+import { dateTime, inputSeconds, local, qualities } from '../../../shared/format'
 import type { Analysis } from '../useAnalysis'
 import { useTrends } from '../useTrends'
 
@@ -62,8 +62,8 @@ function range(a: number, b: number, t = b) {
   version.value++
 }
 function apply(minutes?: number) {
-  const b = minutes ? Math.ceil(Date.now() / 1000) : Date.parse(to.value) / 1000
-  range(minutes ? b - minutes * 60 : Date.parse(from.value) / 1000, b)
+  const b = minutes ? Math.ceil(Date.now() / 1000) : inputSeconds(to.value, end.value)
+  range(minutes ? b - minutes * 60 : inputSeconds(from.value, start.value), b)
 }
 function shift(direction: number) {
   const delta = (end.value - start.value) * direction
@@ -113,13 +113,20 @@ watch(id, (k) => {
           </button>
         </template>
         <b>{{ ids.length }} 个测点</b><span class="spacer" />
+        <RouterLink
+          v-if="ids.length"
+          class="btn"
+          :to="{ name: 'pipelines', query: { new: 'dataset', signals: ids, start, end } }"
+        >
+          构建训练集
+        </RouterLink>
         <button class="btn" @click="apply(15)">最近 15 分钟</button>
         <button class="btn" @click="apply(60)">最近 60 分钟</button>
       </div>
       <div class="lineup range">
         <button class="btn" @click="shift(-1)">上一时段</button>
-        <input aria-label="开始时间" type="datetime-local" step="1" v-model="from" />至
-        <input aria-label="结束时间" type="datetime-local" step="1" v-model="to" />
+        <input aria-label="开始时间" type="datetime-local" step="any" v-model="from" />至
+        <input aria-label="结束时间" type="datetime-local" step="any" v-model="to" />
         <button class="btn primary" @click="apply()">应用</button>
         <button class="btn" @click="shift(1)">下一时段</button>
       </div>

@@ -1,6 +1,27 @@
 # 中性原子光镊阵列闭环稳控与 TwinCore 接入评估
 
-2026-12-25 · 依据交付资料 v1 和 TwinCore `70df309`。这里记录课题需求与接入建议，光镊连接器尚未开发。
+## 当前可运行的独立演示
+
+在仓库根目录使用 PowerShell 7、Python 3.12 和 Node.js 24。新环境先执行以下准备步骤。已有项目虚拟环境和可用的 NumPy、SciPy 时可直接执行启动命令。
+
+```powershell
+if (-not (Test-Path .\.venv\Scripts\python.exe)) { py -3.12 -m venv .venv }
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r '.\docs\integrations\optical-tweezers\v1\光镊虚拟仿真机_满血交付包_v1\requirements.txt'
+```
+
+```powershell
+.\scripts\start-optical-demo.ps1 -OpenBrowser
+```
+
+脚本构建工作台并打开[功率稳控流程](http://127.0.0.1:8012/#/pipelines?id=optical_control)。在「实验归档」比较四组场景，在「数据集」下载带原图的训练包，在「运行记录」核对功率建议、仿真回读和复测结果。演示使用临时库和本次独立启动的仿真进程，不需要运行交付包的 GUI。退出前请下载要保留的数据。
+
+要同时演示外部模型交接，在命令中加上 `-WithTrainingExample`。启动器会将本次生成的训练包交给独立进程训练，打开[四条流程和留出帧核对结果](../../twin/pipeline/README.md)。这个选项只用于临时演示。
+
+[演示验收、算法交接、只读旁听和故障处理](../../../connectors/optical_tweezers/README.md) · [接口差异](integration.md) · [流程 API](../../twin/pipeline/09-api.md)
+
+## 原始接入评估
+
+以下评估依据 2026-12-25 的交付资料 v1 和 TwinCore `70df309`，保留当时的能力边界与建议。
 
 **建议先用仿真机做一轮只读实验。** TwinCore 已能建模、显示标量、查历史和报警。加一个光镊连接器就能观察功率和温度等变化。要判断每个光阱出了什么问题，还需要图像、阵列和实验时序。要自动纠偏，还需要稳控算法和实验主控的授权与保护机制。
 

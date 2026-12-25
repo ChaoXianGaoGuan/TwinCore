@@ -43,7 +43,8 @@ def samples(
         if config.source_id != source:
             raise Conflict("禁止跨来源写入")
         config.check_sample(sample)
-        sample = sample.model_copy(update={"source_id": source})
+        # 来源和产生方式由测点配置决定，禁止采样调用方把仿真真值声明成普通输入。
+        sample = sample.model_copy(update={"source_id": source, "origin": config.origin})
         accepted[key] = sample
     late = frozenset(
         key for key, value in accepted.items() if is_late(value, latest.get(key))

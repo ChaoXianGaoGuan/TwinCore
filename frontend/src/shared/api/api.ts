@@ -3,13 +3,14 @@ export async function request<T>(
   method = 'GET',
   body?: unknown,
   signal?: AbortSignal,
+  timeoutMs = 12000,
 ): Promise<T> {
   const res = await fetch('/api/' + path, {
     method,
     cache: 'no-store',
     signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(12000)])
-      : AbortSignal.timeout(12000),
+      ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+      : AbortSignal.timeout(timeoutMs),
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: JSON.stringify(body),
   })
@@ -18,7 +19,15 @@ export async function request<T>(
   const data = await res.json()
   if (!res.ok) {
     const reason = data.detail
-    throw Error(Array.isArray(reason) ? reason.map((e) => e.msg).join('；') : reason || '请求失败')
+    throw Error(
+      Array.isArray(reason)
+        ? reason
+            .map((e) => [e.loc?.slice(1).join('.'), e.msg].filter(Boolean).join(' · '))
+            .join('；')
+        : typeof reason === 'object' && reason
+          ? JSON.stringify(reason)
+          : reason || '请求失败',
+    )
   }
   return data
 }

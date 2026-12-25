@@ -18,6 +18,7 @@ from ..domain.core import Group, Relation, TwinCore, TwinNode
 from ..domain.signals import LatestValue, SignalConfig
 from ..domain.state import ConnectionState, State
 from ..domain.ontology import TwinSchema
+from .archive import ArchiveStore
 
 
 class TwinStore:
@@ -64,9 +65,13 @@ class TwinStore:
             self.db.execute("INSERT OR IGNORE INTO model VALUES(1,?)", (uuid4().hex,))
             self._prepare_timeline()
         self.model_id = self.db.execute("SELECT uid FROM model").fetchone()[0]
+        self.archive = ArchiveStore(self.db, self.path)
 
     def _prepare_timeline(self):
         """一次性规范化旧库时间。样本与告警证据使用相同的派生时间，迁移与建索引同事务。"""
+        # 旧样本缺少本机写入时刻，不能用源测量时间冒充当时已可获得。
+        if not any(row["name"] == "recorded_at" for row in self.db.execute("PRAGMA table_info(samples)")):
+            self.db.execute("ALTER TABLE samples ADD COLUMN recorded_at REAL")
         for table in ("samples", "incident_samples"):
             if any(row["name"] == "timeline_at" for row in self.db.execute(f"PRAGMA table_xinfo({table})")):
                 continue
@@ -92,6 +97,9 @@ class TwinStore:
                      ELSE json_extract(body,'$.collected_at') END) VIRTUAL""")
         self.db.execute("DROP INDEX IF EXISTS by_capture")
         self.db.execute("CREATE INDEX IF NOT EXISTS by_observation ON samples(node,timeline_at,seq)")
+        # 回放需要同时尊重采集和入库时刻。按实际可用时间建索引，避免每页重排整段历史。
+        self.db.execute("""CREATE INDEX IF NOT EXISTS by_replay
+                           ON samples(node,max(timeline_at,recorded_at),seq) WHERE late=0""")
         self.db.execute("""CREATE INDEX IF NOT EXISTS by_identity ON samples(
             node,json_extract(body,'$.source_id'),json_extract(body,'$.observation_id'))
             WHERE json_extract(body,'$.observation_id') IS NOT NULL AND json_extract(body,'$.quality')='good'""")
@@ -217,10 +225,11 @@ class TwinStore:
 
     def save_samples(self, samples: dict[str, LatestValue], late: frozenset[str]):
         """将已筛选的历史批次写入同一事务，保留迟到标记。"""
+        recorded_at = self.archive.next_recorded_at()
         with self.db:
             self.db.executemany(
-                "INSERT INTO samples(node,body,late) VALUES(?,?,?)",
-                ((key, sample.model_dump_json(), key in late)
+                "INSERT INTO samples(node,body,late,recorded_at) VALUES(?,?,?,?)",
+                ((key, sample.model_dump_json(), key in late, recorded_at)
                  for key, sample in samples.items()),
             )
 

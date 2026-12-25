@@ -4,14 +4,18 @@ import { request } from '../api/api'
 import { useTwin } from '../stores/useTwin'
 import { histories, propertyPayload, type Entity, type Signal } from '../model.ts'
 import NumberDisplayFields from './NumberDisplayFields.vue'
-import type { NumberDisplay } from '../model'
+import type { DataSpec, NumberDisplay } from '../model'
 import Panel from './Panel.vue'
+import SpecEditor from './SpecEditor.vue'
+import { specFields, parseSpec, specLabel, origins } from '../dataSpec'
 const props = defineProps<{
   mode: 'new' | 'edit' | 'sample' | 'delete'
   focus?: Entity
   preset?: string
   groupId?: string
   measure?: boolean
+  computedSignal?: boolean
+  computedSpec?: DataSpec
 }>()
 const emit = defineEmits<{ close: []; done: [id: string] }>()
 const store = useTwin()
@@ -24,7 +28,8 @@ const title = { new: '新建实例', edit: '编辑实例', sample: '录入观测
 const action = { new: '创建实例', edit: '保存实例', sample: '提交观测', delete: '确认删除' }
 const name = ref(old?.name ?? '')
 const types = Array.from(index.types.values()).filter(
-  (t) => !props.measure || t.capabilities.timeseries_signal !== 'disabled',
+  (t) =>
+    (!props.measure && !props.computedSignal) || t.capabilities.timeseries_signal !== 'disabled',
 )
 const typeId = ref(old?.type_id ?? props.preset ?? types[0].type_id)
 const type = computed(() => index.types.get(typeId.value)!)
@@ -44,8 +49,22 @@ const signal = old ? existing : undefined
 const values = ref<Record<string, unknown>>({ ...(old ? base.property_values[id] : {}) })
 const enabled = ref(false),
   connection = ref(false)
-const kind = ref<Signal['value_type']>(signal?.value_type ?? 'number')
-const unit = ref(signal?.unit ?? '')
+const initialType = props.computedSpec?.shape.length
+  ? 'array'
+  : props.computedSpec?.dtype === 'bool'
+    ? 'boolean'
+    : props.computedSpec?.dtype === 'string'
+      ? 'string'
+      : 'number'
+const kind = ref<Signal['value_type']>(signal?.value_type ?? initialType)
+const source = ref<'manual' | 'pipeline' | 'external'>(props.computedSignal ? 'pipeline' : 'manual')
+const sourceId = ref('')
+const origin = ref<NonNullable<Signal['origin']>>('instrument')
+const arraySpec = ref(specFields(signal?.data_spec ?? props.computedSpec))
+watch(kind, (k) => {
+  if (!signal && k === 'array' && source.value === 'manual') source.value = 'external'
+})
+const unit = ref(signal?.unit ?? props.computedSpec?.unit ?? '')
 const display = ref<NumberDisplay>(signal?.display ?? { mode: 'auto' })
 const historyMode = ref(signal?.history.mode ?? 'all')
 const seconds = ref(signal?.history.interval_seconds ?? 5)
@@ -80,7 +99,7 @@ watch(
     connection.value =
       (!!old && Object.hasOwn(base.connections, id)) ||
       t.capabilities.connection_status === 'required'
-    if (props.measure) enabled.value = true
+    if (props.measure || props.computedSignal) enabled.value = true
     measurement.value = choices.value.length === 1 ? choices.value[0].relation_type_id : ''
   },
   { immediate: true },
@@ -137,9 +156,23 @@ async function submit() {
     if (connection.value !== Boolean(old && Object.hasOwn(base.connections, id)))
       payload.connection = connection.value
     if (enabled.value) {
-      const config = {
+      const channel = source.value === 'external' ? sourceId.value.trim() : source.value
+      const config: Record<string, unknown> = {
         value_type: kind.value,
         unit: kind.value === 'number' ? unit.value.trim() : '',
+      }
+      if (!old) {
+        if (source.value === 'external' && (!channel || ['manual', 'pipeline'].includes(channel)))
+          throw Error('请选择有效的独立来源 ID')
+        if (source.value !== 'manual')
+          Object.assign(config, {
+            source_id: channel,
+            origin: source.value === 'pipeline' ? 'estimate' : origin.value,
+          })
+        if (kind.value === 'array') {
+          config.data_spec = parseSpec(arraySpec.value, true)
+          config.unit = arraySpec.value.unit.trim()
+        }
       }
       if (!old) Object.assign(payload, config)
       else if (!signal) payload.signal = config
@@ -164,7 +197,7 @@ async function submit() {
 </script>
 <template>
   <Panel
-    :title="measure ? '新建关联测点' : title[mode]"
+    :title="computedSignal ? '新建计算测点' : measure ? '新建关联测点' : title[mode]"
     :action="action[mode]"
     :danger="mode === 'delete'"
     :busy="store.busy || pending"
@@ -293,16 +326,37 @@ async function submit() {
         ><input
           type="checkbox"
           v-model="enabled"
-          :disabled="measure || type.capabilities.timeseries_signal !== 'optional'"
+          :disabled="
+            measure || computedSignal || type.capabilities.timeseries_signal !== 'optional'
+          "
         />时序数据</label
       >
       <template v-if="enabled">
+        <label v-if="!old"
+          >采样来源
+          <select v-model="source" :disabled="computedSignal">
+            <option value="manual" :disabled="kind === 'array'">手工录入</option>
+            <option value="pipeline">流程计算</option>
+            <option value="external">外部采集</option>
+          </select>
+        </label>
+        <div class="fields" v-if="!old && source === 'external'">
+          <label
+            >来源 ID<input v-model="sourceId" required placeholder="与连接器一致" maxlength="64"
+          /></label>
+          <label
+            >产生方式<select v-model="origin">
+              <option v-for="(label, k) in origins" :key="k" :value="k">{{ label }}</option>
+            </select></label
+          >
+        </div>
         <div class="fields">
           <label
             >测点数据类型<select v-model="kind" :disabled="!!signal">
               <option value="number">数值</option>
               <option value="boolean">布尔</option>
               <option value="string">文本</option>
+              <option v-if="!old || kind === 'array'" value="array">数组或图像</option>
               <option v-if="kind === 'waveform'" value="waveform">波形</option>
             </select></label
           >
@@ -310,6 +364,10 @@ async function submit() {
             >单位<input v-model="unit" :disabled="!!signal" placeholder="可留空"
           /></label>
         </div>
+        <SpecEditor v-if="!old && kind === 'array'" v-model="arraySpec" array />
+        <p v-if="signal?.data_spec" class="hint">
+          {{ specLabel(signal.data_spec) }} · {{ signal.source_id }}
+        </p>
         <NumberDisplayFields
           v-if="kind === 'number'"
           v-model="display"
@@ -331,7 +389,13 @@ async function submit() {
         /></label>
         <p class="hint">
           {{
-            signal ? '已有测点保留原数据类型、单位和来源。' : '保存后可在测点快照中录入第一条观测。'
+            signal
+              ? '已有测点保留原数据类型、单位和来源。'
+              : source === 'pipeline'
+                ? '在流程编排中添加写入测点，绑定到此实例。'
+                : source === 'external'
+                  ? '通过相同来源 ID 的采集程序写入。'
+                  : '保存后可在测点快照中录入第一条观测。'
           }}
         </p>
       </template>

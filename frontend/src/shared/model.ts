@@ -27,13 +27,29 @@ export interface Edge extends EdgeDraft {
 export function relationPayload(draft: EdgeDraft, original?: Edge): EdgeDraft {
   return original ? { ...original, ...draft } : draft
 }
+export type DType = 'bool' | 'string' | 'uint8' | 'uint16' | 'int32' | 'float32' | 'float64'
+export interface DataSpec {
+  dtype: DType
+  shape: number[]
+  unit?: string
+  semantic?: string | null
+  dimensions?: string[]
+}
+export interface ArrayResource {
+  resource_id: string
+  dtype: DType
+  shape: number[]
+  nbytes: number
+}
 export interface Reading {
   source_id: string
   source_at: number | null
   observation_id?: string | null
+  origin?: Signal['origin']
+  capture_id?: string | null
   timeline_at?: number
   late?: boolean
-  value: string | number | boolean | null
+  value: string | number | boolean | ArrayResource | null
   quality: string
   collected_at: number
 }
@@ -263,7 +279,9 @@ export interface NumberDisplay {
 export interface Signal {
   display?: NumberDisplay | null
   unit: string
-  value_type: 'number' | 'boolean' | 'string' | 'waveform'
+  value_type: 'number' | 'boolean' | 'string' | 'waveform' | 'array'
+  data_spec?: DataSpec | null
+  origin?: 'instrument' | 'readback' | 'statistic' | 'calibration' | 'estimate' | 'truth' | 'manual'
   source_id: string
   history: { mode: 'all' | 'disabled' | 'interval' | 'on_change'; interval_seconds: number | null }
 }

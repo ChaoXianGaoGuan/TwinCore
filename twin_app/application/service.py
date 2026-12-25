@@ -12,6 +12,7 @@ from types import MappingProxyType
 from uuid import uuid4
 
 from ..domain.alerts import AlarmRule
+from ..domain.archive import SampleInput
 from ..domain.core import Conflict, Missing, Relation, TwinNode
 from ..domain.signals import LatestValue
 from ..domain.state import NewNode, State
@@ -23,15 +24,18 @@ from ..domain.ontology import EntityType, TwinSchema
 from ..persistence.store import TwinStore
 from . import groups as grouping, ingestion, nodes, relations, rules
 from . import schema as templates
+from .archive import ArchiveCommands
+from .pipelines import PipelineCommands
 from .changes import plan_changes
 
 
-class TwinService:
+class TwinService(ArchiveCommands, PipelineCommands):
     def __init__(self, store: TwinStore, default: TwinSchema, bus: EventBus, *, lock=None):
         """恢复结构与实时读数，具体订阅关系由启动入口装配。"""
         self.store = store
         self._lock = threading.RLock() if lock is None else lock
         self._state = store.restore(default)
+        self._init_pipelines()
         self._latest = {}
         for key, config in self._state.signals.items():
             if config.history.mode == "disabled":
@@ -178,6 +182,8 @@ class TwinService:
         display=None,
         target_id=None,
         measurement_type=None,
+        data_spec=None,
+        origin=None,
     ) -> TwinNode:
         """创建人工节点并按类型配备能力，拒绝重复或已封存的标识。"""
         with self._writing():
@@ -185,6 +191,7 @@ class TwinService:
                 self._state, node_id=node_id or uuid4().hex, type_id=type_id, name=name, group_id=group_id,
                 unit=unit, value_type=value_type, connection=connection, properties=properties,
                 source_id=source_id, history=history, display=display,
+                data_spec=data_spec, origin=origin,
             )
             edges = []
             if target_id is not None:
@@ -222,7 +229,7 @@ class TwinService:
         with self._writing():
             candidate, node = nodes.edit(
                 self._state, key, fields, latest=self._latest,
-                has_history=lambda: bool(self.store.history(key, 1)),
+                has_history=lambda: bool(self.store.history(key, 1)) or self.store.archive.has_samples(key),
             )
             if set(fields) == {"group_id"}:
                 self._commit(candidate, (), "groups", event_key=key)
@@ -297,20 +304,22 @@ class TwinService:
             candidate = rules.delete(self._state, rule_id)
             self._commit(candidate, (), "rules", event_key=rule_id)
 
-    def ingest(self, source: str, batch: dict[str, LatestValue]) -> int:
+    def ingest(self, source: str, batch: dict[str, LatestValue | SampleInput], *, internal=False) -> int:
         """校验整批读数、更新实时值并通知订阅者，返回跳过数量。订阅失败不撤销实时值。"""
-        with self._writing():
-            accepted, late = ingestion.samples(self._state, source, batch, self._order)
-            if accepted:
-                for key, sample in accepted.items():
-                    if key in late:
-                        continue
-                    previous = self._order.get(key)
-                    if previous is None or not sample.repeats(previous):
-                        self._order[key] = sample
-                    self._latest[key] = sample
-                self._publish("samples", SamplesUpdated(source, MappingProxyType(accepted), late))
-            return len(batch) - len(accepted)
+        accepted = self._accept_observations(source, batch, internal=internal)
+        return len(batch) - len(accepted)
+
+    def _publish_observations(self, source, accepted, late):
+        """调用方持服务锁，所需采集归档和二进制资源已提交。"""
+        if accepted:
+            for key, sample in accepted.items():
+                if key in late:
+                    continue
+                previous = self._order.get(key)
+                if previous is None or not sample.repeats(previous):
+                    self._order[key] = sample
+                self._latest[key] = sample
+            self._publish("samples", SamplesUpdated(source, MappingProxyType(accepted), late))
 
     def history(self, key: str, limit: int, *, include_late=False):
         """按采样写入顺序返回最近若干条已保存记录，最早的排在前面。"""

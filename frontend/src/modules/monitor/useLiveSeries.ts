@@ -53,7 +53,7 @@ export function useLiveSeries(curve: Ref<string>, history: Ref<boolean>, group: 
       clean(() => (stale = true))
       saved.value = []
       loadError.value = ''
-      if (!id || h) return
+      if (!id || h || data.value.signals[id]?.value_type === 'array') return
       try {
         const res = await request<Page<Reading>>(
           'signals/' +
@@ -85,7 +85,7 @@ export function useLiveSeries(curve: Ref<string>, history: Ref<boolean>, group: 
       let cancelled = false
       clean(() => (cancelled = true))
       if (h) return
-      const jobs = keys.slice(0, 12)
+      const jobs = keys.slice(0, 12).filter((id) => data.value.signals[id]?.value_type !== 'array')
       const result = new Map<string, Reading[]>()
       async function work() {
         while (jobs.length && !cancelled) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import PlatformHealth from './shared/components/PlatformHealth.vue'
 import { useAlarms } from './shared/stores/useAlarms'
-import { Bell, Box, RefreshCw, MonitorDot } from 'lucide-vue-next'
+import { Bell, Box, RefreshCw, MonitorDot, Workflow } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 const route = useRoute()
@@ -26,10 +26,17 @@ start()
     <span class="model-name">{{ data?.template.name }}</span>
     <button
       class="section-link"
-      :class="{ active: !monitoring && !alarmPage }"
+      :class="{ active: !monitoring && !alarmPage && !route.meta.flows }"
       @click="$router.push({ name: 'instances', query: { id: twin.selected || undefined } })"
     >
       <Box />模型
+    </button>
+    <button
+      class="section-link"
+      :class="{ active: route.meta.flows }"
+      @click="$router.push('/pipelines')"
+    >
+      <Workflow />流程
     </button>
     <button class="section-link" :class="{ active: monitoring }" @click="$router.push('/live')">
       <MonitorDot />监控

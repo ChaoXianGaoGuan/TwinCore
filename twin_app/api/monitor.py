@@ -39,8 +39,7 @@ def build_router(service: Callable[[], TwinService], reads: Callable[[], ReadQue
     @router.post("/api/nodes/{key}/property")
     def write(key: str, payload: Observation):
         sample = LatestValue(**payload.model_dump(), collected_at=time.time())
-        service().ingest("manual", {key: sample})
-        return sample
+        return service().record_manual(key, sample)
 
     # 返回已采集测点的最新值索引，未采集的节点没有条目。
     @router.get("/api/signals/latest")

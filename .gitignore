@@ -4,6 +4,12 @@ __pycache__/
 .pytest_cache/
 .test-tmp/
 runtime_data/
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.objects/
+*.datasets/
 .env
 .env.*
 *.log

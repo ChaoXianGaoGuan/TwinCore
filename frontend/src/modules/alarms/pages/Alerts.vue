@@ -19,7 +19,7 @@ const points = computed(() =>
   [...index.value.nodes.values()].filter(
     (n) =>
       Object.hasOwn(twin.data!.signals, n.node_id) &&
-      twin.data!.signals[n.node_id].value_type !== 'waveform',
+      !['waveform', 'array'].includes(twin.data!.signals[n.node_id].value_type),
   ),
 )
 const scope = ref('')

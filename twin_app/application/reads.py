@@ -25,8 +25,33 @@ class AlarmReader(Protocol):
              limit: int, cursor: str | None) -> dict: ...
 
 
+class ArchiveReader(Protocol):
+    def get_session(self, key: str) -> dict: ...
+
+    def list_sessions(self, *, source_id=None, limit=50, offset=0) -> dict: ...
+
+    def get_capture(self, key: str) -> dict: ...
+
+    def list_captures(self, *, session_id=None, source_id=None, kind=None, limit=50, offset=0) -> dict: ...
+
+    def resource_bytes(self, uid: str) -> bytes: ...
+
+
+class FlowReader(Protocol):
+    def upper(self) -> tuple[int, int]: ...
+
+    def capture_events(self, after, source, kind): ...
+
+    def session_bounds(self, session_id, upper, *, replay): ...
+
+    def series(self, node, start, end, upper, *, session_id=None, kind=None, replay=False,
+               recent=None, independent=False, available_by=None): ...
+
+
 @dataclass(frozen=True)
 class ReadQueries:
+    flow: FlowReader
+    archive: ArchiveReader
     history: HistoryReader
     monitor: MonitorReader
     alarms: AlarmReader

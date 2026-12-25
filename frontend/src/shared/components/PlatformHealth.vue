@@ -49,7 +49,7 @@ function size(n?: number) {
       <template v-if="status">
         <h3>数据采集</h3>
         <p v-for="id in health.waiting" :key="id" class="warn">{{ id }} · 等待首次报告</p>
-        <p v-if="!health.waiting.length && !Object.keys(status.sources).length">暂无来源报告，手工录入不需要心跳。</p>
+        <p v-if="!health.waiting.length && !Object.keys(status.sources).length">暂无来源报告，手工录入和流程回写无需心跳。</p>
         <section v-for="s in status.sources" :key="s.source_id">
           <div><strong>{{ s.source_id }}</strong>
             <b :class="{ warn: s.error }">{{ s.error || (s.timeout_seconds ? '正常' : '最近报告成功') }}</b>

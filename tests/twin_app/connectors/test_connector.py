@@ -18,6 +18,15 @@ def options(tmp_path):
     return parser("").parse_args(["--directory", str(tmp_path), "--source", "lab"])
 
 
+@pytest.mark.parametrize("reserved", ["manual", "pipeline"])
+def test_reserved_mapping_source_cannot_create_models(tmp_path, reserved):
+    args = options(tmp_path)
+    args.source = reserved
+    with pytest.raises(ValueError, match=reserved):
+        Mapping(args, "f" * 32)
+    assert not list(tmp_path.iterdir())
+
+
 def test_real_directory(client, tmp_path):
     fixture = next((Path(__file__).parents[3] / "docs/integrations").rglob("2026-10-30/twin.json"))
     tree = json.loads(fixture.read_text(encoding="utf8"))["data"]

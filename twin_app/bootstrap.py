@@ -6,6 +6,8 @@ from functools import partial
 
 from .application.reads import ReadQueries
 from .queries.alarms import AlarmQueries
+from .queries.archive import ArchiveQueries
+from .queries.flow import FlowQueries
 from .queries.history import HistoryQueries
 from .queries.monitor import MonitorQueries
 from .runtime.alerts import AlertEngine
@@ -31,6 +33,8 @@ def build_runtime(store: TwinStore, default: TwinSchema, gateway=None, *, diagno
     lock = threading.RLock()
     service = TwinService(store, default, bus, lock=lock)
     reads = ReadQueries(
+        flow=FlowQueries(store.path, store.db, lock),
+        archive=ArchiveQueries(store.path, store.db, lock, store.archive.root),
         history=HistoryQueries(store.path, store.db, lock),
         monitor=MonitorQueries(store.path, store.db, lock),
         alarms=AlarmQueries(store.path, store.db, lock),

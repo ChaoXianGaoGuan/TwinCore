@@ -59,6 +59,8 @@ class Mapping:
     def __init__(self, options, model_id):
         """一个来源绑定一个上游地址，禁止换库、换服务器后复用旧映射。"""
         source = options.source
+        if source == "pipeline":
+            raise ValueError("pipeline 为计算测点保留，请指定独立的 --source")
         if source == "manual" or not re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,63}", source):
             raise ValueError("使用字母开头的来源 ID，manual 为手工录入保留")
         if not re.fullmatch("[0-9a-f]{32}", model_id):

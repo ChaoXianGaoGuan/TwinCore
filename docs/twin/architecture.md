@@ -2,9 +2,9 @@
 
 本文记录当前实现。V2.1 的十项需求、模块边界及实施顺序见[后端架构演进设计文档](backend-evolution.md)。
 
-TwinCore 在一个进程内运行。浏览器通过 REST 读取平铺快照，通过 WebSocket 接收带版本的增量帧。FastAPI 生命周期创建数据库、服务和磁盘监控任务，退出时先停监控再关数据库。连接器是独立 HTTP 客户端。
+TwinCore 工作台在一个进程内运行。浏览器通过 REST 读取平铺快照，通过 WebSocket 接收带版本的增量帧。FastAPI 生命周期创建数据库、服务、流程执行器和监控任务，退出时先停止调度、等待计算和监控退出，再关数据库。[流程执行与外部边界](pipeline/08-architecture.md)说明独立算法服务与光镊仿真台的装配方式。
 
-下表路径相对于 `twin_app/`。启动入口仍为 `server.py`。测试位于 `tests/twin_app/`，按职责归档，跨模块流程放在 `integration/`，共用夹具保留在根目录的 `conftest.py`。
+下表工作台路径相对于 `twin_app/`。`server.py` 管理应用生命周期，`scripts.workbench:app` 负责标准启动时注入允许的 HTTP 推理客户端。测试位于 `tests/twin_app/`，按职责归档，跨模块流程放在 `integration/` 和 `pipeline/`，连接器联调另见 `tests/connectors/`。
 
 | 修改目标 | 入口 | 约束 |
 |---|---|---|
@@ -17,8 +17,12 @@ TwinCore 在一个进程内运行。浏览器通过 REST 读取平铺快照，�
 | 实例变更 | application/nodes.py | 手工创建、批量追加、编辑、选择性删除。封存和历史查询由服务提供只读函数 |
 | 关系和规则 | application/relations.py、application/rules.py | 只在候选状态上替换关系或更新规则索引 |
 | 采集校验 | application/ingestion.py | 检查批次来源、信号类型、迟到读数及连接变化，返回整批结果 |
+| 图像和采集归档 | domain/archive.py、application/archive.py、persistence/archive.py | 资源就位和归档提交成功后发布观测。普通历史筛选不影响完整批次 |
+| 计算图 | domain/pipeline.py、flow_graph.py、operators.py、feature_reuse.py | 草稿、端口匹配、依赖关系、内置算子和训练特征复用，均不进行 I/O |
+| 运行与操作 | application/pipelines.py、execution.py、calculation.py | 命令在服务内校验并保存，外部推理与模拟操作在锁外执行 |
+| 输入与导出 | application/flow_inputs.py、datasets.py | 按会话或时间取样，提交文件与数据库索引后再开放下载 |
 | 历史筛选 | runtime/history.py | HistoryRecorder 逐实例筛选，成功提交后才更新比较基准，节点编辑或删除时清除对应缓存 |
-| 查询契约 | application/reads.py | ReadQueries 汇集监控、告警分页和两项兼容查询，路由无需持有数据库连接 |
+| 查询契约 | application/reads.py | ReadQueries 汇集监控、告警分页、采集归档、流程输入和两项兼容查询，路由无需持有数据库连接 |
 | 只读连接 | queries/base.py | 文件库每次查询独立只读连接，私有内存库在服务锁内复制行 |
 | 告警查询 | queries/alarms.py | 以事件身份和触发快照独立筛选和翻页，不咨询实时引擎或当前规则 |
 | 监控查询 | queries/monitor.py | 观测区间、活动告警及触发标记。文件库按请求单独打开只读连接，内存库用服务锁复制行。首次升级时统一历史与告警样本中的旧时间格式并建立时间轴索引 |

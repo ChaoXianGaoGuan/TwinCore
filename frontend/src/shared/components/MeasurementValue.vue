@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { value } from '../format'
+import { valueUnit } from '../dataSpec'
 import type { Reading, Signal } from '../model'
 import TechnicalInfo from './TechnicalInfo.vue'
+const ArrayPreview = defineAsyncComponent(() => import('./ArrayPreview.vue'))
+const expanded = ref(false)
 const props = defineProps<{
   reading?: Pick<Reading, 'value'> | null
   signal?: Signal
@@ -23,12 +26,23 @@ const formatted = computed(() =>
       long: formatted.length + (signal?.unit.length ?? 0) > 13,
       numeric: typeof raw === 'number',
     }"
-    :title="raw == null ? undefined : String(raw)"
+    :title="raw == null ? undefined : typeof raw === 'object' ? raw.resource_id : String(raw)"
   >
-    {{ formatted }}<span class="unit" v-if="raw != null && signal?.unit"> {{ signal.unit }}</span>
+    {{ formatted
+    }}<span class="unit" v-if="raw != null && valueUnit(signal?.unit)"
+      > {{ valueUnit(signal?.unit) }}</span
+    >
   </span>
+  <details
+    v-if="expandable && raw && typeof raw === 'object'"
+    class="source-array"
+    @toggle="expanded = ($event.target as HTMLDetailsElement).open"
+  >
+    <summary>查看原始数组</summary>
+    <ArrayPreview v-if="expanded" :resource="raw" :spec="signal?.data_spec" />
+  </details>
   <TechnicalInfo
-    v-if="expandable && raw != null"
+    v-else-if="expandable && raw != null"
     label="查看原始值"
     :fields="{ 原始值: String(raw) }"
   />
@@ -49,6 +63,18 @@ const formatted = computed(() =>
 .unit {
   font-size: 0.8em;
   font-weight: 400;
+}
+.source-array {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.source-array summary {
+  cursor: pointer;
+  color: var(--teal);
+  font-weight: 500;
+  margin: 6px 0;
 }
 .long.numeric {
   font-size: min(1em, 14px);
