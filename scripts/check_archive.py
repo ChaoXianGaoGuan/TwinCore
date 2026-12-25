@@ -2,13 +2,19 @@
 
 import argparse
 import json
+import lzma
 import re
 import sqlite3
+import zlib
 from collections.abc import Callable
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
+
+
+class _Mismatch(ValueError):
+    """仅携带本工具生成的诊断，外部异常可能包括整段业务原文。"""
 
 
 def _digest(stream):
@@ -20,48 +26,69 @@ def _digest(stream):
 
 def _file(path, size=None):
     if path.is_symlink() or not path.is_file():
-        raise ValueError(f"{path.name} 缺失或为符号链接")
+        raise _Mismatch(f"{path.name} 缺失或为符号链接")
     if size is not None and path.stat().st_size != size:
-        raise ValueError(f"{path.name} 文件长度不符")
+        raise _Mismatch(f"{path.name} 文件长度不符")
     return path
 
 
-def _dataset(root, key, summary, detail):
-    if not re.fullmatch(r"ds_[0-9a-f]{32}", key):
-        raise ValueError("数据集标识无效")
+def _dataset(root, key, summary, detail, trace):
     meta, manifest = json.loads(summary), json.loads(detail)["manifest"]
     if key != meta["id"] or key != manifest["dataset_id"]:
-        raise ValueError("数据库内的数据集标识不一致")
+        raise _Mismatch("数据库内的数据集标识不一致")
     files = manifest["files"]
     with _file(root / f"{key}.csv").open("rb") as raw:
         if _digest(raw) != files["data.csv"]:
-            raise ValueError("独立 CSV 校验失败")
+            raise _Mismatch("独立 CSV 校验失败")
     with ZipFile(_file(root / f"{key}.zip", meta["size_bytes"])) as bundle:
         names = set(bundle.namelist())
         if len(names) != len(bundle.infolist()) or not {"data.csv", "lineage.jsonl"} <= files.keys():
-            raise ValueError("数据集清单缺项或包含重名成员")
+            raise _Mismatch("数据集清单缺项或包含重名成员")
         # 只读压缩包，不向磁盘解压。清单大小应受数据库中同一份详情限制。
         if bundle.getinfo("manifest.json").file_size > len(detail.encode("utf-8")):
-            raise ValueError("ZIP 清单大小异常")
+            raise _Mismatch("ZIP 清单大小异常")
         if json.loads(bundle.read("manifest.json")) != manifest:
-            raise ValueError("ZIP 清单与数据库不一致")
+            raise _Mismatch("ZIP 清单与数据库不一致")
         expected = dict(files)
         arrays = names - files.keys() - {"manifest.json"}
         for name in arrays:
             match = re.fullmatch(r"arrays/([a-f0-9]{64})\.npy", name)
             if not match:
-                raise ValueError("ZIP 中存在未声明的文件")
+                raise _Mismatch("ZIP 中存在未声明的文件")
             expected[name] = match[1]
         if "array_count" in manifest or "array_index_sha256" in manifest:
             listing = "".join(name + "\n" for name in sorted(arrays)).encode("ascii")
             if len(arrays) != manifest["array_count"] or sha256(listing).hexdigest() != manifest["array_index_sha256"]:
-                raise ValueError("ZIP 数组文件列表与清单不一致")
+                raise _Mismatch("ZIP 数组文件列表与清单不一致")
         elif bool(arrays) != meta.get("has_arrays", bool(arrays)):
-            raise ValueError("ZIP 数组文件与数据集记录不符")
+            raise _Mismatch("ZIP 数组文件与数据集记录不符")
         for name, digest in expected.items():
             with bundle.open(name) as stream:
                 if _digest(stream) != digest:
-                    raise ValueError(f"ZIP 成员 {name} 校验失败")
+                    raise _Mismatch("ZIP 成员内容校验失败")
+        if trace is not None:
+            try:
+                trace.dataset(key, bundle)
+            except (KeyError, AttributeError, TypeError, ValueError, RecursionError):
+                raise _Mismatch("训练包中的引用格式无法核对，资源追溯不完整") from None
+
+
+def _datasets(db, root, issues, trace):
+    exports = set()
+    for row, key, summary, detail in db.execute("SELECT rowid,id,summary,detail FROM flow_datasets"):
+        exports.add(key)
+        if not isinstance(key, str) or not re.fullmatch(r"ds_[0-9a-f]{32}", key):
+            issues.append(f"数据集标识无效（flow_datasets.rowid={row}）")
+            continue
+        try:
+            _dataset(root, key, summary, detail, trace)
+        except _Mismatch as exc:
+            issues.append(f"数据集 {key}，{exc}")
+        except (BadZipFile, zlib.error, lzma.LZMAError, EOFError):
+            issues.append(f"数据集 {key}，ZIP 损坏或压缩内容无法读取")
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError, AttributeError, OverflowError):
+            issues.append(f"数据集 {key}，文件或清单无法解析")
+    return exports
 
 
 def _check_identities(db):
@@ -105,7 +132,7 @@ def _check_identities(db):
     return checked, failures, issues
 
 
-def inspect_archive(database: Path, *, check_identities=False, report: Callable[[str], None] | None = None):
+def inspect_archive(database: Path, *, check_identities=False, trace=None, report: Callable[[str], None] | None = None):
     database = _file(database).resolve()
     for suffix in ("-journal", "-wal", "-shm"):
         if Path(str(database) + suffix).exists():
@@ -120,6 +147,8 @@ def inspect_archive(database: Path, *, check_identities=False, report: Callable[
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if "observation_resources" not in tables:
             raise ValueError("所选文件没有 TwinCore 归档索引")
+        if trace is not None:
+            issues.extend(trace.database(db, tables))
         if check_identities:
             if not {"samples", "capture_samples"} <= tables:
                 raise ValueError("缺少普通历史或批次成员表，无法核对观测身份")
@@ -137,19 +166,19 @@ def inspect_archive(database: Path, *, check_identities=False, report: Callable[
                 continue
             name = f"{number}.bin"
             known.add(name)
+            if not isinstance(uid, str) or not re.fullmatch(r"[0-9a-f]{64}", uid):
+                issues.append(f"资源 {name}，内容标识无效")
+                continue
             try:
                 with _file(objects / name, size).open("rb") as raw:
                     if _digest(raw) != uid:
-                        raise ValueError(f"{name} 内容校验失败")
-            except (OSError, ValueError) as exc:
+                        raise _Mismatch("内容校验失败")
+            except _Mismatch as exc:
                 issues.append(f"资源 {uid}，{exc}")
+            except OSError:
+                issues.append(f"资源 {uid}，{name} 无法读取")
         if "flow_datasets" in tables:
-            for key, summary, detail in db.execute("SELECT id,summary,detail FROM flow_datasets"):
-                exports.add(key)
-                try:
-                    _dataset(datasets, key, summary, detail)
-                except (OSError, ValueError, KeyError, TypeError, BadZipFile, RuntimeError) as exc:
-                    issues.append(f"数据集 {key}，{exc}")
+            exports = _datasets(db, datasets, issues, trace)
     if objects.is_dir():
         for file in objects.iterdir():
             if file.name not in known and file.suffix in {".bin", ".part"}:
@@ -158,6 +187,9 @@ def inspect_archive(database: Path, *, check_identities=False, report: Callable[
         for file in datasets.iterdir():
             if file.name.startswith("build-") or (file.suffix in {".csv", ".zip"} and file.stem not in exports):
                 issues.append(f"未登记的数据集或暂存目录 {file.name}")
+    if trace is not None and report:
+        for message in trace.describe(incomplete=bool(issues)):
+            report(message)
     return len(known), len(exports), issues
 
 
@@ -165,10 +197,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path, help="已停机数据库的路径，需同目录备有 .objects 与 .datasets")
     parser.add_argument("--check-identities", action="store_true", help="同时核对普通历史与批次归档中同一正常观测的内容")
+    parser.add_argument("--trace-resource", metavar="ID_OR_BIN", help="按资源 ID 或 1.bin 这样的文件名追溯引用")
     args = parser.parse_args()
+    trace = None
+    if args.trace_resource is not None:
+        if __package__:
+            from .archive_references import ResourceTrace
+        else:
+            from archive_references import ResourceTrace
+        trace = ResourceTrace(args.trace_resource)
     try:
-        objects, datasets, issues = inspect_archive(args.database, check_identities=args.check_identities, report=print)
-    except (OSError, ValueError, sqlite3.Error) as exc:
+        objects, datasets, issues = inspect_archive(
+            args.database, check_identities=args.check_identities, trace=trace, report=print)
+    except sqlite3.Error:
+        parser.error("数据库核对未完成，请检查停机副本中的表结构与文本编码")
+    except (OSError, ValueError) as exc:
         parser.error(str(exc))
     result = f"列出 {len(issues)} 条诊断" if args.check_identities else f"发现 {len(issues)} 项异常"
     print(f"已核对 {objects} 项资源、{datasets} 份数据集，{result}。")
