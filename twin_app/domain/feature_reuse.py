@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from .operators import check_value
-from .pipeline import Algorithm, Derive, Link, Pipeline, Step
+from .pipeline import Algorithm, Derive, Link, Pipeline, Source, Step
 from .signals import DataSpec
 
 
@@ -52,6 +52,24 @@ def _layout(nodes):
     return [node.model_copy(update=positions[node.id]) for node in nodes]
 
 
+def _input_warnings(manifest, nodes):
+    """老包可继续读，不能把曾经碰巧同批视为以后始终同批。"""
+    if "warnings" not in manifest and manifest.get("labels"):
+        yield "旧数据集未记录同源标签检查，请核对训练特征和标签来源"
+    bindings = manifest["trace"]["bindings"]["signals"]
+    groups = defaultdict(list)
+    for node in nodes:
+        if node.op == "signal":
+            source = Source.model_validate(node.params)
+            if source.capture_kind:
+                group = bindings[source.node_id]["source_id"], source.capture_kind
+                groups[group].append(source)
+    for (origin, kind), sources in groups.items():
+        if len({src.node_id for src in sources}) > 1 and not all(src.same_capture for src in sources):
+            yield (f"{origin} 的 {kind} 输入没有全部要求同批，实时取最新值可能跨批。"
+                   "若需要同批，请指定采集批次或为相关测点勾选要求同批采集")
+
+
 def derive(manifest: dict, algorithm: Algorithm, selection: Derive, flow_id: str):
     graph = Pipeline.model_validate(manifest["pipeline"])
     dataset = next(node for node in graph.nodes if node.op == "dataset")
@@ -74,12 +92,15 @@ def derive(manifest: dict, algorithm: Algorithm, selection: Derive, flow_id: str
         return key
 
     for port, spec in algorithm.inputs.items():
+        name = selection.mapping.get(port, port)
+        if port in manifest.get("features", []) and (port in selection.constants or name != port):
+            choice = "常量" if port in selection.constants else f"特征 {name}"
+            warnings.append(f"端口 {port} 已改用{choice}，请核对与训练时同名特征的含义是否一致")
         if port in selection.constants:
             item = _constant(next_key("setting"), port, selection.constants[port], spec)
             constants.append(item)
             inputs[port] = Link(node=item.id)
             continue
-        name = selection.mapping.get(port, port)
         link = dataset.inputs.get(name)
         if not link:
             raise ValueError(f"请为算法输入 {port} 选择特征或指定标量常量")
@@ -104,9 +125,11 @@ def derive(manifest: dict, algorithm: Algorithm, selection: Derive, flow_id: str
             item = _constant(key, item.name or key, manifest["trace"]["constants"][key], spec)
             warnings.append(f"{item.name} 已转换为导出当时的常量，请核对是否继续使用")
         if item.op == "signal" and opts.get("max_age_s") is not None:
-            limit = min(item.params.get("max_age_s") or opts["max_age_s"], opts["max_age_s"])
+            age = Source.model_validate(item.params).max_age_s
+            limit = min(age, opts["max_age_s"]) if age is not None else opts["max_age_s"]
             item = item.model_copy(update={"params": dict(item.params, max_age_s=limit)})
         source_nodes.append(item)
+    warnings.extend(_input_warnings(manifest, source_nodes))
     if opts.get("step_s") or opts.get("anchor") or opts.get("fill") == "forward":
         warnings.append("已复用特征变换。训练时的时间网格、基准测点及填充依赖历史区间，实时运行前请核对时钟和触发方式")
     if any(node.op == "signal" and node.params.get("aggregation", "last") != "last" for node in source_nodes):

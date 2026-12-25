@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
@@ -63,7 +64,48 @@ def _dataset(root, key, summary, detail):
                     raise ValueError(f"ZIP 成员 {name} 校验失败")
 
 
-def inspect_archive(database: Path):
+def _check_identities(db):
+    # 默认文件核验保持仅依赖标准库。扩展核验与写入路径共用对布尔、数组和时间的判断。
+    try:
+        from twin_app.domain.signals import LatestValue
+    except ImportError:
+        raise ValueError("请在仓库根目录用项目虚拟环境运行 python -m scripts.check_archive") from None
+
+    # 从完整批次出发，按普通历史的 by_identity 索引查交集，不将两张历史表装入内存。
+    pairs = db.execute("""
+        SELECT s.seq, m.rowid, s.body, m.body
+        FROM capture_samples AS m CROSS JOIN samples AS s
+          ON m.node=s.node
+         AND json_extract(m.body,'$.source_id')=json_extract(s.body,'$.source_id')
+         AND json_extract(m.body,'$.observation_id')=json_extract(s.body,'$.observation_id')
+        WHERE json_extract(m.body,'$.quality')='good'
+          AND json_extract(s.body,'$.quality')='good'
+          AND json_extract(s.body,'$.observation_id') IS NOT NULL
+    """)
+    issues = []
+    checked = failures = 0
+    for seq, row, sample, member in pairs:
+        if not isinstance(seq, int) or not isinstance(row, int):
+            raise ValueError("历史表缺少可定位记录的整数序号")
+        checked += 1
+        try:
+            ordinary = LatestValue.model_validate_json(sample)
+            archived = LatestValue.model_validate_json(member)
+            if ordinary.same_measurement(archived):
+                continue
+            reason = "同一观测的读数或源测量时间冲突"
+        except ValueError:
+            # 校验异常可能回显业务文本。只报告这份停机副本中的整数位置。
+            reason = "同一观测的记录格式无法核对"
+        failures += 1
+        if len(issues) < 20:
+            issues.append(f"{reason}（samples.seq={seq}，capture_samples.rowid={row}）")
+    if failures > len(issues):
+        issues.append(f"另有 {failures - len(issues)} 对异常未列出")
+    return checked, failures, issues
+
+
+def inspect_archive(database: Path, *, check_identities=False, report: Callable[[str], None] | None = None):
     database = _file(database).resolve()
     for suffix in ("-journal", "-wal", "-shm"):
         if Path(str(database) + suffix).exists():
@@ -78,6 +120,17 @@ def inspect_archive(database: Path):
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if "observation_resources" not in tables:
             raise ValueError("所选文件没有 TwinCore 归档索引")
+        if check_identities:
+            if not {"samples", "capture_samples"} <= tables:
+                raise ValueError("缺少普通历史或批次成员表，无法核对观测身份")
+            try:
+                checked, failures, details = _check_identities(db)
+            except sqlite3.Error:
+                # SQLite 的文本解码错误也可能包含原始观测内容。
+                raise ValueError("观测身份核对未完成，请核实历史表结构与记录格式") from None
+            issues.extend(details)
+            if report:
+                report(f"普通历史与批次归档匹配 {checked} 对正常观测，发现 {failures} 对异常。")
         for number, uid, size in db.execute("SELECT object_no,resource_id,nbytes FROM observation_resources"):
             if not isinstance(number, int) or number < 1:
                 issues.append("资源序号无效")
@@ -111,12 +164,14 @@ def inspect_archive(database: Path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path, help="已停机数据库的路径，需同目录备有 .objects 与 .datasets")
+    parser.add_argument("--check-identities", action="store_true", help="同时核对普通历史与批次归档中同一正常观测的内容")
     args = parser.parse_args()
     try:
-        objects, datasets, issues = inspect_archive(args.database)
+        objects, datasets, issues = inspect_archive(args.database, check_identities=args.check_identities, report=print)
     except (OSError, ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))
-    print(f"已核对 {objects} 项资源、{datasets} 份数据集，发现 {len(issues)} 项异常。")
+    result = f"列出 {len(issues)} 条诊断" if args.check_identities else f"发现 {len(issues)} 项异常"
+    print(f"已核对 {objects} 项资源、{datasets} 份数据集，{result}。")
     for problem in issues:
         print(problem)
     return int(bool(issues))

@@ -15,6 +15,7 @@ def encode_change(change: Change, subscribers: dict):
     for event in change.events:
         if isinstance(event, SamplesUpdated):
             samples = {k: v.model_dump() for k, v in event.samples.items() if k not in event.late}
+            samples.update((k, v.model_dump()) for k, v in event.linked)
             messages.append(dict(type="samples_updated", source=event.source,
                                  samples=samples, late=sorted(event.late)))
         elif isinstance(event, StorageStatusUpdated):

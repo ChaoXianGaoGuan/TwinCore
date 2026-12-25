@@ -1,7 +1,10 @@
 """只管理实体身份、归属树和关系图。候选拓扑整批校验，允许子组合先于上级出现。"""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Annotated, Literal, TypeVar
+
+from pydantic import BeforeValidator
 
 from .ontology import Key, Name, Record, TwinSchema
 
@@ -12,6 +15,29 @@ class Conflict(ValueError):
 
 class Missing(LookupError):
     pass
+
+
+def check_new_node_id(key: str):
+    """仅约束新增实例。旧标识仍是历史、关系和采集档案的外键，不能就地重写。"""
+    if key in (".", "..") or not key.isprintable() or any(c in key for c in "/\\?#%"):
+        raise ValueError("节点标识不能为 . 或 ..，也不能包含路径分隔符、?#%、控制字符")
+
+
+def normalize_node_keys(values):
+    """Name 会移除首尾空白。转换字典前检查重名，避免后写的读数覆盖先写的读数。"""
+    if not isinstance(values, Mapping):
+        return values
+    result = {}
+    for key, item in values.items():
+        key = key.strip() if isinstance(key, str) else key
+        if key in result:
+            raise ValueError(f"去除首尾空白后节点标识重复：{key}")
+        result[key] = item
+    return result
+
+
+_Value = TypeVar("_Value")
+NodeMap = Annotated[dict[Name, _Value], BeforeValidator(normalize_node_keys)]
 
 
 class TwinNode(Record):

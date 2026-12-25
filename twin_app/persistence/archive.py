@@ -32,6 +32,7 @@ class ArchiveStore:
             );
             CREATE INDEX IF NOT EXISTS captures_by_session ON captures(session_id,started_at);
             CREATE INDEX IF NOT EXISTS captures_by_time ON captures(started_at);
+            CREATE INDEX IF NOT EXISTS captures_by_trigger ON captures(source_id,kind,seq);
             CREATE INDEX IF NOT EXISTS capture_session_end ON captures(session_id,ended_at,seq);
             CREATE INDEX IF NOT EXISTS capture_session_replay ON captures(session_id,max(ended_at,recorded_at),seq);
             CREATE INDEX IF NOT EXISTS capture_kind_end ON captures(kind,ended_at,seq);
@@ -121,9 +122,9 @@ class ArchiveStore:
         os.replace(staged, target)
         created.append(target)
 
-    def save(self, samples: dict[str, LatestValue], blobs: dict[str, bytes], files: dict[str, Path],
-             *, capture: dict | None = None, digest: str | None = None, signals: dict | None = None):
-        """资源索引、批次头和所有原始成员同成同败。历史筛选不影响归档。"""
+    @contextmanager
+    def resources(self, samples: dict[str, LatestValue], blobs: dict[str, bytes], files: dict[str, Path]):
+        """资源登记与引用它的归档或计算结果共用事务。回滚只清理本次新建的文件。"""
         created = []
         try:
             with self.db:
@@ -137,25 +138,32 @@ class ArchiveStore:
                         if row[1] != len(raw):
                             raise OSError("归档索引长度不一致，请停机核查")
                         self._publish_file(row[0], raw, files[uid], created)
-                if capture is not None:
-                    # 只标记本次归档前已经落盘的独立历史，重启、时钟调整或补传不改变这个上界。
-                    cursor = self.db.execute("SELECT coalesce(max(seq),0) FROM samples").fetchone()[0]
-                    capture = dict(capture, sample_cursor=cursor)
-                    self.db.execute("""
-                        INSERT INTO captures(capture_id,session_id,source_id,kind,started_at,ended_at,
-                                             recorded_at,body,digest) VALUES(?,?,?,?,?,?,?,?,?)
-                    """, (capture["capture_id"], capture["session_id"], capture["source_id"],
-                          capture["kind"], capture["started_at"], capture["ended_at"], self.next_recorded_at(),
-                          json.dumps(capture, ensure_ascii=False, allow_nan=False), digest))
-                    # 每条正常观测仅能归属一个原始批次。跨批次复用由计算输入引用原记录。
-                    saved = self.db.executemany("INSERT INTO capture_samples VALUES(?,?,?,?) ON CONFLICT DO NOTHING", (
-                        (capture["capture_id"], key, sample.model_dump_json(),
-                         json.dumps(signals[key], ensure_ascii=False, allow_nan=False))
-                        for key, sample in samples.items()
-                    ))
-                    if saved.rowcount != len(samples):
-                        raise Conflict("正常观测已归属其他采集批次，请核对测点及观测标识")
+                yield
         except BaseException:
             for file in created:
                 self._cleanup(file)
             raise
+
+    def save(self, samples: dict[str, LatestValue], blobs: dict[str, bytes], files: dict[str, Path],
+             *, capture: dict | None = None, digest: str | None = None, signals: dict | None = None):
+        """资源索引、批次头和所有原始成员同成同败。历史筛选不影响归档。"""
+        with self.resources(samples, blobs, files):
+            if capture is None:
+                return
+            # 只标记本次归档前已经落盘的独立历史，重启、时钟调整或补传不改变这个上界。
+            cursor = self.db.execute("SELECT coalesce(max(seq),0) FROM samples").fetchone()[0]
+            capture = dict(capture, sample_cursor=cursor)
+            self.db.execute("""
+                INSERT INTO captures(capture_id,session_id,source_id,kind,started_at,ended_at,
+                                     recorded_at,body,digest) VALUES(?,?,?,?,?,?,?,?,?)
+            """, (capture["capture_id"], capture["session_id"], capture["source_id"],
+                  capture["kind"], capture["started_at"], capture["ended_at"], self.next_recorded_at(),
+                  json.dumps(capture, ensure_ascii=False, allow_nan=False), digest))
+            # 每条正常观测仅能归属一个原始批次。跨批次复用由计算输入引用原记录。
+            saved = self.db.executemany("INSERT INTO capture_samples VALUES(?,?,?,?) ON CONFLICT DO NOTHING", (
+                (capture["capture_id"], key, sample.model_dump_json(),
+                 json.dumps(signals[key], ensure_ascii=False, allow_nan=False))
+                for key, sample in samples.items()
+            ))
+            if saved.rowcount != len(samples):
+                raise Conflict("正常观测已归属其他采集批次，请核对测点及观测标识")

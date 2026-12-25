@@ -7,19 +7,35 @@ from ..domain.core import Conflict, Missing
 from ..domain.feature_reuse import derive
 from ..domain.flow_graph import compile_plan, validate_publish
 from ..domain.pipeline import Pipeline
+from ..domain.signals import DataSpec
 from ..persistence.pipelines import PipelineStore
 from . import ingestion
 from .archive import prepare_samples
 
 
 class PipelineCommands:
-    def _init_pipelines(self):
+    def _init_pipelines(self, operations=None):
+        self._operations = None if operations is None else {
+            op: {key: DataSpec.model_validate(spec) for key, spec in ports.items()}
+            for op, ports in operations.items()
+        }
         self._flows = PipelineStore(self.store.db)
         self._flows.recover()
 
     def algorithms(self):
         with self._lock:
             return self._flows.algorithms()
+
+    def input_snapshot(self, plan):
+        """按输入取测量基准。重采可刷新界面采集状态，不能延长同一观测的有效期。"""
+        with self._lock:
+            latest = {}
+            for key in plan.sources:
+                current = self._latest.get(key)
+                if current:
+                    # 追加入档的关联可能晚于首报，选样会按归档成员核对时钟和质量。
+                    latest[key] = current if current.capture_id else self._order[key]
+            return dict(latest=latest, source_errors={k: v.error for k, v in self._sources.items()})
 
     def register_algorithm(self, algorithm):
         with self._writing():
@@ -32,8 +48,10 @@ class PipelineCommands:
 
     def flow_versions(self, key):
         with self._lock:
-            self._flows.head(key)
-            return self._flows.definitions(key, history=True)
+            versions = self._flows.definitions(key, history=True)
+            if not versions:
+                raise Missing("流程不存在")
+            return versions
 
     def flow(self, key):
         with self._lock:
@@ -50,13 +68,18 @@ class PipelineCommands:
             return self.flow(draft.id)
 
     def _compile(self, flow: Pipeline):
-        return compile_plan(flow, self.snapshot(), {(a.id, a.version): a for a in self.algorithms()})
+        algorithms = {(a.id, a.version): a for a in self.algorithms()}
+        return compile_plan(flow, self.snapshot(), algorithms, operations=self._operations)
 
     def validate_flow(self, draft):
         with self._lock:
             plan = self._compile(draft)
-            validate_publish(draft, [p for p in self._flows.published() if p.id != draft.id])
+            self._check_writers(plan)
             return plan
+
+    def _check_writers(self, plan):
+        if plan.writes:
+            validate_publish(plan, (p for p in self._flows.published() if p.id != plan.flow.id))
 
     def publish_flow(self, key, version):
         with self._writing():
@@ -69,7 +92,7 @@ class PipelineCommands:
             self._flows.publish(flow, plan.bindings())
             return self.flow(key)
 
-    def _assert_current(self, key, version, scheduled):
+    def _assert_current(self, key, version, scheduled, epoch=None):
         head = self._flows.head(key)
         if not head["published"]:
             raise Conflict("请先发布流程")
@@ -77,15 +100,19 @@ class PipelineCommands:
             raise Conflict("发布版本已改变，请刷新后重试")
         if scheduled and not head["enabled"]:
             raise Conflict("该流程已暂停")
-        return head["published"]
+        if scheduled and epoch is not None and epoch != head["schedule_epoch"]:
+            raise Conflict("本次调度授权已结束，请使用恢复后的新任务")
+        return head
 
-    def plan_for(self, key, version=None, *, scheduled=False):
+    def plan_for(self, key, version=None, *, scheduled=False, epoch=None):
         with self._lock:
-            number = self._assert_current(key, version, scheduled)
-            flow, bindings = self._flows.version(key, number)
+            head = self._assert_current(key, version, scheduled, epoch)
+            flow, bindings = self._flows.version(key, head["published"])
             plan = self._compile(flow)
             if plan.bindings() != bindings:
                 raise Conflict("测点定义或来源发生变化，请重新保存并发布")
+            # 旧版本可能按未经规范化的标识发布，首次执行前也须复核。
+            self._check_writers(plan)
             return plan
 
     def enable_flow(self, key, version, enabled):
@@ -95,8 +122,8 @@ class PipelineCommands:
                 plan = self.plan_for(key, version)
                 if plan.flow.trigger.kind == "manual":
                     raise Conflict("手动流程不需要启用调度")
-            self._flows.enable(key, enabled)
-            return self.flow(key)
+            cursor = self._flows.enable(key, enabled)
+            return self.flow(key), cursor, self._flows.head(key)["schedule_epoch"]
 
     def archive_flow(self, key, version):
         with self._writing():
@@ -107,33 +134,51 @@ class PipelineCommands:
 
     def create_run(self, summary, detail):
         with self._writing():
-            self._assert_current(summary["pipeline_id"], summary["version"], summary["trigger"] != "manual")
+            scheduled = summary["trigger"] != "manual"
+            head = self._assert_current(summary["pipeline_id"], summary["version"], scheduled)
+            if scheduled:
+                summary["schedule_epoch"] = head["schedule_epoch"]
             self._flows.create_run(summary, detail)
 
     def store_run(self, summary, detail, **effects):
-        with self._writing():
+        with self._writing(), self.store.db:
+            if summary["status"] == "succeeded" and summary["trigger"] != "manual":
+                self._assert_current(summary["pipeline_id"], summary["version"], True, summary["schedule_epoch"])
             self._flows.store_result(summary, detail, **effects)
 
     def publish_computations(self, plan, batch, summary, detail, *, action=None):
         """锁外准备资源，锁内复核输入。先持久化结果与操作意图，再分发实时读数。"""
         prepared, blobs = prepare_samples(batch)
         with self.store.archive.stage(blobs) as files, self._writing():
-            current = self.plan_for(plan.flow.id, plan.flow.version, scheduled=summary["trigger"] != "manual")
+            current = self.plan_for(plan.flow.id, plan.flow.version, scheduled=summary["trigger"] != "manual",
+                                    epoch=summary.get("schedule_epoch"))
             if current.constants != plan.constants:
                 raise Conflict("运行期间实例属性已改变，结果未发布")
             self._check_sources(plan)
             accepted, late = ingestion.samples(self._state, "pipeline", prepared, self._order)
             if len(accepted) != len(batch) or late:
                 raise Conflict("计算目标缺失或已有更新的读数，结果未发布")
-            if blobs:
-                self.store.archive.save(accepted, blobs, files)
+            self._check_order(accepted, detail["trace"].get("derivations", {}))
             if batch:
                 detail["trace"]["published"] = {
                     key: sample.model_dump(mode="json") for key, sample in accepted.items()
                 }
                 detail["logs"].append(f"已提交 {len(batch)} 个计算测点，历史与告警结果见平台状态")
-            self._flows.store_result(summary, detail, action=action)
+            with self.store.archive.resources(accepted, blobs, files):
+                self._flows.store_result(summary, detail, action=action)
             self._publish_observations("pipeline", accepted, late)
+
+    def _check_order(self, samples, derivations):
+        # 设备时间分辨率不足时，两次曝光可以同刻。旧批次重算不能冲掉后提交批次的输出。
+        for key, sample in samples.items():
+            previous = self._order.get(key)
+            seq = derivations.get(key, {}).get("latest_capture_seq")
+            if (seq is None or previous is None or previous.source_id != "pipeline"
+                    or previous.timeline_at != sample.timeline_at):
+                continue
+            old = self._flows.capture_sequence(previous.observation_id, key)
+            if old is not None and old > seq:
+                raise Conflict("计算目标已有同刻更新批次的结果，未发布")
 
     def _check_sources(self, plan):
         for config in plan.sources.values():
@@ -149,9 +194,9 @@ class PipelineCommands:
         with self._lock:
             return self._flows.run(key)
 
-    def datasets(self, limit):
+    def datasets(self, limit, offset=0, q=""):
         with self._lock:
-            return self._flows.datasets(limit)
+            return self._flows.datasets(limit, offset, q)
 
     def dataset(self, key):
         with self._lock:
@@ -169,26 +214,34 @@ class PipelineCommands:
             signals = manifest["trace"]["bindings"]["signals"]
             if any(signals.get(k) != v for k, v in plan.bindings()["signals"].items()):
                 raise Conflict("选中测点的来源、单位或数据定义已改变，请重新核对特征")
-            return dict(pipeline=draft, warnings=warnings)
+            return dict(pipeline=draft, warnings=[*manifest.get("warnings", []), *warnings])
 
     def _authorize_action(self, item):
         run = self._flows.run(item["run_id"])
-        self._assert_current(run["pipeline_id"], run["version"], run["trigger"] != "manual")
         if run["status"] != "succeeded":
             raise Conflict("运行结果未完成，拒绝操作")
-        plan = self.plan_for(run["pipeline_id"], run["version"])
+        plan = self.plan_for(run["pipeline_id"], run["version"], scheduled=run["trigger"] != "manual",
+                             epoch=run.get("schedule_epoch"))
         self._check_sources(plan)
         if plan.constants != run["trace"]["constants"]:
             raise Conflict("实例属性已改变，请重新计算")
         session = self.store.archive.session(item["context"]["session_id"])
         if not session or session["status"] != "active":
             raise Conflict("仿真会话已关闭")
-        if not plan.action or time.time() > item["expires_at"]:
-            raise Conflict("模拟建议已过期，请重新采集")
-        if not self._flows.current_capture(item["context"]["capture_id"]):
+        if not plan.action:
+            raise Conflict("当前流程不包含仿真操作")
+        # 慢帧也可以撤销许可。这里只检查各路当前依据，预热成员另按实际时刻判期。
+        evidence = {item["context"]["capture_id"], *item["context"].get("evidence_capture_ids", [])}
+        if any(not self._flows.current_capture(key) for key in evidence):
             raise Conflict("已有更新的采集批次，请使用最新建议")
         if self._flows.action_taken(item):
             raise Conflict("同一批次的该项操作已提交，请先重新采集")
+        # 所有可能耗时的复核结束后再判断有效期，防止查询期间过期。
+        now = time.time()
+        if now < item["created_at"]:
+            raise Conflict("系统时钟早于建议创建时间，请核对时钟并重新采集")
+        if now > item["expires_at"] or time.monotonic() > item.get("_deadline", -1):
+            raise Conflict("模拟建议已过期，请重新采集")
 
     def claim_action(self, key, *, approve):
         """先以持久化状态抢占一次执行权。拒绝或已经执行中的请求不能再次下发。"""

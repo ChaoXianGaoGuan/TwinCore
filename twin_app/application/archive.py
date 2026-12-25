@@ -4,8 +4,9 @@ import json
 from hashlib import sha256
 
 from ..domain.archive import ArrayInput, CaptureInput, CloseSession, SampleInput, SessionInput
-from ..domain.core import Conflict, Missing
+from ..domain.core import Conflict, Missing, normalize_node_keys
 from ..domain.signals import LatestValue, ResourceRef
+from ..events.contracts import CaptureArchived
 from . import ingestion
 
 
@@ -13,7 +14,7 @@ def prepare_samples(batch, capture_id=None):
     """在锁外校验二进制载荷。客户端不能用一个猜测的资源 ID 绕过内容验证。"""
     prepared, blobs = {}, {}
     total = 0
-    for key, item in batch.items():
+    for key, item in normalize_node_keys(batch).items():
         if isinstance(item, SampleInput):
             value = item.value
             if isinstance(value, ArrayInput):
@@ -85,6 +86,7 @@ class ArchiveCommands:
 
     def record_manual(self, key: str, sample: LatestValue) -> LatestValue:
         """返回校验时确定的产生方式，避免随后发生的来源变化影响响应。"""
+        key = key.strip()
         return self._accept_observations("manual", {key: sample})[key]
 
     def _accept_observations(self, source, batch, *, capture=None, internal=False):
@@ -119,6 +121,9 @@ class ArchiveCommands:
             accepted, late = ingestion.samples(self._state, source, prepared, self._order)
             if capture and len(accepted) != len(prepared):
                 raise Missing("采集批次包含不存在的测点")
+            with self.store.sample_snapshot():
+                superseded, restored = ingestion.check_identities(accepted, self._latest, self.store.identified_samples)
+            late |= superseded
             if capture or blobs:
                 configs = {}
                 if capture:
@@ -127,5 +132,7 @@ class ArchiveCommands:
                         configs[key] = dict(name=self._state.core.get(key).name, origin=config.origin,
                                             data_spec=config.spec.model_dump(mode="json"))
                 archive.save(accepted, blobs, files, capture=header, digest=digest, signals=configs)
-            self._publish_observations(source, accepted, late)
+            self._publish_observations(source, accepted, late, restored=restored)
+            if capture:
+                self._dispatch(CaptureArchived(capture.capture_id))
             return accepted

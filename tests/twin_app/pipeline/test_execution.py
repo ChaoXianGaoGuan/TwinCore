@@ -4,8 +4,11 @@ import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
+
+from twin_app.application import pipelines
 
 from .helpers import algorithm, app, capture, draft, ingest, initialize, publish, run, session, source, step, wait
 
@@ -39,6 +42,22 @@ def eventually(check, timeout=6):
             return result
         time.sleep(0.03)
     raise AssertionError("等待状态转换超时")
+
+
+def test_model_request_cannot_change_the_following_window_clock():
+    def infer(url, payload, timeout):
+        payload["context"]["timestamp"] = 42
+        return dict(outputs={"y": payload["inputs"]["x"]})
+
+    with app(":memory:", infer=infer) as http:
+        initialize(http)
+        for stamp in range(80, 83):
+            ingest(http, stamp, {"a": stamp})
+        http.post("/api/algorithms", json=algorithm()).raise_for_status()
+        publish(http, [source("a"), step("infer", "model", {"x": "a"}, model_id="predict", version="1.0"),
+                       step("w", "window", {"x": "infer.y"}, method="mean", size=2)])
+        evidence = run(http, mode="history", start=80, end=83)["trace"]["evidence"]
+        assert [row["windows"]["w"]["end"] for row in evidence] == [80, 81, 82]
 
 
 def test_model_versions_and_dry_runs(tmp_path):
@@ -164,6 +183,56 @@ def test_revalidate_age_on_confirmation(tmp_path):
         end = result["actions"][0]["expires_at"]
         time.sleep(max(0, end - time.time()) + 0.01)
         assert http.post(route + "/confirm").status_code == 409
+
+
+@pytest.mark.parametrize("case", ["rollback", "elapsed", "during_check"])
+def test_authorization_checks_both_clocks_after_last_query(monkeypatch, case):
+    calls = []
+    with app(":memory:", simulate=lambda *args: calls.append(args)) as http:
+        setup_action(http)
+        route, job = action(http)
+        [pending] = job["actions"]
+        assert "_deadline" not in pending
+        now = pending["created_at"]
+        tick = time.monotonic()
+        monkeypatch.setattr(pipelines, "time", SimpleNamespace(time=lambda: now, monotonic=lambda: tick))
+        if case == "rollback":
+            now -= 1
+        elif case == "elapsed":
+            tick += 301
+        else:
+            def slow_lookup(item):
+                nonlocal now
+                now = item["expires_at"] + 1
+                return False
+
+            monkeypatch.setattr(http.app.state.service._flows, "action_taken", slow_lookup)
+        assert http.post(route + "/confirm").status_code == 409
+        [rejected] = http.get("/api/runs/" + job["id"]).json()["actions"]
+        assert rejected["status"] == "rejected" and not calls
+
+
+def test_adapter_cannot_erase_request_or_repeat_an_unknown_action():
+    attempts = []
+
+    def simulate(operation, parameters, key, context):
+        attempts.append(key)
+        context.pop("capture_id")
+        context["parameter_specs"].clear()
+        parameters.pop("setting")
+        return dict(applied=True, readback={}, verification=dict(readback_matches=True))
+
+    with app(":memory:", simulate=simulate) as http:
+        setup_action(http)
+        route, first = action(http)
+        result = http.post(route + "/confirm").raise_for_status().json()
+        assert result["status"] == "unknown"
+        assert result["parameters"] == {"setting": 1}
+        assert result["context"] == first["actions"][0]["context"]
+        assert "_deadline" not in result
+        duplicate, _ = action(http)
+        assert http.post(duplicate + "/confirm").status_code == 409
+        assert attempts == [result["id"]]
 
 
 def test_late_frame_cannot_supersede_or_authorize_action(tmp_path):

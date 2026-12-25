@@ -22,10 +22,18 @@ class ModelChanged:
 
 
 @dataclass(frozen=True)
+class CaptureArchived:
+    """仅唤醒调度器。批次的顺序与可见范围仍以提交后的数据库为准。"""
+
+    capture_id: str
+
+
+@dataclass(frozen=True)
 class SamplesUpdated:
     source: str
     samples: Mapping[str, LatestValue]
     late: frozenset[str] = frozenset()
+    linked: tuple[tuple[str, LatestValue], ...] = ()
 
 
 @dataclass(frozen=True)

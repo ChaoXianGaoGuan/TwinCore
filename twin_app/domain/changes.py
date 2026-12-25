@@ -43,3 +43,5 @@ class ChangeSet:
     rules: tuple[RuleChange, ...] = ()
     groups: tuple[tuple[str, Group | None], ...] = ()
     moves: tuple[TwinNode, ...] = ()
+    # 初始化模板及在线状态更新不改变结构版本。
+    structure_revision: int | None = None

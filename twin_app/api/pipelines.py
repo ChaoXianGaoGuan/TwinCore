@@ -1,8 +1,9 @@
 """流程、推理、运行与数据集接口。请求线程不等待后台批量导出。"""
 
+import time
 from typing import Any, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import Field
 
@@ -31,9 +32,10 @@ def build_router(service, engine):
     router = APIRouter(prefix="/api", tags=["Pipeline"])
 
     @router.get("/algorithms")
-    def algorithms():
+    def algorithms(request: Request):
         return dict(items=service().algorithms(), allowed_ports=engine().inference.allowed_ports,
-                    simulation=engine().simulate is not None)
+                    simulation=engine().simulate is not None,
+                    optical_demo=getattr(request.app.state, "optical_demo", False))
 
     @router.post("/algorithms", status_code=201)
     def register(algorithm: Algorithm):
@@ -50,7 +52,7 @@ def build_router(service, engine):
     @router.post("/pipelines/validate")
     def validate(flow: Pipeline):
         plan = service().validate_flow(flow)
-        return dict(valid=True, order=plan.order, ports=plan.ports)
+        return dict(valid=True, order=plan.order, ports=plan.ports, warnings=plan.warnings)
 
     @router.post("/pipelines/preview")
     def preview(body: Preview):
@@ -93,15 +95,16 @@ def build_router(service, engine):
 
     @router.get("/runs/{key}")
     def detail(key: Key):
-        return service().run(key)
+        return dict(service().run(key), server_time=time.time())
 
     @router.post("/runs/{key}/cancel")
     def cancel(key: Key):
         return engine().cancel(key)
 
     @router.get("/datasets")
-    def datasets(limit: int = Query(100, ge=1, le=500)):
-        return {"items": service().datasets(limit)}
+    def datasets(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0, le=2**53-1),
+                 q: str = Query("", max_length=256)):
+        return service().datasets(limit, offset, q)
 
     @router.get("/datasets/{key}")
     def dataset(key: Key):
@@ -114,7 +117,7 @@ def build_router(service, engine):
     @router.get("/datasets/{key}/download")
     def download(key: Key, format: Literal["csv", "zip"] = "csv"):
         item = service().dataset(key)
-        path = engine().files.download(item["id"], format)
+        path = engine().files.download(item, format)
         media = "application/zip" if format == "zip" else "text/csv"
         return FileResponse(path, filename=f"{key}.{format}", media_type=media)
 

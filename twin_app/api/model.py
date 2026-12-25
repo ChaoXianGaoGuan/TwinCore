@@ -10,6 +10,7 @@ from ..domain.ontology import RelationType, EntityType, Key, Name, Record, Scala
 from ..domain.signals import DataSpec, HistoryPolicy, NumberDisplay, Origin
 from ..domain.state import NewNode
 from ..application.service import TwinService
+from .conditions import ExpectedModel
 
 
 class ManualSignal(Record):
@@ -20,6 +21,8 @@ class ManualSignal(Record):
 
 
 class Edit(Record):
+    model_id: Name | None = None
+    revision: int | None = Field(default=None, strict=True, ge=0)
     display: NumberDisplay | None = None
     history: HistoryPolicy | None = None
     source_id: Key | None = None
@@ -39,7 +42,7 @@ class Create(Record):
     name: Name
     properties: dict[Key, Scalar] | None = None
     connection: bool = False
-    node_id: Key | None = None
+    node_id: Name | None = None
     type_id: Key
     group_id: Name | None = None
     unit: str = ""
@@ -50,6 +53,7 @@ class Create(Record):
 
 class Organization(Record):
     action: Literal["create", "edit", "dissolve", "move"]
+    model_id: Name | None = None
     revision: int
     name: Name | None = None
     description: str = ""
@@ -105,36 +109,41 @@ def build_router(service: Callable[[], TwinService]) -> APIRouter:
 
     # 按请求创建人工实例，成功后返回节点及其最终标识。
     @router.post("/api/nodes", status_code=201)
-    def create(node: Create):
-        return service().create_node(**node.model_dump())
+    def create(node: Create, expected: ExpectedModel):
+        return service().create_node(**node.model_dump(), expected=expected)
 
     # 仅提交待改字段，显式 group_id=null 表示移动到根。
+    # 查询参数别名保留含斜杠或点段等旧标识，避免路由器把它们当作路径解析。
+    @router.patch("/api/nodes")
     @router.patch("/api/nodes/{key}")
     def edit(key: str, payload: Edit):
         return service().edit_node(key, **payload.model_dump(exclude_unset=True))
 
     # 关系和归属独立，端点引用的完整性由候选拓扑检查。
+    @router.get("/api/nodes/relations")
     @router.get("/api/nodes/{key}/relations")
     def related(key: str, direction: Literal["in", "out", "both"] = "both"):
         return service().related(key, direction)
 
     @router.put("/api/relations/{rid}")
-    def put_relation(rid: Key, relation: Relation):
-        return service().change_relation(rid, relation)
+    def put_relation(rid: Key, relation: Relation, expected: ExpectedModel):
+        return service().change_relation(rid, relation, expected=expected)
 
     @router.delete("/api/relations/{rid}")
-    def delete_relation(rid: Key):
-        service().change_relation(rid, None)
+    def delete_relation(rid: Key, expected: ExpectedModel):
+        service().change_relation(rid, None, expected=expected)
         return {"ok": True}
 
     # 列出待删除实例并提供确认删除所需的结构版本号。
+    @router.get("/api/nodes/delete-preview")
     @router.get("/api/nodes/{key}/delete-preview")
     def preview(key: str, points: list[str] = Query(default=[])):
         return service().preview(key, points)
 
     # 校验预览版本后删除实例，返回已删除的节点标识。
+    @router.delete("/api/nodes")
     @router.delete("/api/nodes/{key}")
-    def delete(key: str, revision: int, points: list[str] = Query(default=[])):
-        return service().delete(key, revision, points)
+    def delete(key: str, revision: int, points: list[str] = Query(default=[]), model_id: str | None = None):
+        return service().delete(key, revision, points, model_id=model_id)
 
     return router

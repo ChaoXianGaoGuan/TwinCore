@@ -4,6 +4,7 @@
 防止同名新节点继承旧数据。只在最外层方法开启事务，内部助手不提交。
 """
 
+from contextlib import contextmanager
 from datetime import datetime
 import json
 import sqlite3
@@ -14,7 +15,7 @@ from uuid import uuid4
 from ..domain.alerts import AlarmRule, Condition
 from ..domain.changes import ChangeSet
 from ..events.contracts import AlarmChanged
-from ..domain.core import Group, Relation, TwinCore, TwinNode
+from ..domain.core import Conflict, Group, Relation, TwinCore, TwinNode
 from ..domain.signals import LatestValue, SignalConfig
 from ..domain.state import ConnectionState, State
 from ..domain.ontology import TwinSchema
@@ -30,7 +31,9 @@ class TwinStore:
         self.path = path
         self.db.executescript(
             """
-            CREATE TABLE IF NOT EXISTS model(id INTEGER PRIMARY KEY CHECK(id=1), uid TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS model(
+                id INTEGER PRIMARY KEY CHECK(id=1), uid TEXT NOT NULL, structure_revision INTEGER NOT NULL DEFAULT 0
+            );
             CREATE TABLE IF NOT EXISTS template(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS instances(id TEXT PRIMARY KEY, body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS property_values(id TEXT PRIMARY KEY, body TEXT NOT NULL);
@@ -62,10 +65,17 @@ class TwinStore:
             for name, kind in (("acknowledged_at", "REAL"), ("recovered_at", "REAL"), ("close_reason", "TEXT")):
                 if name not in columns:
                     self.db.execute(f"ALTER TABLE incidents ADD COLUMN {name} {kind}")
-            self.db.execute("INSERT OR IGNORE INTO model VALUES(1,?)", (uuid4().hex,))
+            if not any(r["name"] == "structure_revision" for r in self.db.execute("PRAGMA table_info(model)")):
+                # 旧进程计数无法还原。迁移时跨过旧预览的版本范围，仍保持浏览器整数精度。
+                self.db.execute(f"ALTER TABLE model ADD COLUMN structure_revision INTEGER NOT NULL DEFAULT {1 << 48}")
+            self.db.execute("INSERT OR IGNORE INTO model(id,uid,structure_revision) VALUES(1,?,0)", (uuid4().hex,))
             self._prepare_timeline()
         self.model_id = self.db.execute("SELECT uid FROM model").fetchone()[0]
         self.archive = ArchiveStore(self.db, self.path)
+
+    @property
+    def structure_revision(self) -> int:
+        return self.db.execute("SELECT structure_revision FROM model WHERE id=1").fetchone()[0]
 
     def _prepare_timeline(self):
         """一次性规范化旧库时间。样本与告警证据使用相同的派生时间，迁移与建索引同事务。"""
@@ -104,11 +114,30 @@ class TwinStore:
             node,json_extract(body,'$.source_id'),json_extract(body,'$.observation_id'))
             WHERE json_extract(body,'$.observation_id') IS NOT NULL AND json_extract(body,'$.quality')='good'""")
 
+    @contextmanager
+    def sample_snapshot(self):
+        """把同批索引查询放在短读事务内，避免文件库为每个测点反复取锁。"""
+        if self.db.in_transaction:
+            yield
+            return
+        with self.db:
+            self.db.execute("BEGIN")
+            yield
+
     def has_observation(self, key, source, identity):
         """只检查已提交的正常观测，允许失败重试及跨重启去重。"""
         return self.db.execute("""SELECT 1 FROM samples WHERE node=? AND json_extract(body,'$.source_id')=?
             AND json_extract(body,'$.observation_id')=? AND json_extract(body,'$.quality')='good' LIMIT 1""",
             (key, source, identity)).fetchone() is not None
+
+    def identified_samples(self, key: str, source: str, identity: str):
+        """复用两份存量索引。完整批次独立于历史策略，不能只查其中一张表。"""
+        where = """node=? AND json_extract(body,'$.source_id')=? AND json_extract(body,'$.observation_id')=?
+                   AND json_extract(body,'$.quality')='good'"""
+        rows = self.db.execute(f"""SELECT body FROM samples WHERE {where}
+                                   UNION ALL SELECT body FROM capture_samples WHERE {where}""",
+                               (key, source, identity) * 2)
+        return (LatestValue.model_validate_json(row[0]) for row in rows)
 
     def latest(self, key: str):
         """重启时跳过仅供追溯的迟到样本。"""
@@ -116,7 +145,22 @@ class TwinStore:
             "SELECT body FROM samples WHERE node=? AND late=0 ORDER BY seq DESC LIMIT 1",
             (key,),
         ).fetchone()
-        return LatestValue.model_validate_json(row[0]) if row else None
+        if not row:
+            return None
+        sample = LatestValue.model_validate_json(row[0])
+        if sample.quality == "good" and sample.observation_id and not sample.capture_id:
+            # 先普通上报、后追加入档时，原历史行仍保留第一次到达的内容。
+            for previous in self.identified_samples(key, sample.source_id, sample.observation_id):
+                if previous.capture_id and sample.same_measurement(previous):
+                    return sample.model_copy(update={"capture_id": previous.capture_id})
+        return sample
+
+    def has_signal_evidence(self, key: str) -> bool:
+        """关闭历史的测点重启后没有实时值，未恢复的质量告警仍须保留恢复入口。"""
+        return (self.db.execute("SELECT 1 FROM samples WHERE node=? LIMIT 1", (key,)).fetchone() is not None
+                or self.archive.has_samples(key)
+                or self.db.execute("SELECT 1 FROM incidents WHERE topic=? AND active=1",
+                                   ("value/" + key,)).fetchone() is not None)
 
     def close(self):
         """释放数据库连接，调用前应先停止后台采集。"""
@@ -194,6 +238,11 @@ class TwinStore:
         """按计划顺序写入。结构、封存和关联告警共用事务，成功后才返回事件。"""
         changes = []
         with self.db:
+            if plan.structure_revision is not None:
+                updated = self.db.execute("UPDATE model SET structure_revision=? WHERE id=1 AND structure_revision=?",
+                                          (plan.structure_revision, plan.structure_revision - 1))
+                if updated.rowcount != 1:
+                    raise Conflict("模型结构已变化，请重新加载")
             if plan.schema is not None:
                 self.db.execute("INSERT OR REPLACE INTO template VALUES(1,?)",
                                 (plan.schema.model_dump_json(),))

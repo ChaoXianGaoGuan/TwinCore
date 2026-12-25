@@ -20,8 +20,22 @@
 - POST /api/nodes 创建人工节点，可传 properties 字典，如 {"diameter":25.4}。PATCH /api/nodes/{key} 支持 name、group_id（null 移至根）和 properties（整体替换，缺省保持原值）。所有节点均可编辑、移动和删除。POST /api/nodes/{key}/property 仍专用于实时观测。
 - PUT /api/relations/{rid} 新增或编辑关系，正文包含 relation_id、relation_type_id、source_id、target_id。可选 evidence 记录来源，verification 取 unverified（默认）、observed 或 confirmed。DELETE 同路径只解除关系。GET /api/nodes/{key}/relations?direction=both 查询直接关联，可选 in、out。关系类型的 source_types 和 target_types 各自默认不限，directed 默认 true。无向关系两端可互换，反向不重复建边。
 - 观测值保存 source_id、origin、value、quality、source_at、collected_at 及可选 observation_id、capture_id。质量可为 good、bad、stale、unavailable。两个时间字段均为 UTC Unix 秒，允许小数。未采集和数值零含义不同。图像和数组的 value 是资源引用，详见[实验归档与数组格式](pipeline/03-storage.md)。
-- 删除实例前调用 GET /api/nodes/{key}/delete-preview，提交 DELETE 时携带返回的 structure_revision 作为 revision 查询参数。结构变化会返回 409。历史保留，旧标识封存。
+- 删除实例前调用 `GET /api/nodes/{key}/delete-preview`。提交 DELETE 时用同一组 `points`，将预览返回的 `model_id` 和 `structure_revision` 作为 `model_id` 和 `revision` 查询参数。模型或结构版本不同会返回 409。旧调用可以只带 `revision`，这种用法无法识别切换到结构版本恰好相同的另一数据库。历史保留，旧标识封存。
 - 告警确认不代表恢复。设备离线、异常质量、失锁和上游失败可产生告警，持续异常去重。
+
+## 结构版本和实例标识
+
+`GET /api/tree` 中的 `model_id` 标识数据库，`structure_revision` 是随模型持久化的结构版本，`revision` 是本进程的推送序号。提交模板、实例、组合、关系或规则时，结构版本随同事务递增。采样、告警确认和连接在线状态变化不影响结构版本。旧库首次补充结构版本后，请重新预览，沿用原模型 ID。属性删除的确认令牌也绑定模型 ID。
+
+编辑实例时，建议将打开表单时的 `model_id` 和 `structure_revision` 分别作为 PATCH 正文的 `model_id` 和 `revision`。例如 `{"model_id":"原快照中的模型标识","revision":7,"name":"新名称"}` 只修改名称。属性字典如需改动仍应整体发送。服务在写锁内检查两项条件，过期或错库返回 409，调用方应保留草稿并核对最新结构。只传一项或传 null 返回 422，旧客户端两项均省略时仍按原方式编辑。节点 ID 和所属实体类型不能通过编辑替换。
+
+单条创建和批量追加的 `node_id` 去掉首尾空白后为 1 至 120 个可打印字符，不能单独为 `.` 或 `..`，不能包含 `/`、`\`、`?`、`#` 或 `%`。显示名不受此路径限制。既有标识及历史外键保持原值。对路径中难以表达的旧标识，可去掉接口路径的 `/{key}`，改用 URL 编码的查询参数 `key`，其他参数、正文和返回值保持不变。例如给 `demo/device` 录入观测可用 `POST /api/nodes/property?key=demo%2Fdevice`。以下入口均支持这种写法。
+
+| 方法 | 带查询参数 key 的路径 |
+|---|---|
+| PATCH、DELETE | `/api/nodes` |
+| POST | `/api/nodes/property` |
+| GET | `/api/nodes/relations`、`/api/nodes/delete-preview`、`/api/signals/history`、`/api/signals/history/range` |
 
 ## 组合和监测关系
 
@@ -48,8 +62,10 @@ POST /api/groups 的所有请求都传当前 structure_revision 作为 revision�
 - observed_at 是派生概念，取 source_at，缺失时取 collected_at。实时卡片显示读数对应的时间。异常缓存仍显示原测量时间，同时标出采集时间。设备之间的时钟偏差无法依靠该转换消除。
 - timeline_at 是历史查询返回的横坐标。good 记录取 observed_at，其他质量取发现异常时的 collected_at。异常仅用于断线、提示及状态统计，不参与有效曲线和极值。恢复后第一条正常观测按测量时间绘制。采集时间保留在明细中。
 - 规则告警的 mark_at 和回溯中心取触发样本的 timeline_at。质量告警定位在异常发现时刻。无样本事件回退到 created。告警列表仍按后端判定时间 created 筛选和排序。
-- observation_id 可省略。提供时必须在同一测点、同一来源下稳定且唯一。历史订阅者检查已落盘的正常观测标识，重复采集可更新实时采集状态。无标识时不因时间或数值相同而合并正常观测，仍应用各自的历史策略。
+- observation_id 可省略。提供时必须在同一测点、同一来源下稳定且唯一。普通采样和采集归档对同一正常观测统一核对 value 和 source_at。读数不同、测量时间改变或在有无测量时间之间切换，整批返回 409，不更新实时值、历史、告警和归档。只改变 collected_at 的普通轮询可刷新实时状态，历史不会重复追加。异常报告可以沿用标识，质量变化仍按原规则处理。
+- 检查范围为当前实时值、已保存的普通历史和完整采集归档。关闭历史、策略过滤或历史写入失败时，如果普通观测未归档且已从实时值中消失，平台不再有这条观测的比对依据。上游仍须保证身份稳定。普通观测可按相同身份和内容追加入档一次。普通历史保留首次写入信息，同一观测再次轮询和重启恢复实时值时保留已关联的批次。普通采样未提供标识时，不因时间或数值相同而合并正常观测。
 - 连续相同异常只记录首次，质量变化和正常恢复优先于间隔和数值变化过滤。disabled 仍完全关闭历史写入。重启由已保存记录恢复，未落盘的重复轮询时间不持久化。
+- 正常值的稳定身份还用于判断重传。相同来源已出现后续读数或质量异常时，重发较早的已知正常观测不会倒退当前值、触发或解除告警。恢复需报告一条新观测。连续轮询当前观测时，界面的采集时间可向前刷新。计算按原观测的测量时间判断时效，缺少测量时间时沿用首次留存的采集时间，重复轮询不能续期。
 - 酷原连接器支持带时区的 ISO 时间、Unix 秒和十三位毫秒。优先使用上游 sampleId，只有确认源时间在单个测点内唯一时才使用 collect 的 --unique-source-time 选项。默认关闭。
 
 ## 每个实例的历史保存策略
@@ -99,11 +115,13 @@ capabilities 中 timeseries_signal 和 connection_status 默认 disabled。两�
 
 旧客户端如果用单位、来源或历史策略隐式启用可选数值测点，请补传 `"value_type":"number"`。例如 `{"type_id":"device","name":"功率计","value_type":"number","unit":"mW"}`。空单位、默认来源 manual 和 history=null 不会触发开启。已存在实例无需迁移。
 
-创建时 connection=true 启用可选连接。PATCH 时通过 signal 对象新增时序配置，signal=false 关闭，存在规则、最新值、历史或采集归档时拒绝关闭。connection 可传布尔值。批量建模仍用 entries 中的 signal 对象明确启用。
+创建时 connection=true 启用可选连接。PATCH 时通过 signal 对象新增时序配置，signal=false 关闭，存在规则、最新值、历史、采集归档或未恢复的质量告警时拒绝关闭。关闭历史后重启仍会检查活动告警，确认告警不能代替恢复。connection 可传布尔值。批量建模仍用 entries 中的 signal 对象明确启用。
 
 array 测点必须声明固定形状的 data_spec。标量沿用原请求，服务按 number、boolean、string 分别补全 float64、bool、string 定义。旧 waveform 继续仅用于目录发现。数组不接受直接阈值比较，可先通过流程产生数值测点。
 
 ## 标准写入接口
+
+工作台创建节点、保存或删除关系和规则时，在 `POST /api/nodes`、`PUT/DELETE /api/relations/{rid}`、`PUT/DELETE /api/rules/{rule_id}` 的查询参数中同时提交 `model_id` 和 `revision`。前者为读到的模型标识，后者取 `/api/tree` 的 `structure_revision`。组合命令在原有请求体中增加可选的 `model_id`。服务在写锁内复核，过期返回 409。旧客户端完全不传可选条件时仍按原契约处理，不具备相同的并发保护。仅传一半查询条件会返回 422。
 
 数值测点可设置可选的 `display`。POST /api/nodes 和 PATCH /api/nodes/{key} 使用顶层字段，与 history 并列。批量创建的配置位于 entries[].signal.display。GET /api/tree 从 signals[node_id].display 返回配置。旧记录没有此字段时按自动显示。PATCH 省略字段保留原配置，显式 null 清除配置。可选测点创建时仍须显式指定 value_type。布尔、文本、数组、波形不接受非空显示配置。
 
@@ -121,7 +139,7 @@ array 测点必须声明固定形状的 data_spec。标量沿用原请求，服�
 | 接口 | 约定 |
 |---|---|
 | POST /api/model/batch | 传 model_id、revision（来自 /api/tree 的 structure_revision）、entity_types、entries、rules。只追加，冲突时整批回滚。每个 entry 包含 node，可选 properties、signal 和 connection。初始规则只能指向本批新节点 |
-| GET /api/sources/{source_id}/targets | 返回 model_id、非 waveform 的测点 ID 数组 signals 和连接节点 ID 数组 connections |
+| GET /api/sources/{source_id}/targets | 返回 model_id、非 waveform 的测点 ID 数组 signals 和连接节点 ID 数组 connections。带 `include_specs=true` 时追加 `specifications`，按测点 ID 提供 value_type、origin、unit 和 data_spec。规格列表也列出 waveform，不能将其当成普通采样目标 |
 | POST /api/samples/batch | 传 source_id、samples，按节点 ID 提交独立标量或数组。跨来源拒绝，已删除的外部目标跳过，返回 accepted、skipped。传输批次不创建采集归档 |
 | POST /api/sessions | 按稳定 session_id 创建实验会话。可通过 POST /api/sessions/{session_id}/close 结束 |
 | POST /api/captures | 按稳定 capture_id 一次提交完整采集批次及成员，可关联活动会话。缺少成员、来源冲突或资源写入失败时整批拒绝 |
@@ -131,6 +149,8 @@ array 测点必须声明固定形状的 data_spec。标量沿用原请求，服�
 | PUT /api/sources/{source_id}/status | 传 error，非空文本表示异常，null 表示恢复，每个来源独立告警，可带正有限数 timeout_seconds |
 
 采样来源只需在批次顶层声明。兼容旧客户端在单条读数中重复传相同的 source_id。显式传入不同值（包括 manual）会导致整批返回 422，不再静默覆盖。此检查在跳过已删除的外部目标之前进行。批次来源与测点配置不符仍返回 409。失败批次不更新实时值、不保存历史、不触发采样告警。不同来源的读数请分批提交。
+
+普通上报和完整归档的 `samples`、连接批次的 `states` 都按节点标识去除首尾空白。如果不同键经处理指向同一个节点，例如 `"p"` 和 `" p "`，整批返回 422。属性和端口使用严格的 ASCII 标识，带空白的键本身即不合法。
 
 例如下面的批次向配置为 lab 的测点 p 提交一条采样。
 
@@ -213,7 +233,8 @@ GET /api/status 返回 revision，并返回以下内容。
 ]}
 ```
 
-- samples_updated 中 samples 只含用于更新实时显示的读数。late 列出本轮迟到的测点标识，历史是否落盘取决于 history 订阅者。
+- samples_updated 中 samples 只含用于更新实时显示的读数。late 列出本轮迟到或被后续观测取代的测点标识，历史是否落盘取决于 history 订阅者。若迟到的归档恰好补齐当前读数的批次身份，该键也会出现在 samples 中，携带当前值和补齐的 capture_id，不倒退轮询时间或重复判警。
 - alarm_raised、alarm_updated、alarm_recovered、alarm_acknowledged 分别表示产生、消息变化、恢复和确认。所有页面接收新告警提示，告警页按需查询记录。
 - source_report 的 source 与 sources 中的单条状态一致，普通心跳不触发全树重载。storage_status 和 upstream_status 更新资源及上游状态。subscriber_failed、subscriber_recovered 表示订阅者故障和恢复。每帧附送订阅诊断信息，websocket 的调度状态反映上一次调用结果。
 - schema_changed、nodes_changed、relations_changed、groups_changed、connections_changed、rules_changed 通知浏览器重取模型。版本跳跃、重连或队列溢出也需要重取快照。消息不持久化，重连不会补发历史提醒。
+- 工作台加载快照时，临时保留至多 32 帧、累计 1,048,576 个文本字符的连续增量。超限或发现缺口时提示重新同步。若快照仍未追上最低要求的序号，最多再读 4 次。仍未追上时展示上次完整状态与重试入口。不同连接的序号不会合并。

@@ -44,7 +44,8 @@ class Inference:
         for name, spec in algorithm.inputs.items():
             check_value(spec, values[name])
             inputs[name] = to_wire(spec, values[name])
-        payload = dict(model_id=algorithm.id, version=algorithm.version, inputs=inputs, context=context)
+        # 上下文仅含标量。适配器补充请求字段时不能改写本行后续窗口的时间。
+        payload = dict(model_id=algorithm.id, version=algorithm.version, inputs=inputs, context=context.copy())
         response = self._infer(algorithm.endpoint, payload, algorithm.timeout_s)
         outputs = response.get("outputs") if isinstance(response, dict) else None
         if not isinstance(outputs, dict) or outputs.keys() != algorithm.outputs.keys():

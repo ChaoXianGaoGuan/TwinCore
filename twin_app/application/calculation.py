@@ -3,11 +3,15 @@
 import struct
 import time
 from collections import deque
+from itertools import islice
 from uuid import uuid4
 
 from ..domain.archive import SampleInput
 from ..domain.operators import at, check_value, elements, summarize, to_wire
-from .flow_inputs import InputRows
+from .flow_evidence import RowEvidence, branch_inputs, derivation, future
+from .flow_history import HistoryInputs
+from .flow_inputs import LiveInputs
+from .flow_time import deadline, observed_at
 
 
 def _display(spec, value):
@@ -129,9 +133,24 @@ def _action(plan, args, inputs, run_id, simulation):
     specs = plan.input_specs(plan.action)
     parameters = {k: to_wire(specs[k], v) for k, v in args.items() if k != "allow"}
     capture = inputs.capture
-    sources = {n.id: inputs.live_refs[n.id] for n in plan.ancestors(plan.action) if n.op == "signal"}
+    tick = time.monotonic()
     now = time.time()
+    max_age = 30 if p.mode == "automatic" else 300
+    expires = deadline(now, max_age)
+    captures = set()
+    same_session = True
+    ahead = capture is not None and capture["ended_at"] > now
+    for key, ref, current in branch_inputs(plan, plan.action, inputs):
+        # 所有预热样本都消耗有效期；只有各路当前证据需要在确认时复核仍是最新批次。
+        if current and ref["capture_id"]:
+            captures.add(ref["capture_id"])
+        if ref["session_id"] != inputs.session_id or key in inputs.derived:
+            same_session = False
+        ahead = ahead or future(ref, now)
+        limit = min(max_age, inputs.age_limit(key) or max_age)
+        expires = min(expires, deadline(observed_at(ref), limit))
     context = dict(session_id=inputs.session_id, capture_id=inputs.opts.capture_id, run_id=run_id,
+                   evidence_capture_ids=sorted(captures),
                    parameter_specs={key: specs[key].model_dump(mode="json") for key in parameters})
     state = "simulated"
     reason = ""
@@ -140,25 +159,23 @@ def _action(plan, args, inputs, run_id, simulation):
     elif simulation:
         if not capture or not inputs.session or inputs.session["status"] != "active":
             state, reason = "rejected", "模拟操作需要指定活动会话的采集批次"
-        elif not sources or any(v.get("session_id") != inputs.session_id for v in sources.values()):
-            state, reason = "rejected", "模拟输入须来自同一会话"
-        elif not any(v.get("capture_id") == inputs.opts.capture_id for v in sources.values()):
+        elif not same_session:
+            state, reason = "rejected", "模拟输入须为同一会话的原始证据"
+        elif inputs.opts.capture_id not in captures:
             state, reason = "rejected", "模拟操作需要本批次的输入依据"
+        elif ahead:
+            state, reason = "rejected", "模拟输入时间超前，请检查时钟"
+        elif expires < now:
+            state, reason = "rejected", "模拟操作输入已过期"
         else:
             state = "pending"
-    max_age = 30 if p.mode == "automatic" else 300
-    expires = now + max_age
-    for key, value in sources.items():
-        observed = value["source_at"] if value["source_at"] is not None else value["collected_at"]
-        limit = min(max_age, inputs.sources[key].max_age_s or max_age, inputs.opts.max_age_s or max_age)
-        expires = min(expires, observed + limit)
-        if state == "pending" and observed > now:
-            state, reason = "rejected", "模拟输入时间超前，请检查时钟"
-    if state == "pending" and expires < now:
-        state, reason = "rejected", "模拟操作输入已过期"
-    return dict(id="act_" + uuid4().hex, run_id=run_id, operation=p.operation,
+    item = dict(id="act_" + uuid4().hex, run_id=run_id, operation=p.operation,
                 parameters=parameters, status=state, mode=p.mode, created_at=now, expires_at=expires,
                 result=None, error=reason, context=context)
+    if state == "pending":
+        # 只在本进程等待确认期间有效，墙钟回拨不能延长这段时间。
+        item["_deadline"] = tick + (expires - now)
+    return item
 
 
 def evaluate(plan, opts, summary, detail, *, snapshot, reads, inference, writer,
@@ -173,16 +190,18 @@ def evaluate(plan, opts, summary, detail, *, snapshot, reads, inference, writer,
                  algorithms={k: {"id": a.id, "version": a.version} for k, a in plan.algorithms.items()})
     detail["quality"] = {key: dict(total=0, missing=0, invalid=0, filled=0)
                          for key, ports in plan.ports.items() if ports}
-    inputs = InputRows(reads, snapshot, plan, opts, check, detail)
     live = opts.mode == "live"
-    stream = inputs.live() if live else inputs.history()
+    input_type = LiveInputs if live else HistoryInputs
+    inputs = input_type(reads, snapshot, plan, opts, check, detail)
+    # 取到下一行时选样统计已发生变化，因此必须在迭代器外限流。
+    stream = islice(inputs, 50) if preview else inputs
     specs = plan.input_specs(plan.dataset) if plan.dataset else {}
     action, writes = None, {}
+    evidence = RowEvidence(plan, writer, trace)
     skipped = 0
     for i, (stamp, source, refs) in enumerate(stream):
-        if preview and i >= 50:
-            detail["logs"].append("试运行仅处理前 50 个时间点")
-            break
+        if preview and i == 49:
+            detail["logs"].append("试运行最多处理前 50 个时间点")
         if plan.algorithms and i >= 10000:
             raise ValueError("单次模型回放最多 10000 个时间点，请分段执行")
         check()
@@ -195,15 +214,17 @@ def evaluate(plan, opts, summary, detail, *, snapshot, reads, inference, writer,
             detail["columns"] = ["timestamp", *fields.keys()]
             if writer:
                 writer.writer.writerow(detail["columns"])
-        if any(v is None for v in fields.values()):
+        incomplete = any(v is None for v in fields.values())
+        if writer or (not live and len(detail["rows"]) < 50):
+            windows = evidence.record(i + 1, stamp, refs, inputs.window_times,
+                                      dropped=incomplete and opts.missing == "drop")
+        if incomplete:
             if opts.missing == "fail" or live:
                 raise ValueError(f"输出含缺失值，时间 {stamp}。请检查过滤范围、输入和窗口长度")
             if opts.missing == "drop":
                 skipped += 1
                 continue
         if writer:
-            windows = {k: dict(start=v[0], end=v[-1], count=len(v))
-                       for k, v in inputs.window_times.items() if v}
             line = writer.write(stamp, fields, specs, refs, windows)
         else:
             line = [stamp, *[_display(specs.get(name), value) if name in specs else
@@ -218,6 +239,8 @@ def evaluate(plan, opts, summary, detail, *, snapshot, reads, inference, writer,
         detail["logs"].append(f"已丢弃 {skipped} 行不完整数据")
     trace["dropped_rows"] = skipped
     if not summary["row_count"]:
+        if opts.anchor and not skipped:
+            raise ValueError("没有有效的基准测点观测，请检查时间范围、会话和输入时效")
         raise ValueError("没有可输出的样本，请检查时间范围、会话和缺失值策略")
     check()
     if not live or preview:
@@ -225,12 +248,17 @@ def evaluate(plan, opts, summary, detail, *, snapshot, reads, inference, writer,
         detail["logs"].append("只读计算，未写入测点或执行设备操作")
     batch = {}
     now = time.time()
-    for key, value in writes.items():
+    for node in plan.steps:
+        if node.op != "write" or not writes:
+            continue
+        key = plan.params[node.id].node_id
+        value = writes[key]
         if value is None:
             raise ValueError("不发布不完整的计算结果")
-        # 重算指定帧时，以该帧为结果的源时间，防止把旧估计伪装成当下的新观测。
+        info = derivation(plan, node, inputs, now)
+        trace.setdefault("derivations", {})[key] = info
         batch[key] = SampleInput(value=to_wire(plan.writes[key].spec, value),
-                                 source_at=inputs.capture["ended_at"] if inputs.capture else None, collected_at=now,
+                                 source_at=info["source_at"], collected_at=now,
                                  observation_id=summary["id"])
     dataset = None
     if writer:

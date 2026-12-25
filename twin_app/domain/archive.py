@@ -10,6 +10,7 @@ from typing import Literal, Self
 
 from pydantic import Field, JsonValue, model_validator
 
+from .core import NodeMap
 from .ontology import Key, Name, Record
 from .signals import (
     ARRAY_LIMIT, ArchiveId, DType, ObservationFields, ResourceRef, Shape, UTCSeconds, array_size,
@@ -82,7 +83,7 @@ class CaptureInput(ArchiveInput):
     kind: Name
     ended_at: UTCSeconds
     expected: tuple[Name, ...] | None = None
-    samples: dict[Name, SampleInput] = Field(min_length=1, max_length=4096)
+    samples: NodeMap[SampleInput] = Field(min_length=1, max_length=4096)
 
     @model_validator(mode="after")
     def check_members(self) -> Self:

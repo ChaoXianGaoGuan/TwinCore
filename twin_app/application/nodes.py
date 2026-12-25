@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping, Sequence
 
 from ..domain.alerts import AlarmRule
-from ..domain.core import Conflict, TwinCore, TwinNode
+from ..domain.core import Conflict, TwinCore, TwinNode, check_new_node_id
 from ..domain.ontology import EntityType, TwinSchema
 from ..domain.signals import LatestValue, SignalConfig
 from ..domain.state import ConnectionState, NewNode, State
@@ -56,6 +56,7 @@ def append(
         edges[edge.relation_id] = edge
     keys = [e.node.node_id for e in entries]
     for key in keys:
+        check_new_node_id(key)
         if key in core.nodes or retired(key):
             raise Conflict(f"标识已使用或已封存：{key}")
     if len(keys) != len(set(keys)):
@@ -79,6 +80,8 @@ def edit(
     """已有规则和实时值都能阻止关闭时序能力，最后才需要查历史。"""
     fields = fields.copy()
     node = old.core.get(key)
+    if "node_id" in fields or "type_id" in fields:
+        raise Conflict("不能编辑已有节点的标识或实体类型")
     properties = fields.pop("properties", None)
     updates = {}
     # 显式 null 清除自定义精度，省略字段时保留原配置。
@@ -99,7 +102,7 @@ def edit(
             if old.core.schema.get_type(node.type_id).capabilities.timeseries_signal == "required":
                 raise ValueError("不能关闭必需的时序数据能力")
             if key in old.rules_by_node or key in latest or has_history():
-                raise Conflict("已有观测或告警规则，不能关闭时序数据")
+                raise Conflict("已有观测、告警规则或未恢复的质量告警，不能关闭时序数据")
             candidate.signals.pop(key, None)
         else:
             if key in old.signals:

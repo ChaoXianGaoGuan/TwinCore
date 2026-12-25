@@ -4,7 +4,7 @@ import json
 import re
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from .ontology import Key, Name, Record, Scalar
 from .signals import DataSpec
@@ -55,6 +55,14 @@ class Step(Record):
     x: float = Field(0, ge=-1000000, le=1000000)
     y: float = Field(0, ge=-1000000, le=1000000)
 
+    @field_validator("params")
+    @classmethod
+    def canonical_ids(cls, params: dict, info: ValidationInfo):
+        # 草稿允许未填完。已提供的标识须与编译、显示和跨图依赖使用同一写法。
+        if info.data.get("op") in {"signal", "property", "write"} and isinstance(params.get("node_id"), str):
+            return {**params, "node_id": params["node_id"].strip()}
+        return params
+
     @model_validator(mode="after")
     def safe_params(self) -> Self:
         # 未完成连线的草稿也可以保存，禁止将非有限数静默序列化为 null。
@@ -87,7 +95,8 @@ class Pipeline(Record):
     def definition_only(cls, value):
         # 列表返回值可以作为下一次保存的请求。发布指针和启停状态始终由服务端控制。
         if isinstance(value, dict):
-            return {k: v for k, v in value.items() if k not in {"published_version", "enabled", "updated_at"}}
+            meta = {"published_version", "published_trigger", "enabled", "updated_at", "archived"}
+            return {k: v for k, v in value.items() if k not in meta}
         return value
 
     @model_validator(mode="after")
@@ -137,9 +146,12 @@ class Source(Record):
     role: Literal["feature", "label"] = "feature"
     capture_kind: Name | None = None
     independent: bool = False
+    same_capture: bool = False
 
     @model_validator(mode="after")
     def acquisition(self) -> Self:
+        if self.same_capture and (self.independent or not self.capture_kind or self.aggregation != "last"):
+            raise ValueError("同批对齐需要指定采集类别、取末值，且不能是独立观测")
         if self.independent and (self.capture_kind or self.max_age_s is None):
             raise ValueError("独立观测需要指定最大有效秒数，不可同时指定批次类型")
         return self

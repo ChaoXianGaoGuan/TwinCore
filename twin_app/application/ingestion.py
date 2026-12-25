@@ -1,8 +1,8 @@
 """整批校验通过前不改变已发布状态或实时值。"""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 
-from ..domain.core import Conflict, Missing
+from ..domain.core import Conflict, Missing, normalize_node_keys
 from ..domain.signals import LatestValue, is_late
 from ..domain.state import ConnectionState, State
 
@@ -11,7 +11,7 @@ def connections(
     state: State, source_id: str, states: Mapping[str, bool | None],
 ) -> tuple[State | None, list[str]]:
     changed = {}
-    for key, online in states.items():
+    for key, online in normalize_node_keys(states).items():
         current = state.connections.get(key)
         if not current:
             raise Missing(f"连接节点不存在：{key}")
@@ -50,3 +50,34 @@ def samples(
         key for key, value in accepted.items() if is_late(value, latest.get(key))
     )
     return accepted, late
+
+
+def check_identities(
+    accepted: dict[str, LatestValue], latest: Mapping[str, LatestValue],
+    saved: Callable[[str, str, str], Iterable[LatestValue]],
+) -> tuple[frozenset[str], dict[str, LatestValue]]:
+    """整批在发布前核对稳定身份。异常是采集状态，允许沿用原观测标识。"""
+    superseded, restored = set(), {}
+    for key, sample in accepted.items():
+        if sample.quality != "good" or sample.observation_id is None:
+            continue
+        current = latest.get(key)
+        for prior in (current, *saved(key, sample.source_id, sample.observation_id)):
+            if prior is None or not sample.repeats(prior):
+                continue
+            if not sample.same_measurement(prior):
+                raise Conflict(f"测点 {key} 的同一观测标识对应不同读数或源测量时间")
+            if current and current.source_id == sample.source_id:
+                # 旧观测不能靠新轮询越过后来的读数或质量断点。同刻也按身份判断。
+                if not sample.repeats(current) or sample.collected_at < current.collected_at:
+                    superseded.add(key)
+            else:
+                # 关闭历史后重启可能没有实时值，仍沿用留存记录的原始测量基准。
+                restored.setdefault(key, prior)
+            if prior.capture_id:
+                if sample.capture_id and sample.capture_id != prior.capture_id:
+                    raise Conflict(f"测点 {key} 的正常观测已归属其他采集批次")
+                # 普通重采只刷新采集状态，不能将已归档读数变成独立输入。
+                if not sample.capture_id:
+                    accepted[key] = sample.model_copy(update={"capture_id": prior.capture_id})
+    return frozenset(superseded), restored

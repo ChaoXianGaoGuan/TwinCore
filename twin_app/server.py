@@ -12,20 +12,21 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api import alarms, archive, ingestion, model, pipelines, system
-from .application.execution import Execution
 from .api import monitor as monitor_api
-from .config import Settings
+from .application.execution import Execution
 from .application.reads import ReadQueries
+from .application.service import TwinService
 from .bootstrap import build_runtime
-from .runtime.gateway import LiveGateway
-from .runtime.monitor import SourceMonitor, StorageMonitor
+from .config import Settings
 from .domain.core import Conflict, Missing
 from .domain.ontology import RelationType, TwinSchema
-from .application.service import TwinService
 from .persistence.store import TwinStore
+from .runtime.footprint import footprint
+from .runtime.gateway import LiveGateway
+from .runtime.monitor import SourceMonitor, StorageMonitor
 
 
-def create_app(settings: Settings | None = None, *, infer=None, simulate=None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, infer=None, simulate=None, operations=None) -> FastAPI:
     """创建并注册工作台接口，数据库和监控任务留到应用启动时初始化。"""
     config = settings or Settings.from_env()
 
@@ -48,7 +49,7 @@ def create_app(settings: Settings | None = None, *, infer=None, simulate=None) -
             gateway = app.state.gateway = LiveGateway()
             runtime = build_runtime(store, TwinSchema(name="空白模型", relation_types=(
                 RelationType(relation_type_id="measurement", name="监测", inverse_name="被监测", semantic="measurement"),
-            )), gateway, diagnostics=diagnostics)
+            )), gateway, diagnostics=diagnostics, operations=operations)
             service = app.state.service = runtime.service
             app.state.reads = runtime.reads
             app.state.execution = Execution(service, runtime.reads, config, infer, simulate)
@@ -96,7 +97,11 @@ def create_app(settings: Settings | None = None, *, infer=None, simulate=None) -
     def reads() -> ReadQueries:
         return app.state.reads
 
-    for module in (system, model, ingestion):
+    def workload():
+        return dict(queue=app.state.execution.workload(), files=footprint(config.db))
+
+    app.include_router(system.build_router(service, workload))
+    for module in (model, ingestion):
         app.include_router(module.build_router(service))
     for module in (monitor_api, alarms, archive):
         app.include_router(module.build_router(service, reads))

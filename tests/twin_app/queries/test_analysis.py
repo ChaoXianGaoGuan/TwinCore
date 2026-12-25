@@ -46,6 +46,22 @@ def test_stable_pages(client):
     assert client.post(RECORDS, json=req | dict(cursor="invalid")).status_code == 422
 
 
+def test_deep_page_keeps_the_last_timestamp_and_rejects_an_unrelated_cursor(client):
+    db = client.app.state.service.store.db
+    seed(db, "p", [1, 2, 2, 2, 3, *range(4, 3004)])
+    seed(db, "q", [1])
+    upper = db.execute("SELECT max(seq) FROM samples").fetchone()[0]
+    filters = ["p", 1, 4000]
+    req = dict(node_id="p", start=1, end=4000, limit=3)
+    seed(db, "p", [1.5])
+    cursor = json.dumps([upper, 4, filters])
+    page = client.post(RECORDS, json=req | dict(cursor=cursor)).raise_for_status().json()
+    assert [item["value"] for item in page["items"]] == [10000, 10001, 10002]
+    assert page["next_cursor"] is None
+    wrong_node = json.dumps([upper, upper, filters])
+    assert client.post(RECORDS, json=req | dict(cursor=wrong_node)).status_code == 422
+
+
 @pytest.mark.parametrize("mode", ["all", "interval", "on_change", "disabled"])
 def test_source_overlap_and_policy(client, mode):
     db = client.app.state.service.store.db

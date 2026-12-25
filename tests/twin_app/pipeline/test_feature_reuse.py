@@ -2,14 +2,16 @@
 
 import pytest
 
-from .helpers import algorithm, app, ingest, initialize, publish, run, source, step
+from twin_app.domain.feature_reuse import derive
+from twin_app.domain.pipeline import Algorithm, Derive
+from .helpers import algorithm, app, capture, ingest, initialize, publish, run, session, source, step
 
 
-def train(http, *, options=None):
+def train(http, *, options=None, source_options=None):
     initialize(http, {"a": dict(unit="mW"), "b": {}, "depth": dict(origin="truth")})
     ingest(http, 2, dict(a=1500, b=3, depth=0.9))
     nodes = [
-        source("inference", "a"),
+        source("inference", "a", **(source_options or {})),
         step("watts", "convert", dict(x="inference"), unit="W"),
         source("b"), source("truth", "depth", role="label"),
         step("factor", "property", node_id="b", property_id="ratio"),
@@ -27,6 +29,14 @@ def train(http, *, options=None):
 def params():
     return dict(model_id="predict", version="1.0", mapping=dict(x="power", factor="ratio"),
                 constants=dict(target=1))
+
+
+def test_reused_source_uses_the_stricter_validated_age():
+    with app(":memory:", infer=lambda *args: None) as http:
+        endpoint = train(http, options=dict(max_age_s=6), source_options=dict(max_age_s="5"))
+        draft = http.post(endpoint, json=params()).raise_for_status().json()["pipeline"]
+        source = next(item for item in draft["nodes"] if item["op"] == "signal")
+        assert source["params"]["max_age_s"] == 5
 
 
 def test_use_frozen_features_after_input_graph_archived(tmp_path):
@@ -75,3 +85,35 @@ def test_training_columns_are_not_arbitrary_bindings(tmp_path):
         http.patch("/api/nodes/a", json=dict(source_id="laboratory")).raise_for_status()
         assert http.post(endpoint, json=params()).status_code == 409
         assert len(http.get("/api/pipelines").json()["items"]) == 1
+
+
+@pytest.mark.parametrize("strict", [True, False])
+def test_reuse_reports_replaced_ports_and_unconstrained_batches(strict):
+    with app(":memory:", infer=lambda *_: None) as http:
+        initialize(http)
+        session(http)
+        capture(http, "both", {"a": 1, "b": 3})
+        opts = {"same_capture": True} if strict else {}
+        columns = [source(k, capture_kind="fast", **opts) for k in ("a", "b")]
+        publish(http, [*columns, step("table", "dataset", {"pd": "a", "scale": "b"}, name="同量纲")])
+        job = run(http, mode="history", session_id="session")
+        url = f"/api/datasets/{job['dataset_id']}/derive"
+        spec = algorithm(inputs={k: {"dtype": "float64"} for k in ("pd", "scale")})
+        http.post("/api/algorithms", json=spec).raise_for_status()
+        same = dict(model_id="predict", version="1.0")
+        normal = http.post(url, json=same).raise_for_status().json()
+        assert any("可能跨批" in w for w in normal["warnings"]) is not strict
+        swapped = http.post(url, json=dict(same, mapping={"pd": "scale", "scale": "pd"}))
+        warnings = swapped.raise_for_status().json()["warnings"]
+        assert sum("同名特征" in w for w in warnings) == 2
+        assert not any("同名特征" in w for w in normal["warnings"])
+
+
+def test_legacy_training_archive_without_label_warnings_needs_recheck():
+    with app(":memory:", infer=lambda *_: None) as http:
+        url = train(http)
+        manifest = http.get(url.removesuffix("/derive")).json()["manifest"]
+        manifest.pop("warnings")
+        model = Algorithm.model_validate(http.get("/api/algorithms").json()["items"][0])
+        _, warnings = derive(manifest, model, Derive(**params()), "old")
+        assert any("同源标签" in w for w in warnings)

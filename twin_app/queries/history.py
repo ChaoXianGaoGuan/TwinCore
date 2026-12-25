@@ -99,10 +99,12 @@ class HistoryQueries(ReadOnlyQueries):
         """首屏固定写入序号上界，按时间轴时间和序号翻页，排除之后补写的迟到记录。"""
         filters = [node_id, start, end]
         with self._window(start, end) as db:
-            sql = f"SELECT seq,body,late,timeline_at {WINDOW}"
-            args = filters.copy()
+            sql = f"SELECT seq,body,late,timeline_at FROM samples WHERE node=? AND {STAMP}>=?"
+            args = [node_id, start]
             if cursor is None:
                 upper = db.execute("SELECT max(seq) FROM samples").fetchone()[0]
+                sql += f" AND {STAMP}<?"
+                args.append(end)
             else:
                 try:
                     upper, last, previous = json.loads(cursor)
@@ -111,8 +113,13 @@ class HistoryQueries(ReadOnlyQueries):
                         raise ValueError
                 except (ValueError, TypeError):
                     raise ValueError("分页位置无效，请从首页重新查询") from None
-                sql += f" AND seq<=? AND ({STAMP},seq)<(SELECT {STAMP},seq FROM samples WHERE seq=? AND node=?)"
-                args.extend((upper, last, node_id))
+                position = db.execute("SELECT timeline_at FROM samples WHERE node=? AND seq=?",
+                                      (node_id, last)).fetchone()
+                if not position or not start <= position[0] < end:
+                    raise ValueError("分页位置无效，请从首页重新查询")
+                # 显式收窄时间索引上界，避免深页重扫已显示的数据。同刻还须按序号分界。
+                sql += f" AND {STAMP}<=? AND ({STAMP},seq)<(?,?) AND seq<=?"
+                args.extend((position[0], position[0], last, upper))
             rows = db.execute(sql + f" ORDER BY {STAMP} DESC,seq DESC LIMIT ?", (*args, limit+1)).fetchall()
         following = json.dumps([upper, rows[limit-1][0], filters], ensure_ascii=False) if len(rows) > limit else None
         return dict(items=[dict(json.loads(body), late=bool(late), timeline_at=at) for _, body, late, at in rows[:limit]],

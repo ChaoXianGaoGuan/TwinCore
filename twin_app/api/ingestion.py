@@ -6,17 +6,18 @@ from pydantic import Field
 
 from ..domain.ontology import Key, Name, Record
 from ..domain.archive import SampleInput
+from ..domain.core import NodeMap
 from ..application.service import TwinService
 
 
 class Samples(Record):
     source_id: Key
-    samples: dict[Name, SampleInput]
+    samples: NodeMap[SampleInput]
 
 
 class Connections(Record):
     source_id: Key
-    states: dict[Name, bool | None]
+    states: NodeMap[bool | None]
 
 
 class SourceReport(Record):
@@ -28,8 +29,8 @@ def build_router(service: Callable[[], TwinService]) -> APIRouter:
     router = APIRouter()
 
     @router.get("/api/sources/{source_id}/targets")
-    def targets(source_id: Key):
-        return service().targets(source_id)
+    def targets(source_id: Key, include_specs: bool = False):
+        return service().targets(source_id, include_specs=include_specs)
 
     @router.put("/api/sources/{source_id}/status")
     def report(source_id: Key, status: SourceReport):

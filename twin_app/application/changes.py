@@ -41,7 +41,8 @@ def _rule_changes(old: State, new: State) -> Iterable[RuleChange]:
         yield RuleChange(key, rule, IncidentUpdate("rule/" + key, None, reason))
 
 
-def plan_changes(old: State, new: State, keys: Iterable[str], *, schema: bool) -> ChangeSet:
+def plan_changes(old: State, new: State, keys: Iterable[str], *, schema: bool,
+                 structure_revision: int | None = None) -> ChangeSet:
     """仅处理调用方给出的节点范围，沿用原有关系和规则的差异遍历顺序。"""
     keys = tuple(keys)
     before, after = old.core.relations, new.core.relations
@@ -50,6 +51,7 @@ def plan_changes(old: State, new: State, keys: Iterable[str], *, schema: bool) -
         relations = tuple((key, after.get(key)) for key in before.keys() | after.keys()
                           if before.get(key) != after.get(key))
     return ChangeSet(
+        structure_revision=structure_revision,
         schema=new.core.schema if schema else None,
         relations=relations,
         groups=tuple((k, new.core.groups.get(k)) for k in old.core.groups.keys() | new.core.groups.keys()

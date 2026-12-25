@@ -116,6 +116,11 @@ class LatestValue(ObservationFields):
                 and (self.quality != "good" or
                      (self.observation_id is not None and self.observation_id == previous.observation_id)))
 
+    def same_measurement(self, previous: "LatestValue") -> bool:
+        """同一正常观测可反复轮询。采集时间可变，读数和源测量时间必须稳定。"""
+        return (self.source_at == previous.source_at and self.value == previous.value
+                and isinstance(self.value, bool) == isinstance(previous.value, bool))
+
     @property
     def observed_at(self) -> float:
         """缺少测量时间才退回采集时间，Unix 零点也是合法值。"""

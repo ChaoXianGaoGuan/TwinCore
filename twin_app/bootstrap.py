@@ -27,11 +27,11 @@ class Runtime:
     reads: ReadQueries
 
 
-def build_runtime(store: TwinStore, default: TwinSchema, gateway=None, *, diagnostics=None) -> Runtime:
+def build_runtime(store: TwinStore, default: TwinSchema, gateway=None, *, diagnostics=None, operations=None) -> Runtime:
     """为每次启动创建独立总线，按序注册本地消费者和可选的界面网关。"""
     bus = EventBus(diagnostics)
     lock = threading.RLock()
-    service = TwinService(store, default, bus, lock=lock)
+    service = TwinService(store, default, bus, lock=lock, operations=operations)
     reads = ReadQueries(
         flow=FlowQueries(store.path, store.db, lock),
         archive=ArchiveQueries(store.path, store.db, lock, store.archive.root),
@@ -43,7 +43,8 @@ def build_runtime(store: TwinStore, default: TwinSchema, gateway=None, *, diagno
         recent_incidents=service.incidents,
     )
     engine = AlertEngine(service.observation_context, store.save_conditions, bus)
-    recorder = HistoryRecorder(service.history_policy, store.latest, store.save_samples, store.has_observation)
+    recorder = HistoryRecorder(service.history_policy, store.latest, store.save_samples, store.has_observation,
+                               store.sample_snapshot)
     bus.subscribe(SamplesUpdated, "history", recorder.handle_samples)
     bus.subscribe(ModelChanged, "history_cache", recorder.handle_model)
 

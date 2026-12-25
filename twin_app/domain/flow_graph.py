@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
 
 from .operators import check_value, conversion, formula
-from .pipeline import Algorithm, PARAMETERS, Pipeline, Step
+from .pipeline import Algorithm, PARAMETERS, Pipeline, Source, Step, Write
 from .signals import DataSpec
 
 
@@ -23,6 +23,7 @@ class Plan:
     action: Step | None = None
     leaves: list[str] = field(default_factory=list)
     labels: set = field(default_factory=set)
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def order(self):
@@ -192,7 +193,7 @@ def _step(plan, node, snapshot, algorithms):
     return {}
 
 
-def compile_plan(flow: Pipeline, snapshot, algorithms) -> Plan:
+def compile_plan(flow: Pipeline, snapshot, algorithms, *, operations=None) -> Plan:
     if not flow.nodes:
         raise ValueError("请至少添加一个流程节点")
     if flow.trigger.kind == "interval" and not flow.trigger.seconds:
@@ -228,23 +229,55 @@ def compile_plan(flow: Pipeline, snapshot, algorithms) -> Plan:
         raise ValueError("训练集流程应为手动运行，不允许写入测点或下发操作")
     if plan.writes.keys() & plan.sources.keys():
         raise ValueError("同一流程不能读写同一测点")
+    if plan.action and operations is not None:
+        operation = plan.params[plan.action.id].operation
+        if operation not in operations:
+            raise ValueError(f"当前仿真台不支持操作 {operation}")
+        # 未声明或被窗口、公式消除的语义不能自动获得执行资格。
+        for key, spec in plan.input_specs(plan.action).items():
+            if key != "allow" and operations[operation].get(key) != spec:
+                raise ValueError(f"操作 {operation} 的参数 {key} 须匹配声明的类型、形状、单位与语义")
+    if plan.dataset and plan.labels:
+        plan.warnings = _label_warnings(plan)
     return plan
 
 
-def validate_publish(flow, others):
-    """把计算测点作为流程间的边，验证全体已发布版本。暂停不释放写入权。"""
-    dag = TopologicalSorter()
-    targets = set()
-    for current in [flow, *others]:
-        inputs = [node.params["node_id"] for node in current.nodes if node.op == "signal"]
-        for node in current.nodes:
-            if node.op == "write":
-                target = node.params["node_id"]
-                if target in targets:
-                    raise ValueError(f"计算测点 {target} 已由另一已发布流程写入")
-                targets.add(target)
-                dag.add(target, *inputs)
-    try:
-        dag.prepare()
-    except CycleError:
-        raise ValueError("流程之间存在循环计算依赖") from None
+def _label_warnings(plan):
+    """可证明类别不相交时无需告警。普通同源标签还可能用于自监督任务。"""
+    candidates = [plan.params[n.id] for n in plan.ancestors(plan.dataset)
+                  if n.op == "signal" and n.id not in plan.labels]
+    overlap = set()
+    for key in plan.labels:
+        label = plan.params[key]
+        for feature in candidates:
+            if feature.node_id != label.node_id:
+                continue
+            if feature.capture_kind and label.capture_kind and feature.capture_kind != label.capture_kind:
+                continue
+            if (feature.independent and label.capture_kind) or (label.independent and feature.capture_kind):
+                continue
+            overlap.add(label.node_id)
+    return [f"测点 {k} 同时用于特征和标签，可能泄漏目标值，请核对采集批次与预测时刻" for k in sorted(overlap)]
+
+
+def validate_publish(plan: Plan, others):
+    """暂停仍占写权。只检查本图参与的冲突，旧库中的异常图可逐个修复。"""
+    targets = plan.writes.keys()
+    dependencies = {}
+    for other in others:
+        writes = [Write.model_validate(n.params).node_id for n in other.nodes if n.op == "write"]
+        if not writes:
+            continue
+        inputs = {Source.model_validate(n.params).node_id for n in other.nodes if n.op == "signal"}
+        for target in writes:
+            if target in targets:
+                raise ValueError(f"计算测点 {target} 已由另一已发布流程写入")
+            dependencies.setdefault(target, set()).update(inputs)
+    pending = set(plan.sources)
+    visited = set()
+    while pending:
+        key = pending.pop()
+        if key in targets:
+            raise ValueError("流程之间存在循环计算依赖")
+        visited.add(key)
+        pending.update(dependencies.get(key, set()) - visited)

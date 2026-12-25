@@ -6,6 +6,7 @@ from ..domain.alerts import AlarmRule
 from ..domain.ontology import Key, Name
 from ..application.reads import ReadQueries
 from ..application.service import TwinService
+from .conditions import ExpectedModel
 
 
 def build_router(service: Callable[[], TwinService], reads: Callable[[], ReadQueries]) -> APIRouter:
@@ -41,15 +42,15 @@ def build_router(service: Callable[[], TwinService], reads: Callable[[], ReadQue
 
     # 核对路径和正文中的标识，再创建或替换指定规则。
     @router.put("/api/rules/{rule_id}")
-    def put_rule(rule_id: Key, rule: AlarmRule):
+    def put_rule(rule_id: Key, rule: AlarmRule, expected: ExpectedModel):
         if rule.rule_id != rule_id:
             raise ValueError("规则标识不一致")
-        return service().put_rule(rule)
+        return service().put_rule(rule, expected=expected)
 
     # 移除规则并保留历史告警记录。
     @router.delete("/api/rules/{rule_id}")
-    def delete_rule(rule_id: Key):
-        service().delete_rule(rule_id)
+    def delete_rule(rule_id: Key, expected: ExpectedModel):
+        service().delete_rule(rule_id, expected=expected)
         return {"ok": True}
 
     # 查询近期告警及其触发条件、确认状态和活动状态。

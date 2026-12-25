@@ -14,11 +14,13 @@ def encode(value):
 class PipelineStore:
     def __init__(self, db):
         self.db = db
+        # SQLite 内置 lower 只覆盖 ASCII。实验名称常带 Δ、Ω 等字符。
+        db.create_function("casefold", 1, lambda value: value.casefold() if value else "", deterministic=True)
         db.executescript("""
             CREATE TABLE IF NOT EXISTS flow_heads(
                 id TEXT PRIMARY KEY, version INTEGER NOT NULL, published INTEGER,
                 enabled INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0,
-                modified REAL NOT NULL
+                modified REAL NOT NULL, schedule_epoch INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS flow_versions(
                 id TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL, bindings TEXT,
@@ -32,6 +34,7 @@ class PipelineStore:
                 summary TEXT NOT NULL, detail TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS by_flow_runs ON flow_runs(flow,created DESC);
+            CREATE INDEX IF NOT EXISTS latest_runs ON flow_runs(created);
             CREATE TABLE IF NOT EXISTS flow_datasets(
                 id TEXT PRIMARY KEY, summary TEXT NOT NULL, detail TEXT NOT NULL
             );
@@ -39,7 +42,13 @@ class PipelineStore:
                 id TEXT PRIMARY KEY, run_id TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS by_flow_action_run ON flow_actions(run_id);
+            CREATE INDEX IF NOT EXISTS pending_actions ON flow_actions(run_id) WHERE status='pending';
+            CREATE INDEX IF NOT EXISTS taken_actions ON flow_actions(
+                json_extract(body,'$.context.capture_id'),json_extract(body,'$.operation')
+            ) WHERE status IN ('executing','applied','failed','unknown');
         """)
+        if "schedule_epoch" not in {row[1] for row in db.execute("PRAGMA table_info(flow_heads)")}:
+            db.execute("ALTER TABLE flow_heads ADD COLUMN schedule_epoch INTEGER NOT NULL DEFAULT 0")
 
     def recover(self):
         """单进程启动不重放旧指令。即使崩溃前已发出，回执未知也不再下发。"""
@@ -89,17 +98,23 @@ class PipelineStore:
         return [Pipeline.model_validate_json(r[0]) for r in self.db.execute(sql)]
 
     def definitions(self, key=None, *, history=False):
-        sql = """SELECT h.enabled,h.published,v.body,v.modified
-                 FROM flow_heads h JOIN flow_versions v ON v.id=h.id WHERE h.archived=0"""
-        if not history:
-            sql += " AND v.version=h.version"
-        args = ()
-        if key:
+        sql = """SELECT h.enabled,h.archived,h.published,v.body,v.modified,
+                        json_extract(p.body,'$.trigger') AS published_trigger
+                 FROM flow_heads h JOIN flow_versions v ON v.id=h.id
+                 LEFT JOIN flow_versions p ON p.id=h.id AND p.version=h.published"""
+        # 归档版本只供运行和数据集追溯，常规列表、发布和执行仍经活动头校验。
+        sql += " WHERE h.id=?" if history else " WHERE h.archived=0 AND v.version=h.version"
+        args = (key,) if history else ()
+        if key and not history:
             sql += " AND h.id=?"
             args = (key,)
-        rows = self.db.execute(sql + " ORDER BY v.modified DESC,v.version DESC", args)
-        return [dict(json.loads(r["body"]), enabled=bool(r["enabled"]), published_version=r["published"],
-                     updated_at=r["modified"]) for r in rows]
+        order = "v.version DESC" if history else "v.modified DESC,v.id"
+        rows = self.db.execute(sql + " ORDER BY " + order, args)
+        return [dict(Pipeline.model_validate_json(r["body"]).model_dump(mode="json"),
+                     enabled=bool(r["enabled"]), archived=bool(r["archived"]),
+                     published_version=r["published"], updated_at=r["modified"],
+                     published_trigger=json.loads(r["published_trigger"]) if r["published_trigger"] else None)
+                for r in rows]
 
     def save(self, draft):
         now = time.time()
@@ -119,23 +134,41 @@ class PipelineStore:
 
     def publish(self, flow, bindings):
         with self.db:
-            self.db.execute("UPDATE flow_heads SET published=?,enabled=0 WHERE id=?", (flow.version, flow.id))
+            head = self.head(flow.id)
+            self._invalidate(flow.id, "流程已重新发布", scheduled_only=head["published"] == flow.version)
+            self.db.execute("UPDATE flow_heads SET published=?,enabled=0,schedule_epoch=schedule_epoch+1 WHERE id=?",
+                            (flow.version, flow.id))
             self.db.execute("UPDATE flow_versions SET bindings=? WHERE id=? AND version=?",
                             (encode(bindings), flow.id, flow.version))
 
     def enable(self, key, enabled):
         with self.db:
-            self.db.execute("UPDATE flow_heads SET enabled=? WHERE id=?", (int(enabled), key))
+            if not enabled:
+                self._invalidate(key, "调度已暂停", scheduled_only=True)
+            self.db.execute("UPDATE flow_heads SET enabled=?,schedule_epoch=schedule_epoch+1 WHERE id=? AND enabled<>?",
+                            (int(enabled), key, int(enabled)))
+            return self.db.execute("SELECT coalesce(max(seq),0) FROM captures").fetchone()[0]
+
+    def _invalidate(self, key, reason, *, scheduled_only=False):
+        # 仅撤销未取执行权的建议。已发出的请求即使暂停也要继续记录回执。
+        sql = """SELECT a.body FROM flow_actions a JOIN flow_runs r ON r.id=a.run_id
+                 WHERE a.status='pending' AND r.flow=?"""
+        if scheduled_only:
+            sql += " AND json_extract(r.summary,'$.trigger') <> 'manual'"
+        for row in self.db.execute(sql, (key,)).fetchall():
+            self._update_action(dict(json.loads(row[0]), status="rejected", error=reason))
 
     def archive(self, key):
         with self.db:
+            self._invalidate(key, "流程已归档")
             self.db.execute("UPDATE flow_heads SET archived=1 WHERE id=?", (key,))
 
     def runs(self, key=None, limit=50):
         sql = "SELECT summary FROM flow_runs"
         if key:
             sql += " WHERE flow=?"
-        sql += " ORDER BY created DESC LIMIT ?"
+        # 系统时钟分辨率可能低于提交频率，同刻按实际入队顺序显示。
+        sql += " ORDER BY created DESC,rowid DESC LIMIT ?"
         return [json.loads(r[0]) for r in self.db.execute(sql, (key, limit) if key else (limit,))]
 
     def run(self, run_id):
@@ -144,7 +177,15 @@ class PipelineStore:
             raise Missing("运行记录不存在")
         actions = [json.loads(a[0]) for a in self.db.execute(
             "SELECT body FROM flow_actions WHERE run_id=?", (run_id,))]
+        for action in actions:
+            action.pop("_deadline", None)
         return dict(json.loads(row[0]), **json.loads(row[1]), actions=actions)
+
+    def capture_sequence(self, run_id, key):
+        row = self.db.execute("""SELECT json_extract(d.value,'$.latest_capture_seq')
+                                 FROM flow_runs r, json_each(r.detail,'$.trace.derivations') d
+                                 WHERE r.id=? AND r.status='succeeded' AND d.key=?""", (run_id, key)).fetchone()
+        return row[0] if row else None
 
     def create_run(self, summary, detail):
         with self.db:
@@ -153,20 +194,28 @@ class PipelineStore:
                 encode(summary), encode(detail)))
 
     def store_result(self, summary, detail, *, dataset=None, action=None):
-        # 文件已经完整发布后才在同一事务内暴露可下载索引与成功记录。
-        with self.db:
-            self.db.execute("UPDATE flow_runs SET status=?,summary=?,detail=? WHERE id=?",
-                            (summary["status"], encode(summary), encode(detail), summary["id"]))
-            if dataset:
-                meta, manifest = dataset
-                self.db.execute("INSERT INTO flow_datasets VALUES(?,?,?)", (meta["id"], encode(meta), encode(manifest)))
-            if action:
-                self.db.execute("INSERT INTO flow_actions VALUES(?,?,?,?)",
-                                (action["id"], action["run_id"], action["status"], encode(action)))
+        """调用者持有结果事务。此处不能提前提交同一连接中的资源登记。"""
+        saved = self.db.execute("UPDATE flow_runs SET status=?,summary=?,detail=? WHERE id=?",
+                                (summary["status"], encode(summary), encode(detail), summary["id"]))
+        if saved.rowcount != 1:
+            raise Missing("运行记录不存在")
+        if dataset:
+            meta, manifest = dataset
+            self.db.execute("INSERT INTO flow_datasets VALUES(?,?,?)", (meta["id"], encode(meta), encode(manifest)))
+        if action:
+            self.db.execute("INSERT INTO flow_actions VALUES(?,?,?,?)",
+                            (action["id"], action["run_id"], action["status"], encode(action)))
 
-    def datasets(self, limit):
-        return [json.loads(r[0]) for r in self.db.execute(
-            "SELECT summary FROM flow_datasets ORDER BY rowid DESC LIMIT ?", (limit,))]
+    def datasets(self, limit, offset=0, q=""):
+        sql, args = " FROM flow_datasets", ()
+        if q.strip():
+            sql += """ WHERE instr(casefold(id),?) OR instr(casefold(json_extract(summary,'$.name')),?)
+                       OR instr(casefold(json_extract(summary,'$.pipeline_id')),?)"""
+            args = (q.strip().casefold(),) * 3
+        count = self.db.execute("SELECT count(*)" + sql, args).fetchone()[0]
+        rows = self.db.execute("SELECT summary" + sql + " ORDER BY rowid DESC LIMIT ? OFFSET ?",
+                               (*args, limit, offset))
+        return dict(items=[json.loads(r[0]) for r in rows], total=count)
 
     def dataset(self, key):
         row = self.db.execute("SELECT summary,detail FROM flow_datasets WHERE id=?", (key,)).fetchone()
@@ -198,6 +247,8 @@ class PipelineStore:
         return row is not None
 
     def _update_action(self, action):
+        # 离开 pending 后不再使用进程局部的单调时钟。重启恢复也走这里。
+        action.pop("_deadline", None)
         self.db.execute("UPDATE flow_actions SET status=?,body=? WHERE id=?",
                         (action["status"], encode(action), action["id"]))
 
